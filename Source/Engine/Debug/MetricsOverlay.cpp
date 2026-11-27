@@ -17,10 +17,10 @@ MetricsOverlay::~MetricsOverlay()
 
 void MetricsOverlay::RenderOverlay()
 {
-    auto engine = GameEngine::Instance();
+    auto engine = GameEngine::instance();
     if (m_IsOpen)
     {
-        ImGuiID propertyDockID = GetGlobalContext()->m_Engine->GetPropertyDockID();
+        ImGuiID propertyDockID = get_global_context()->m_engine->GetPropertyDockID();
         if (propertyDockID)
         {
             ImGui::SetNextWindowDockID(propertyDockID, ImGuiCond_Once);
@@ -28,13 +28,13 @@ void MetricsOverlay::RenderOverlay()
 
         ImGui::Begin(m_Name.c_str(), &m_IsOpen);
 
-        bool s_EnableVsync = GameEngine::Instance()->GetVSyncEnabled();
+        bool s_EnableVsync = GameEngine::instance()->GetVSyncEnabled();
         if (ImGui::Checkbox("Enable VSync", &s_EnableVsync))
         {
             engine->SetVSyncEnabled(s_EnableVsync);
         }
 
-        bool enable_limiter = (GameEngine::Instance()->m_EngineCfg.m_MaxFrametime > 0.0f);
+        bool enable_limiter = (GameEngine::instance()->m_EngineCfg.m_MaxFrametime > 0.0f);
         s32 s_target = enable_limiter ? s32(1.0 / engine->m_EngineCfg.m_MaxFrametime) : 0;
         if (ImGui::Checkbox("Enable Frame Limiter", &enable_limiter))
         {
@@ -58,19 +58,19 @@ void MetricsOverlay::RenderOverlay()
         if (ImGui::CollapsingHeader("Memory", ImGuiTreeNodeFlags_DefaultOpen))
         {
             MemoryTracker* tracker = get_memory_tracker();
-            ImGui::Text("Usage: %.4f (MB)", (double)tracker->_total_memory_usage / 1'000'000.0);
-            ImGui::Text("Allocations: %" PRIi64, (s64)tracker->_current_allocs);
+            ImGui::Text("Usage: %.4f (MB)", (double)tracker->m_total_memory_usage / 1'000'000.0);
+            ImGui::Text("Allocations: %" PRIi64, (s64)tracker->m_current_allocs);
 
             std::vector<std::pair<MemoryCategory, size_t>> data{};
             for (u32 i = 0; i < *MemoryCategory::Count; ++i)
             {
-                data.push_back({ (MemoryCategory)i, tracker->_total_per_category[i] });
+                data.push_back({ (MemoryCategory)i, tracker->m_total_per_category[i] });
             }
             std::sort(data.begin(), data.end(), [](auto const& lhs, auto const& rhs)
                 { return lhs.second > rhs.second; });
             for (auto const& d : data)
             {
-                ImGui::Text("\t%s (KB): %.4f", MemoryCategoryToString(d.first), (double)d.second / 1'000);
+                ImGui::Text("\t%s (KB): %.4f", memory_category_to_string(d.first), (double)d.second / 1'000);
             }
         }
 

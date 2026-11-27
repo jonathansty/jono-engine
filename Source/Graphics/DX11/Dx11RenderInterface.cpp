@@ -7,7 +7,7 @@ SERIALIZE_FN(Dx11RenderInterface) {}
 
 RenderInterface* GetRI()
 {
-    return reinterpret_cast<RenderInterface*>(GetGlobalContext()->m_RenderInterface);
+    return reinterpret_cast<RenderInterface*>(get_global_context()->m_render_interface);
 }
 
 namespace Helpers
@@ -27,17 +27,17 @@ void Dx11RenderInterface::Init()
     MEMORY_TAG(MemoryCategory::Graphics);
 
     // Reserve some initial sizes
-    m_Resources.Grow(1024);
-    m_SRVs.Grow(2048);
-    m_UAVs.Grow(512);
-    m_DSVs.Grow(512);
-    m_RTVs.Grow(512);
-    m_InputLayouts.Grow(128);
-    m_SamplerStates.Grow(64);
-    m_RasterizerStates.Grow(64);
-    m_BlendStates.Grow(64);
-    m_DepthStencilStates.Grow(64);
-    m_SwapChains.Grow(1);
+    m_Resources.grow(1024);
+    m_SRVs.grow(2048);
+    m_UAVs.grow(512);
+    m_DSVs.grow(512);
+    m_RTVs.grow(512);
+    m_InputLayouts.grow(128);
+    m_SamplerStates.grow(64);
+    m_RasterizerStates.grow(64);
+    m_BlendStates.grow(64);
+    m_DepthStencilStates.grow(64);
+    m_SwapChains.grow(1);
 
     // Create Direct3D 11 factory
     {
@@ -53,7 +53,7 @@ void Dx11RenderInterface::Init()
         uint32_t creation_flag = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 
         // #todo
-        bool debug_layer = cli::has_arg("-d3d-debug");
+        bool debug_layer = Cli::has_arg("-d3d-debug");
         if (debug_layer)
         {
             creation_flag |= D3D11_CREATE_DEVICE_DEBUG;
@@ -64,7 +64,7 @@ void Dx11RenderInterface::Init()
 
         if (debug_layer)
         {
-            bool do_breaks = cli::has_arg("-d3d-break");
+            bool do_breaks = Cli::has_arg("-d3d-break");
             ComPtr<ID3D11InfoQueue> info_queue;
             m_Device->QueryInterface(IID_PPV_ARGS(&info_queue));
             if (info_queue)
@@ -104,8 +104,8 @@ void Dx11RenderInterface::Init()
 void Dx11RenderInterface::Shutdown()
 {
     // #TODO: Implement warning for leaks
-    m_Resources.Clear();
-    m_SwapChains.Clear();
+    m_Resources.clear();
+    m_SwapChains.clear();
 }
 
 GraphicsResourceHandle Dx11RenderInterface::CreateBuffer(BufferDesc const& desc, SubresourceData const* initialData, std::string_view debugName)
@@ -123,7 +123,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateBuffer(BufferDesc const& desc,
 
     Helpers::SetDebugObjectName(buffer.Get(), debugName);
 
-    auto slotH = m_Resources.Push(buffer);
+    auto slotH = m_Resources.push(buffer);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_Buffer, slotH.gen, slotH.id);
     return handle;
 }
@@ -137,7 +137,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateShaderResourceView(GraphicsRes
 
     Helpers::SetDebugObjectName(srv.Get(), debugName);
 
-    auto h = m_SRVs.Push(srv);
+    auto h = m_SRVs.push(srv);
 
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_ShaderResourceView, h.gen, h.id);
     return handle;
@@ -152,7 +152,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateShaderResourceView(GraphicsRes
 
     Helpers::SetDebugObjectName(srv.Get(), debugName);
 
-    auto h = m_SRVs.Push(srv);
+    auto h = m_SRVs.push(srv);
 
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_ShaderResourceView, h.gen, h.id);
     return handle;
@@ -166,7 +166,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateUnorderedAccessView(GraphicsRe
 
     Helpers::SetDebugObjectName(uav.Get(), debugName);
 
-    auto h = m_UAVs.Push(uav);
+    auto h = m_UAVs.push(uav);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_UnorderedAccessView, h.gen, h.id);
     return handle;
 }
@@ -179,7 +179,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateUnorderedAccessView(GraphicsRe
 
     Helpers::SetDebugObjectName(uav.Get(), debugName);
 
-    auto h = m_UAVs.Push(uav);
+    auto h = m_UAVs.push(uav);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_UnorderedAccessView, h.gen, h.id);
     return handle;
 }
@@ -191,7 +191,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateDepthStencilView(GraphicsResou
 
     Helpers::SetDebugObjectName(ds.Get(), debugName);
 
-    auto h = m_DSVs.Push(ds);
+    auto h = m_DSVs.push(ds);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_DepthStencilView, h.gen, h.id);
     return handle;
 }
@@ -200,7 +200,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateInputLayout(InputLayoutDesc in
 {
     ComPtr<ID3D11InputLayout> inputLayout;
     ENSURE_HR(m_Device->CreateInputLayout(inputLayoutElements.data(), (UINT)inputLayoutElements.size(), shaderCode, (UINT)shaderCodeLength, &inputLayout));
-    auto h = m_InputLayouts.Push(inputLayout);
+    auto h = m_InputLayouts.push(inputLayout);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_InputLayout, h.gen, h.id);
     return handle;
 }
@@ -211,7 +211,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateSamplerState(SamplerStateDesc 
     ENSURE_HR(m_Device->CreateSamplerState(&samplerStateDesc, ss.ReleaseAndGetAddressOf()));
     Helpers::SetDebugObjectName(ss.Get(), name);
 
-    auto h = m_SamplerStates.Push(ss);
+    auto h = m_SamplerStates.push(ss);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_SamplerState, h.gen, h.id);
     return handle;
 }
@@ -222,7 +222,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateRasterizerState(RasterizerStat
     ENSURE_HR(m_Device->CreateRasterizerState(&desc, ss.ReleaseAndGetAddressOf()));
     Helpers::SetDebugObjectName(ss.Get(), name);
 
-    auto h = m_RasterizerStates.Push(ss);
+    auto h = m_RasterizerStates.push(ss);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_RasterizerState, h.gen, h.id);
     return handle;
 }
@@ -233,7 +233,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateBlendState(BlendStateDesc desc
     ENSURE_HR(m_Device->CreateBlendState(&desc, ss.ReleaseAndGetAddressOf()));
     Helpers::SetDebugObjectName(ss.Get(), name);
 
-    auto h = m_BlendStates.Push(ss);
+    auto h = m_BlendStates.push(ss);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_BlendState, h.gen, h.id);
     return handle;
 }
@@ -244,7 +244,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateDepthStencilState(DepthStencil
     ENSURE_HR(m_Device->CreateDepthStencilState(&desc, ss.ReleaseAndGetAddressOf()));
     Helpers::SetDebugObjectName(ss.Get(), name);
 
-    auto h = m_DepthStencilStates.Push(ss);
+    auto h = m_DepthStencilStates.push(ss);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_DepthStencilState, h.gen, h.id);
     return handle;
 }
@@ -266,7 +266,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateTexture(Texture1DDesc const& d
     ComPtr<ID3D11Resource> genRes;
     res.As<ID3D11Resource>(&genRes);
     Helpers::SetDebugObjectName(genRes.Get(), name);
-    auto handle = m_Resources.Push(genRes);
+    auto handle = m_Resources.push(genRes);
     return GraphicsResourceHandle(GRT_Texture, handle.gen, handle.id);
 }
 
@@ -289,7 +289,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateTexture(Texture2DDesc const& d
     res.As<ID3D11Resource>(&genRes);
 
     Helpers::SetDebugObjectName(genRes.Get(), name);
-    auto handle = m_Resources.Push(genRes);
+    auto handle = m_Resources.push(genRes);
     return GraphicsResourceHandle(GRT_Texture, handle.gen, handle.id);
 }
 
@@ -310,7 +310,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateTexture(Texture3DDesc const& d
     ComPtr<ID3D11Resource> genRes;
     res.As<ID3D11Resource>(&genRes);
     Helpers::SetDebugObjectName(genRes.Get(), name);
-    auto handle = m_Resources.Push(genRes);
+    auto handle = m_Resources.push(genRes);
     return GraphicsResourceHandle(GRT_Texture, handle.gen, handle.id);
 }
 
@@ -322,7 +322,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateRenderTargetView(GraphicsResou
     ENSURE_HR(m_Device->CreateRenderTargetView(res, &desc, &rtv));
     Helpers::SetDebugObjectName(rtv.Get(), debugName);
 
-    auto h = m_RTVs.Push(rtv);
+    auto h = m_RTVs.push(rtv);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_RenderTargetView, h.gen, h.id);
     return handle;
 }
@@ -335,7 +335,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateRenderTargetView(GraphicsResou
     ENSURE_HR(m_Device->CreateRenderTargetView(res, nullptr, &rtv));
     Helpers::SetDebugObjectName(rtv.Get(), debugName);
 
-    auto h = m_RTVs.Push(rtv);
+    auto h = m_RTVs.push(rtv);
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_RenderTargetView, h.gen, h.id);
     return handle;
 }
@@ -346,7 +346,7 @@ SwapchainHandle Dx11RenderInterface::CreateSwapchain(SwapChainDesc const& desc, 
     ENSURE_HR(m_Factory->CreateSwapChain(m_Device.Get(), const_cast<SwapChainDesc*>(&desc), &swapchain));
     Helpers::SetDebugObjectName(swapchain.Get(), debugName);
 
-    auto h = m_SwapChains.Push(swapchain);
+    auto h = m_SwapChains.push(swapchain);
     SwapchainHandle handle = SwapchainHandle(h.gen, h.id);
     return handle;
 }
@@ -354,13 +354,13 @@ SwapchainHandle Dx11RenderInterface::CreateSwapchain(SwapChainDesc const& desc, 
 void Dx11RenderInterface::ReleaseSwapchain(SwapchainHandle h)
 {
     auto slotHandle = SlotHandle(h.data.id, h.data.gen);
-    m_SwapChains.Erase(slotHandle);
+    m_SwapChains.erase(slotHandle);
 }
 
 void Dx11RenderInterface::Present(SwapchainHandle swapchainHandle, uint32_t syncInterval, uint32_t flags)
 {
     auto slotHandle = SlotHandle(swapchainHandle.data.id, swapchainHandle.data.gen);
-    ComPtr<IDXGISwapChain> swapchain = m_SwapChains.Get(slotHandle);
+    ComPtr<IDXGISwapChain> swapchain = m_SwapChains.get(slotHandle);
 
     swapchain->Present(syncInterval, flags);
 }
@@ -368,7 +368,7 @@ void Dx11RenderInterface::Present(SwapchainHandle swapchainHandle, uint32_t sync
 void Dx11RenderInterface::ResizeSwapchain(SwapchainHandle swapchainHandle, uint32_t w, uint32_t h)
 {
     auto slotHandle = SlotHandle(swapchainHandle.data.id, swapchainHandle.data.gen);
-    ComPtr<IDXGISwapChain> swapchain = m_SwapChains.Get(slotHandle);
+    ComPtr<IDXGISwapChain> swapchain = m_SwapChains.get(slotHandle);
 
     DXGI_SWAP_CHAIN_DESC desc{};
     swapchain->GetDesc(&desc);
@@ -378,7 +378,7 @@ void Dx11RenderInterface::ResizeSwapchain(SwapchainHandle swapchainHandle, uint3
 GraphicsResourceHandle Dx11RenderInterface::GetSwapchainBuffer(SwapchainHandle h, uint32_t buffer)
 {
     auto slotHandle = SlotHandle(h.data.id, h.data.gen);
-    ComPtr<IDXGISwapChain> swapchain = m_SwapChains.Get(slotHandle);
+    ComPtr<IDXGISwapChain> swapchain = m_SwapChains.get(slotHandle);
     ASSERT(swapchain);
 
     ComPtr<IDXGISwapChain3> sc;
@@ -388,7 +388,7 @@ GraphicsResourceHandle Dx11RenderInterface::GetSwapchainBuffer(SwapchainHandle h
     HRESULT hr = sc->GetBuffer(buffer, IID_PPV_ARGS(&tex));
     ENSURE_HR(hr);
 
-    SlotHandle bufferHandle = m_Resources.Push(tex);
+    SlotHandle bufferHandle = m_Resources.push(tex);
     return GraphicsResourceHandle(GRT_Texture, bufferHandle.gen, bufferHandle.id);
 }
 
@@ -403,20 +403,20 @@ void Dx11RenderInterface::ReleaseResource(GraphicsResourceHandle& h)
     switch (h.data.type)
     {
         case GRT_ShaderResourceView:
-            m_SRVs.Erase(slotHandle);
+            m_SRVs.erase(slotHandle);
             break;
         case GRT_UnorderedAccessView:
-            m_UAVs.Erase(slotHandle);
+            m_UAVs.erase(slotHandle);
             break;
         case GRT_InputLayout:
-            m_InputLayouts.Erase(slotHandle);
+            m_InputLayouts.erase(slotHandle);
             break;
         case GRT_RenderTargetView:
-            m_RTVs.Erase(slotHandle);
+            m_RTVs.erase(slotHandle);
             break;
         case GRT_Texture:
         case GRT_Buffer:
-            m_Resources.Erase(slotHandle);
+            m_Resources.erase(slotHandle);
             break;
         default:
             ASSERT("Unsupported type!");

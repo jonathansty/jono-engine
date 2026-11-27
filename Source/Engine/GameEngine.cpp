@@ -101,8 +101,8 @@ GameEngine::GameEngine()
   , m_SignalGraphicsToMain({ 0 })
   , m_SignalMainToGraphics({ 0 })
 {
-    ASSERT(!GetGlobalContext()->m_Engine);
-    GetGlobalContext()->m_Engine = this;
+    ASSERT(!get_global_context()->m_engine);
+    get_global_context()->m_engine = this;
 
     // Seed the random number generator
     srand((unsigned int)(GetTickCount64()));
@@ -116,8 +116,8 @@ void GameEngine::set_game(unique_ptr<AbstractGame>&& gamePtr)
 {
     m_Game = std::move(gamePtr);
 
-    ASSERT(!GetGlobalContext()->m_Game);
-    GetGlobalContext()->m_Game = m_Game.get();
+    ASSERT(!get_global_context()->m_game);
+    get_global_context()->m_game = m_Game.get();
 }
 
 void GameEngine::SetWindowTitle(const string& titleRef)
@@ -174,7 +174,7 @@ bool GameEngine::Startup()
     };
     ::SetThreadDescription(GetCurrentThread(), L"MainThread");
 
-    enki::TaskScheduler* taskScheduler = GetGlobalContext()->m_TaskScheduler;
+    enki::TaskScheduler* taskScheduler = get_global_context()->m_task_scheduler;
     std::vector<std::unique_ptr<InitTask>> tasks;
     for (uint32_t i = 1; i < taskScheduler->GetNumTaskThreads(); ++i)
     {
@@ -191,8 +191,8 @@ bool GameEngine::Startup()
     m_InputManager = make_unique<InputManager>();
     m_InputManager->Init();
 
-    ASSERT(!GetGlobalContext()->m_InputManager);
-    GetGlobalContext()->m_InputManager = m_InputManager.get();
+    ASSERT(!get_global_context()->m_input_manager);
+    get_global_context()->m_input_manager = m_InputManager.get();
 
     // Sound system
 #if FEATURE_XAUDIO
@@ -209,7 +209,7 @@ bool GameEngine::Startup()
 #endif
 
     // Kick-off the graphics thread
-    m_GraphicsThread.Execute();
+    m_GraphicsThread.execute();
 
     m_GraphicsDevice = std::make_unique<Graphics::GraphicsDevice>();
     if (!m_GraphicsDevice->Init())
@@ -379,7 +379,7 @@ bool GameEngine::Startup()
     if (!get_render_world()->get_view_camera())
     {
         RenderWorldCameraRef camera = get_render_world()->create_camera();
-        ImVec2 size = GameEngine::Instance()->GetViewportSize();
+        ImVec2 size = GameEngine::instance()->GetViewportSize();
         const float aspect = (float)size.x / (float)size.y;
         const float near_plane = 5.0f;
         const float far_plane = 1000.0f;
@@ -427,7 +427,7 @@ void GameEngine::Update(f64 dt)
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
-            GameEngine::Instance()->ProcessEvent(e);
+            GameEngine::instance()->ProcessEvent(e);
         }
 
         MSG msg{};
@@ -444,7 +444,7 @@ void GameEngine::Update(f64 dt)
     // Running might have been updated by the windows message loop. Handle this here.
     if (!m_IsRunning)
     {
-        m_GraphicsThread.Terminate();
+        m_GraphicsThread.terminate();
         m_SignalMainToGraphics.release();
         return;
     }
@@ -520,7 +520,7 @@ void GameEngine::Update(f64 dt)
         }
     }
 
-    ResourceLoader::Instance()->update();
+    ResourceLoader::instance()->update();
 
     // First sync our game update to the RT
     m_SignalGraphicsToMain.acquire();
@@ -530,9 +530,9 @@ void GameEngine::Update(f64 dt)
 
 void GameEngine::Shutdown()
 {
-    m_GraphicsThread.Terminate();
+    m_GraphicsThread.terminate();
     m_GraphicsThread.WaitForStage(GraphicsThread::Stage::Terminated);
-    m_GraphicsThread.Join();
+    m_GraphicsThread.join();
 
     // User defined code for exiting the game
     if (m_Game)
@@ -547,8 +547,8 @@ void GameEngine::Shutdown()
 
     Perf::shutdown();
 
-    ResourceLoader::Instance()->unload_all();
-    ResourceLoader::Shutdown();
+    ResourceLoader::instance()->unload_all();
+    ResourceLoader::shutdown();
 
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplSDL2_Shutdown();
@@ -581,53 +581,53 @@ bool GameEngine::InitSubSystems()
         IO::set(m_PlatformIO);
 
         // Now we can start logging information and we mount our resources volume.
-        m_PlatformIO->Mount("Resources");
+        m_PlatformIO->mount("Resources");
 
-        GetGlobalContext()->m_PlatformIO = m_PlatformIO.get();
+        get_global_context()->m_platform_io = m_PlatformIO.get();
     }
 
-    Logger::Create();
-    Logger::Instance()->init();
+    Logger::create();
+    Logger::instance()->init();
 
     // Load the engine config to decide what other sub systems are needed
     {
         constexpr char const* c_ConfigPath = "res:/Config/Engine.cfg";
         constexpr char const* c_GameConfigPath = "res:/Config/Game.cfg";
 
-        std::string configPath = m_PlatformIO->ResolvePath(c_ConfigPath);
-        if (IO::IFileRef file = m_PlatformIO->OpenFile(configPath.c_str(), IO::Mode::Read); file)
+        std::string configPath = m_PlatformIO->resolve_path(c_ConfigPath);
+        if (IO::IFileRef file = m_PlatformIO->open_file(configPath.c_str(), IO::Mode::Read); file)
         {
-            u32 fileSize = (u32)file->GetSize();
+            u32 fileSize = (u32)file->get_size();
             char* data = new char[fileSize];
 
             u32 bytesRead = file->read(data, fileSize);
 
             SharedPtr<IFileStream> readStream = SharedPtr<IFileStream>(new YamlStream(data, bytesRead));
-            TypeManager* manager = GetGlobalContext()->m_TypeManager;
-            manager->SerializeObject("/Types/Core/EngineCfg", &m_EngineCfg, readStream.Get());
+            TypeManager* manager = get_global_context()->m_type_manager;
+            manager->serialize_object("/Types/Core/EngineCfg", &m_EngineCfg, readStream.get());
         }
 
-        std::string gameConfigPath = m_PlatformIO->ResolvePath(c_GameConfigPath);
-        if (IO::IFileRef file = m_PlatformIO->OpenFile(gameConfigPath.c_str(), IO::Mode::Read); file)
+        std::string gameConfigPath = m_PlatformIO->resolve_path(c_GameConfigPath);
+        if (IO::IFileRef file = m_PlatformIO->open_file(gameConfigPath.c_str(), IO::Mode::Read); file)
         {
-            u32 fileSize = (u32)file->GetSize();
+            u32 fileSize = (u32)file->get_size();
             char* data = new char[fileSize];
 
             u32 bytesRead = file->read(data, fileSize);
 
             SharedPtr<IFileStream> readStream = SharedPtr<IFileStream>(new YamlStream(data, bytesRead));
-            TypeManager* manager = GetGlobalContext()->m_TypeManager;
-            manager->SerializeObject("/Types/Core/GameCfg", &m_GameCfg, readStream.Get());
+            TypeManager* manager = get_global_context()->m_type_manager;
+            manager->serialize_object("/Types/Core/GameCfg", &m_GameCfg, readStream.get());
         }
     }
 
-    ResourceLoader::Create();
+    ResourceLoader::create();
 
     // Initialize enkiTS
-    GlobalContext* globalContext = GetGlobalContext();
-    ASSERT(!globalContext->m_TaskScheduler);
-    globalContext->m_TaskScheduler = Tasks::get_scheduler();
-    globalContext->m_TaskScheduler->Initialize();
+    GlobalContext* globalContext = get_global_context();
+    ASSERT(!globalContext->m_task_scheduler);
+    globalContext->m_task_scheduler = Tasks::get_scheduler();
+    globalContext->m_task_scheduler->Initialize();
 
     return true;
 }
@@ -648,7 +648,7 @@ bool GameEngine::InitWindow()
 
 void GameEngine::DeInitSubSystems()
 {
-    TypeManager::Shutdown();
+    TypeManager::shutdown();
 }
 
 void GameEngine::Quit()
@@ -775,7 +775,7 @@ void GameEngine::ProcessEvent(SDL_Event& e)
 
             if (e.window.event == SDL_WINDOWEVENT_CLOSE)
             {
-                GameEngine::Instance()->Quit();
+                GameEngine::instance()->Quit();
                 return;
             }
             else if (e.window.event == SDL_WINDOWEVENT_MAXIMIZED)
@@ -842,14 +842,14 @@ void GameEngine::BeginContact(b2Contact* contactPtr)
     if (fixAPtr->GetBody()->GetUserData().pointer != 0)
     {
         // the object to call
-        contactData.contactListenerPtr = fixAPtr->GetBody()->GetUserData();
+        contactData.contact_listener_ptr = fixAPtr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.actThisPtr = fixAPtr->GetUserData();
+        contactData.act_this_ptr = fixAPtr->GetUserData();
         // the other actor that made contact
-        contactData.actOtherPtr = fixBPtr->GetUserData();
+        contactData.act_other_ptr = fixBPtr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.actThisPtr.pointer && contactData.actOtherPtr.pointer)
+        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
         {
             // store in caller list
             m_Box2DBeginContactData.push_back(contactData);
@@ -860,14 +860,14 @@ void GameEngine::BeginContact(b2Contact* contactPtr)
     if (fixBPtr->GetBody()->GetUserData().pointer)
     {
         // the object to call
-        contactData.contactListenerPtr = fixBPtr->GetBody()->GetUserData();
+        contactData.contact_listener_ptr = fixBPtr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.actThisPtr = fixBPtr->GetUserData();
+        contactData.act_this_ptr = fixBPtr->GetUserData();
         // the other actor that made contact
-        contactData.actOtherPtr = fixAPtr->GetUserData();
+        contactData.act_other_ptr = fixAPtr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.actThisPtr.pointer && contactData.actOtherPtr.pointer)
+        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
         {
             // store in caller list
             m_Box2DBeginContactData.push_back(contactData);
@@ -888,14 +888,14 @@ void GameEngine::EndContact(b2Contact* contactPtr)
     if (fixAPtr->GetBody()->GetUserData().pointer)
     {
         // the object to call
-        contactData.contactListenerPtr = fixAPtr->GetBody()->GetUserData();
+        contactData.contact_listener_ptr = fixAPtr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.actThisPtr = fixAPtr->GetUserData();
+        contactData.act_this_ptr = fixAPtr->GetUserData();
         // the other actor that made contact
-        contactData.actOtherPtr = fixBPtr->GetUserData();
+        contactData.act_other_ptr = fixBPtr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.actThisPtr.pointer && contactData.actOtherPtr.pointer)
+        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
         {
             // store in caller list
             m_Box2DEndContactData.push_back(contactData);
@@ -906,14 +906,14 @@ void GameEngine::EndContact(b2Contact* contactPtr)
     if (fixBPtr->GetBody()->GetUserData().pointer)
     {
         // the object to call
-        contactData.contactListenerPtr = fixBPtr->GetBody()->GetUserData();
+        contactData.contact_listener_ptr = fixBPtr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.actThisPtr = fixBPtr->GetUserData();
+        contactData.act_this_ptr = fixBPtr->GetUserData();
         // the other actor that made contact
-        contactData.actOtherPtr = fixAPtr->GetUserData();
+        contactData.act_other_ptr = fixAPtr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.actThisPtr.pointer && contactData.actOtherPtr.pointer)
+        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
         {
             // store in caller list
             m_Box2DEndContactData.push_back(contactData);
@@ -931,19 +931,19 @@ void GameEngine::PostSolve(b2Contact* contactPtr, const b2ContactImpulse* impuls
     b2Fixture* fixBPtr = contactPtr->GetFixtureB();
 
     ImpulseData impulseData;
-    impulseData.contactListenerAPtr = fixAPtr->GetBody()->GetUserData();
-    impulseData.contactListenerBPtr = fixBPtr->GetBody()->GetUserData();
-    impulseData.actAPtr = (void*)fixAPtr->GetUserData().pointer;
-    impulseData.actBPtr = (void*)fixBPtr->GetUserData().pointer;
+    impulseData.contact_listener_a_ptr = fixAPtr->GetBody()->GetUserData();
+    impulseData.contact_listener_b_ptr = fixBPtr->GetBody()->GetUserData();
+    impulseData.act_a_ptr = (void*)fixAPtr->GetUserData().pointer;
+    impulseData.act_b_ptr = (void*)fixBPtr->GetUserData().pointer;
 
     // normalImpulses[1] seems to be always 0, add them up
     if (impulsePtr->count > 0)
-        impulseData.impulseA = impulsePtr->normalImpulses[0];
+        impulseData.impulse_a = impulsePtr->normalImpulses[0];
     if (impulsePtr->count > 1)
-        impulseData.impulseB = impulsePtr->normalImpulses[1];
+        impulseData.impulse_b = impulsePtr->normalImpulses[1];
 
-    double sum = impulseData.impulseA + impulseData.impulseB;
-    impulseData.impulseA = impulseData.impulseB = sum;
+    double sum = impulseData.impulse_a + impulseData.impulse_b;
+    impulseData.impulse_a = impulseData.impulse_b = sum;
 
     if (sum > 0.00001)
         m_Box2DImpulseData.push_back(impulseData);
@@ -954,32 +954,32 @@ void GameEngine::CallListeners()
     // begin contact
     for (size_t i = 0; i < m_Box2DBeginContactData.size(); i++)
     {
-        ContactListener* contactListenerPtr = reinterpret_cast<ContactListener*>(m_Box2DBeginContactData[i].contactListenerPtr.pointer);
+        ContactListener* contactListenerPtr = reinterpret_cast<ContactListener*>(m_Box2DBeginContactData[i].contact_listener_ptr.pointer);
         contactListenerPtr->BeginContact(
-            reinterpret_cast<PhysicsActor*>(m_Box2DBeginContactData[i].actThisPtr.pointer),
-            reinterpret_cast<PhysicsActor*>(m_Box2DBeginContactData[i].actOtherPtr.pointer));
+            reinterpret_cast<PhysicsActor*>(m_Box2DBeginContactData[i].act_this_ptr.pointer),
+            reinterpret_cast<PhysicsActor*>(m_Box2DBeginContactData[i].act_other_ptr.pointer));
     }
     m_Box2DBeginContactData.clear();
 
     // end contact
     for (size_t i = 0; i < m_Box2DEndContactData.size(); i++)
     {
-        ContactListener* contactListenerPtr = reinterpret_cast<ContactListener*>(m_Box2DEndContactData[i].contactListenerPtr.pointer);
+        ContactListener* contactListenerPtr = reinterpret_cast<ContactListener*>(m_Box2DEndContactData[i].contact_listener_ptr.pointer);
         contactListenerPtr->EndContact(
-            reinterpret_cast<PhysicsActor*>(m_Box2DEndContactData[i].actThisPtr.pointer),
-            reinterpret_cast<PhysicsActor*>(m_Box2DEndContactData[i].actOtherPtr.pointer));
+            reinterpret_cast<PhysicsActor*>(m_Box2DEndContactData[i].act_this_ptr.pointer),
+            reinterpret_cast<PhysicsActor*>(m_Box2DEndContactData[i].act_other_ptr.pointer));
     }
     m_Box2DEndContactData.clear();
 
     // impulses
     for (size_t i = 0; i < m_Box2DImpulseData.size(); i++)
     {
-        ContactListener* contactListenerAPtr = reinterpret_cast<ContactListener*>(m_Box2DImpulseData[i].contactListenerAPtr.pointer);
-        ContactListener* contactListenerBPtr = reinterpret_cast<ContactListener*>(m_Box2DImpulseData[i].contactListenerBPtr.pointer);
+        ContactListener* contactListenerAPtr = reinterpret_cast<ContactListener*>(m_Box2DImpulseData[i].contact_listener_a_ptr.pointer);
+        ContactListener* contactListenerBPtr = reinterpret_cast<ContactListener*>(m_Box2DImpulseData[i].contact_listener_b_ptr.pointer);
         if (contactListenerAPtr != nullptr)
-            contactListenerAPtr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_Box2DImpulseData[i].actAPtr), m_Box2DImpulseData[i].impulseA);
+            contactListenerAPtr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_Box2DImpulseData[i].act_a_ptr), m_Box2DImpulseData[i].impulse_a);
         if (contactListenerBPtr != nullptr)
-            contactListenerBPtr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_Box2DImpulseData[i].actBPtr), m_Box2DImpulseData[i].impulseB);
+            contactListenerBPtr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_Box2DImpulseData[i].act_b_ptr), m_Box2DImpulseData[i].impulse_b);
     }
     m_Box2DImpulseData.clear();
 }
@@ -1282,7 +1282,7 @@ void GameEngine::BuildMenuBarUI()
     }
 }
 
-int GameEngine::Run(HINSTANCE hInstance, cli::CommandLine const& cmdLine, int iCmdShow, unique_ptr<AbstractGame>&& game)
+int GameEngine::Run(HINSTANCE hInstance, Cli::CommandLine const& cmdLine, int iCmdShow, unique_ptr<AbstractGame>&& game)
 {
 #if defined(DEBUG) | defined(_DEBUG)
     // notify user if heap is corrupt
@@ -1303,7 +1303,7 @@ int GameEngine::Run(HINSTANCE hInstance, cli::CommandLine const& cmdLine, int iC
 
     int result = 0;
 
-    EngineLoop loop = EngineLoop(game->GetType()->m_Path);
+    EngineLoop loop = EngineLoop(game->get_type()->m_path);
     result = loop.Run(cmdLine);
 
 #if defined(DEBUG) | defined(_DEBUG)
@@ -1311,7 +1311,7 @@ int GameEngine::Run(HINSTANCE hInstance, cli::CommandLine const& cmdLine, int iC
     {
         pDXGIDebug->ReportLiveObjects(DXGI_DEBUG_ALL, DXGI_DEBUG_RLO_DETAIL);
     }
-    Helpers::SafeRelease(pDXGIDebug);
+    Helpers::safe_release(pDXGIDebug);
 #endif
     return result;
 }
@@ -1328,7 +1328,7 @@ void GameEngine::RenderD2D()
     // 1. Collect all the draw commands in buffers and capture the required data
     // 2. during end_paint 'flush' draw commands and create required vertex buffers
     // 3. Execute each draw command binding the right buffers and views
-    if (!m_D2DRenderContext.IsValid())
+    if (!m_D2DRenderContext.is_valid())
     {
         m_D2DRenderContext = SharedPtr(new Graphics::D2DRenderContext());
     }

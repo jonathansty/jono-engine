@@ -25,13 +25,13 @@ enum class SeekMode
 // on a file. Each platform it's IO implementation will return a pointer to a derived IFile object.
 struct IFile
 {
-    virtual ~IFile() {}
+    virtual ~IFile() = default;
 
     virtual bool is_binary() const = 0;
 
     virtual Mode get_mode() const = 0;
 
-    virtual u32 write(void* src, u32 size) = 0;
+    virtual u32 write(void const* src, u32 size) = 0;
 
     virtual u32 read(void* dst, u32 size) = 0;
 
@@ -41,7 +41,7 @@ struct IFile
 
     virtual void* get_raw_handle() const = 0;
 
-    u64 GetSize()
+    u64 get_size()
     {
         u64 curr = tell();
 
@@ -62,17 +62,17 @@ class CORE_API IPlatformIO
 public:
     virtual ~IPlatformIO() = default;
 
-    virtual string ResolvePath(string const& path) = 0;
+    virtual std::string resolve_path(std::string const& path) = 0;
 
-    virtual bool CreateDirectory(const char* path) = 0;
+    virtual bool create_directory(char const* path) = 0;
 
-    virtual bool Exists(const char* path) = 0;
+    virtual bool exists(char const* path) = 0;
 
-    virtual void Mount(const char* path) = 0;
+    virtual void mount(char const* path) = 0;
 
-    virtual IFileRef OpenFile(const char* path, Mode mode, bool binary = false) = 0;
+    virtual IFileRef open_file(char const* path, Mode mode, bool binary = false) = 0;
 
-    virtual void CloseFile(IFileRef const& file) = 0;
+    virtual void close_file(IFileRef const& file) = 0;
 };
 using IPlatformIORef = std::shared_ptr<IPlatformIO>;
 

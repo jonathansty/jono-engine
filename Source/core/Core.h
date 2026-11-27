@@ -35,7 +35,6 @@
 #include <sstream>
 #include <string>
 #include <array>
-#include <mutex>
 #include <thread>
 #include <vector>
 #include <unordered_map>
@@ -48,8 +47,6 @@
 // Define M_PI and other constants
 #define _USE_MATH_DEFINES
 #include <math.h>
-
-#include <optional>
 
 #include <fmt/core.h>
 #include <fmt/format.h>
@@ -111,7 +108,6 @@ CORE_API enki::TaskScheduler* get_scheduler();
 #include "Hash.h"
 #include "Math.h"
 #include "Types.h"
-#include "Identifier.h"
 #include "Thread.h"
 #include <chrono>
 #include <semaphore>

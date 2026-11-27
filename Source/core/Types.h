@@ -67,15 +67,19 @@ using std::vector;
 #include <box2d/b2_settings.h>
 struct ContactData
 {
-    b2BodyUserData contactListenerPtr;
-    b2FixtureUserData actThisPtr, actOtherPtr;
+    b2BodyUserData contact_listener_ptr{};
+    b2FixtureUserData act_this_ptr{};
+    b2FixtureUserData act_other_ptr{};
 };
 
 struct ImpulseData
 {
-    b2BodyUserData contactListenerAPtr, contactListenerBPtr;
-    double impulseA = 0, impulseB = 0;
-    void *actAPtr = nullptr, *actBPtr = nullptr;
+    b2BodyUserData contact_listener_a_ptr{};
+    b2BodyUserData contact_listener_b_ptr{};
+    f64 impulse_a = 0.0;
+    f64 impulse_b = 0.0;
+    void* act_a_ptr = nullptr;
+    void* act_b_ptr = nullptr;
 };
 
 namespace Helpers
@@ -161,11 +165,11 @@ rttr::type const& get_type_by_id(u64 id);
 
 #endif
 
-GUID StringToGuid(const std::string& str);
-std::string GuidToString(GUID guid);
+GUID string_to_guid(std::string const& str);
+std::string guid_to_string(GUID guid);
 
 template <typename T>
-void SafeRelease(T*& obj)
+void safe_release(T*& obj)
 {
     if (obj != nullptr)
     {

@@ -5,33 +5,33 @@
 
 struct IniSectionInfo
 {
-    std::string_view m_Name;
-    std::string_view m_Type;
-    std::string_view m_Data;
+    std::string_view name;
+    std::string_view type;
+    std::string_view data;
 
-    std::unordered_map<std::string_view, std::string_view> m_Attributes;
+    std::unordered_map<std::string_view, std::string_view> attributes;
 };
 
-class YamlStream : public IFileStream
+class YamlStream final : public IFileStream
 {
 public:
-    YamlStream(const char* data, u32 size);
+    YamlStream(char const* data, u32 size);
 
-    virtual ~YamlStream();
+    ~YamlStream() override;
 
-    bool ReadObject(const char* propertyName, TypeMetaData const* meta, void* obj);
+    bool read_object(char const* property_name, TypeMetaData const* meta, void* obj) override;
 
-    bool ReadStringProperty(const char* propertyName, std::string& outValue) { return ReadInternal<std::string>(propertyName, outValue); }
-    bool ReadIntProperty(const char* propertyName, int& outValue) { return ReadInternal<int>(propertyName, outValue); }
-    bool ReadUIntProperty(const char* propertyName, unsigned int& outValue) { return ReadInternal<unsigned int>(propertyName, outValue); }
-    bool ReadFloatProperty(const char* propertyName, float& outValue) { return ReadInternal<float>(propertyName, outValue); }
-    bool ReadDoubleProperty(const char* propertyName, double& outValue) { return ReadInternal<double>(propertyName, outValue); }
-    bool ReadBoolProperty(const char* propertyName, bool& outValue) { return ReadInternal<bool>(propertyName, outValue); }
+    bool read_string_property(char const* property_name, std::string& out_value) override { return read_internal<std::string>(property_name, out_value); }
+    bool read_int_property(char const* property_name, int& out_value) override { return read_internal<int>(property_name, out_value); }
+    bool read_uint_property(char const* property_name, unsigned int& out_value) override { return read_internal<unsigned int>(property_name, out_value); }
+    bool read_float_property(char const* property_name, float& out_value) override { return read_internal<float>(property_name, out_value); }
+    bool read_double_property(char const* property_name, double& out_value) override { return read_internal<double>(property_name, out_value); }
+    bool read_bool_property(char const* property_name, bool& out_value) override { return read_internal<bool>(property_name, out_value); }
 
     template <typename T>
-    bool ReadContainer(const char* propertyName, std::vector<T>& outContainer)
+    bool read_container(char const* property_name, std::vector<T>& out_container)
     {
-        Yaml::Node n = m_Current[propertyName];
+        Yaml::Node n = m_current[property_name];
         if (!n.IsSequence())
         {
             return false;
@@ -41,7 +41,7 @@ public:
         {
             Yaml::Node node = (*it).second;
             T value = node.As<T>();
-            outContainer.push_back(std::move(value));
+            out_container.push_back(std::move(value));
         }
         return true;
     }
@@ -49,38 +49,38 @@ public:
 private:
     struct ScopedRead
     {
-        ScopedRead(Yaml::Node& n, const char* propertyName)
-          : m_Parent(n)
-          , m_TargetNode(&n)
+        ScopedRead(Yaml::Node& n, char const* property_name)
+          : m_parent(n)
+          , m_target_node(&n)
         {
-            *m_TargetNode = m_Parent[propertyName];
+            *m_target_node = m_parent[property_name];
         }
 
         ~ScopedRead()
         {
-            *m_TargetNode = m_Parent;
+            *m_target_node = m_parent;
         }
 
-        Yaml::Node* m_TargetNode;
-        Yaml::Node m_Parent;
+        Yaml::Node m_parent;
+        Yaml::Node* m_target_node = nullptr;
     };
 
     template <typename T>
-    bool ReadInternal(const char* propertyName, T& outValue)
+    bool read_internal(char const* property_name, T& out_value)
     {
-        Yaml::Node n = m_Current[propertyName];
+        Yaml::Node n = m_current[property_name];
         if (!n.IsNone())
         {
-            outValue = n.As<T>();
+            out_value = n.As<T>();
             return true;
         }
         return false;
     }
 
-    bool m_IsValid;
-    Yaml::Node m_Document;
+    bool m_is_valid = false;
+    Yaml::Node m_document;
 
-    Yaml::Node m_Current;
+    Yaml::Node m_current;
 };
 
 #if 0

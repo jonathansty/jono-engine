@@ -4,7 +4,7 @@
 #include <fmt/core.h>
 #include <fmt/printf.h>
 
-void process::run_process(fs::path executable_path, std::vector<std::string> arguments)
+void Process::run_process(fs::path executable_path, std::vector<std::string> arguments)
 {
 #if defined(WIN64)
     // Run external process

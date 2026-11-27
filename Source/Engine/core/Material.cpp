@@ -36,14 +36,14 @@ std::unique_ptr<Material> Material::create(Graphics::ShaderRef const& vertex_sha
 
 std::unique_ptr<Material> Material::load(std::string const& path)
 {
-    IO::IFileRef file = IO::get()->OpenFile(path.c_str(), IO::Mode::Read, false);
+    IO::IFileRef file = IO::get()->open_file(path.c_str(), IO::Mode::Read, false);
     if (file)
     {
-        yaml::Document doc = yaml::Document(path.c_str());
-        Yaml::Node root = doc.GetRoot();
+        Yaml::Document doc = Yaml::Document(path.c_str());
+        Yaml::Node root = doc.get_root();
 
         using namespace tinyxml2;
-        if (doc.IsValid())
+        if (doc.is_valid())
         {
             using namespace Graphics;
             // XMLElement* root = document.FirstChildElement("material");
@@ -84,16 +84,16 @@ std::unique_ptr<Material> Material::load(std::string const& path)
             // Get pixel shader
             ShaderCreateParams create_params{};
             create_params.params = params;
-            create_params.path = IO::get()->ResolvePath(pixel_path);
-            auto pixel_shader = ShaderCache::Instance()->find_or_create(create_params);
+            create_params.path = IO::get()->resolve_path(pixel_path);
+            auto pixel_shader = ShaderCache::instance()->find_or_create(create_params);
 
             create_params.params = params;
-            create_params.path = IO::get()->ResolvePath(debug_pixel_path);
-            auto debug_shader = ShaderCache::Instance()->find_or_create(create_params);
+            create_params.path = IO::get()->resolve_path(debug_pixel_path);
+            auto debug_shader = ShaderCache::instance()->find_or_create(create_params);
 
             create_params.params.stage = ShaderStage::Vertex;
-            create_params.path = IO::get()->ResolvePath(vertex_shader_path);
-            auto vertex_shader = ShaderCache::Instance()->find_or_create(create_params);
+            create_params.path = IO::get()->resolve_path(vertex_shader_path);
+            auto vertex_shader = ShaderCache::instance()->find_or_create(create_params);
 
             if (!pixel_shader)
             {
@@ -225,7 +225,7 @@ std::unique_ptr<Material> Material::load(std::string const& path)
                 {
                     TextureHandle::init_parameters load_params{};
                     load_params.path = texture_path;
-                    auto handle = *ResourceLoader::Instance()->load<TextureHandle>(load_params, true, true);
+                    auto handle = *ResourceLoader::instance()->load<TextureHandle>(load_params, true, true);
                     result->_textures[slot] = handle;
                 }
             }

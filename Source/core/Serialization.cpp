@@ -1,12 +1,12 @@
-#include "Serialization.h"
 #include "core.pch.h"
+#include "Serialization.h"
 
 using hlslpp::float3;
 using hlslpp::float4;
 
 #ifdef ENABLE_RTTR
 
-bool serialization::write_atomic_types(IO::IFileRef const& file, rttr::variant const& variant)
+bool Serialization::write_atomic_types(IO::IFileRef const& file, rttr::variant const& variant)
 {
     auto const& t = variant.get_type();
     auto const& var = variant;
@@ -100,7 +100,7 @@ bool serialization::write_atomic_types(IO::IFileRef const& file, rttr::variant c
     return false;
 }
 
-bool serialization::write_instance(IO::IFileRef const& file, rttr::instance const& instance)
+bool Serialization::write_instance(IO::IFileRef const& file, rttr::instance const& instance)
 {
     rttr::instance obj = instance.get_type().get_raw_type().is_wrapper() ? instance.get_wrapped_instance() : instance;
     rttr::type t = obj.get_type().get_raw_type();
@@ -119,7 +119,7 @@ bool serialization::write_instance(IO::IFileRef const& file, rttr::instance cons
         assert(prop_value.is_valid() && "Property does not have a value on this instance of the object. Check passed in instance for correctness!");
 
         // Write out the property name
-        const auto prop_name = prop.get_name();
+        auto const prop_name = prop.get_name();
         write(file, prop_name.to_string());
 
         try
@@ -133,7 +133,7 @@ bool serialization::write_instance(IO::IFileRef const& file, rttr::instance cons
             else
                 throw std::exception("Failed to serialize property.");
         }
-        catch (std::exception e)
+        catch (std::exception const& e)
         {
             std::cerr << e.what() << std::endl;
         }
@@ -142,7 +142,7 @@ bool serialization::write_instance(IO::IFileRef const& file, rttr::instance cons
     return true;
 }
 
-bool serialization::read_atomic_types(IO::IFileRef const& file, rttr::variant& variant)
+bool Serialization::read_atomic_types(IO::IFileRef const& file, rttr::variant& variant)
 {
     using namespace rttr;
     rttr::type t = variant.get_type();
@@ -247,7 +247,7 @@ bool serialization::read_atomic_types(IO::IFileRef const& file, rttr::variant& v
     return false;
 }
 
-bool serialization::read_instance(IO::IFileRef const& file, rttr::instance instance)
+bool Serialization::read_instance(IO::IFileRef const& file, rttr::instance instance)
 {
     // Read type hash of the instance
     u64 type_hash = read<u64>(file);
@@ -293,7 +293,7 @@ bool serialization::read_instance(IO::IFileRef const& file, rttr::instance insta
     return true;
 }
 
-bool serialization::read_container(IO::IFileRef const& file, rttr::instance variant)
+bool Serialization::read_container(IO::IFileRef const& file, rttr::instance variant)
 {
     if (variant.get_type().is_associative_container())
     {
@@ -306,7 +306,7 @@ bool serialization::read_container(IO::IFileRef const& file, rttr::instance vari
     return false;
 }
 
-bool serialization::write_container(IO::IFileRef const& file, rttr::variant const& variant)
+bool Serialization::write_container(IO::IFileRef const& file, rttr::variant const& variant)
 {
     rttr::type t = variant.get_type();
     if (t.is_associative_container())
@@ -321,7 +321,7 @@ bool serialization::write_container(IO::IFileRef const& file, rttr::variant cons
     return false;
 }
 
-bool serialization::write_sequential_container(IO::IFileRef const& file, rttr::variant const& variant)
+bool Serialization::write_sequential_container(IO::IFileRef const& file, rttr::variant const& variant)
 {
     rttr::type obj = variant.get_type().get_wrapped_type();
     rttr::type t_obj = obj.get_raw_type();
@@ -331,7 +331,7 @@ bool serialization::write_sequential_container(IO::IFileRef const& file, rttr::v
     write(file, type_hash.get_hash());
 
     auto view = variant.create_sequential_view();
-    serialization::write<std::size_t>(file, view.get_size());
+    Serialization::write<std::size_t>(file, view.get_size());
 
     // Optimize to write the type only once for the entire container
     for (size_t i = 0; i < view.get_size(); ++i)
@@ -356,7 +356,7 @@ bool serialization::write_sequential_container(IO::IFileRef const& file, rttr::v
     return true;
 }
 
-bool serialization::write_associative_container(IO::IFileRef const& file, rttr::variant const& variant)
+bool Serialization::write_associative_container(IO::IFileRef const& file, rttr::variant const& variant)
 {
     rttr::type obj = variant.get_type().get_wrapped_type();
     rttr::type t_obj = obj.get_raw_type();
@@ -365,7 +365,7 @@ bool serialization::write_associative_container(IO::IFileRef const& file, rttr::
     write(file, type_hash.get_hash());
 
     auto view = variant.create_associative_view();
-    serialization::write<std::size_t>(file, view.get_size());
+    Serialization::write<std::size_t>(file, view.get_size());
 
     // Optimize to write the type only once for the entire container
     for (auto const& item : view)
@@ -404,7 +404,7 @@ bool serialization::write_associative_container(IO::IFileRef const& file, rttr::
     return true;
 }
 
-bool serialization::read_sequential_container(IO::IFileRef const& file, rttr::instance obj)
+bool Serialization::read_sequential_container(IO::IFileRef const& file, rttr::instance obj)
 {
     Identifier64 type_hash = Identifier64{ read<u64>(file) };
 
@@ -440,7 +440,7 @@ bool serialization::read_sequential_container(IO::IFileRef const& file, rttr::in
     return false;
 }
 
-bool serialization::read_associative_container(IO::IFileRef const& file, rttr::instance obj)
+bool Serialization::read_associative_container(IO::IFileRef const& file, rttr::instance obj)
 {
     Identifier64 type_hash = Identifier64{ read<u64>(file) };
     rttr::type t = Helpers::get_type_by_id(type_hash.get_hash());

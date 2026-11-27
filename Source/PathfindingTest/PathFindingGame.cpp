@@ -114,7 +114,7 @@ void PathFindingGame::OnPaint2D(Graphics::D2DRenderContext& ctx)
     JONO_EVENT();
 
     float4x4 zoom = float4x4::scale(m_zoom);
-    auto engine = GameEngine::Instance();
+    auto engine = GameEngine::instance();
     float4x4 view = hlslpp::mul(float4x4::translation(-m_view_translation), zoom);
     ctx.set_view_matrix(view);
     ctx.draw_background(MK_COLOR(33, 33, 33, 255));
@@ -201,18 +201,18 @@ void rebuild_shaders()
 {
     using namespace Graphics;
 
-    ShaderCache::Instance()->reload_all();
+    ShaderCache::instance()->reload_all();
 }
 
 void PathFindingGame::OnUpdate(double delta_time)
 {
     JONO_EVENT();
 
-    if (!GameEngine::Instance()->IsInputCaptured())
+    if (!GameEngine::instance()->IsInputCaptured())
     {
-        InputManager* input = GetGlobalContext()->m_InputManager;
+        InputManager* input = get_global_context()->m_input_manager;
 
-        float2 pos = GameEngine::Instance()->GetMousePosInViewport();
+        float2 pos = GameEngine::instance()->GetMousePosInViewport();
         float4x4 view = hlslpp::mul(float4x4::translation(-m_view_translation), float4x4::scale(m_zoom));
 
         pos = hlslpp::mul(hlslpp::inverse(view), float4(pos, 0.4f, 1.0f)).xy;

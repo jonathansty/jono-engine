@@ -4,83 +4,84 @@
 
 struct SlotHandle
 {
-    uint32_t id;
-    uint16_t gen;
+    u32 id;
+    u16 gen;
 };
 
 template <typename T>
-class SlotVector
+class SlotVector final
 {
 public:
-    T& Get(SlotHandle const& h)
+    T& get(SlotHandle const& h)
     {
-        ASSERT(m_Generations[h.id] == h.gen);
-        return m_Storage[h.id];
+        ASSERT(m_generations[h.id] == h.gen);
+        return m_storage[h.id];
     }
 
-    T const& Get(SlotHandle const& h) const
+    T const& get(SlotHandle const& h) const
     {
-        ASSERT(m_Generations[h.id] == h.gen);
-        return m_Storage[h.id];
+        ASSERT(m_generations[h.id] == h.gen);
+        return m_storage[h.id];
     }
 
-    void Grow(size_t size)
+    void grow(size_t size)
     {
-        if (m_Generations.size() < size)
+        if (m_generations.size() < size)
         {
-            m_Generations.resize(size);
-            m_Storage.resize(size);
+            m_generations.resize(size);
+            m_storage.resize(size);
         }
     }
 
-    void Clear()
+    void clear()
     {
-        m_Storage.clear();
-        m_Generations.clear();
+        m_storage.clear();
+        m_generations.clear();
     }
 
-    SlotHandle Push(T obj)
+    SlotHandle push(T obj)
     {
-        size_t id = m_Storage.size();
+        size_t id = m_storage.size();
 
         SlotHandle h{};
-        auto it = std::find_if(m_Storage.begin(), m_Storage.end(), [](T const& rhs)
+        auto it = std::find_if(m_storage.begin(), m_storage.end(), [](T const& rhs)
             { return rhs == nullptr; });
-        if (it != m_Storage.end())
+        if (it != m_storage.end())
         {
-            size_t d = std::distance(m_Storage.begin(), it);
+            size_t d = std::distance(m_storage.begin(), it);
 
             *it = obj;
-            h.gen = m_Generations[d];
-            h.id = (uint32_t)d;
+            h.gen = m_generations[d];
+            h.id = static_cast<u32>(d);
         }
         else
         {
             FAILMSG("Capacity exceeded! Ensure SlotVector is big enough to avoid mem allocs");
-            m_Generations.push_back(0);
-            m_Storage.push_back(obj);
+            m_generations.push_back(0);
+            m_storage.push_back(obj);
 
-            h.id = (uint32_t)id;
+            h.id = static_cast<u32>(id);
             h.gen = 0;
         }
         return h;
     }
 
-    bool Has(SlotHandle h) const
+    bool has(SlotHandle h) const
     {
-        if (m_Generations.at(h.id) == h.gen)
+        if (m_generations.at(h.id) == h.gen)
         {
-            return m_Storage.at(h.id) != nullptr;
+            return m_storage.at(h.id) != nullptr;
         }
         return false;
     }
-    bool Erase(SlotHandle h)
-    {
-        if (m_Generations[h.id] == h.gen)
-        {
-            m_Storage[h.id] = nullptr;
 
-            ++m_Generations[h.id];
+    bool erase(SlotHandle h)
+    {
+        if (m_generations[h.id] == h.gen)
+        {
+            m_storage[h.id] = nullptr;
+
+            ++m_generations[h.id];
             return true;
         }
         ASSERT("Incorrect generation used for this handle.");
@@ -88,6 +89,6 @@ public:
     }
 
 private:
-    std::vector<uint16_t> m_Generations;
-    std::vector<T> m_Storage;
+    std::vector<u16> m_generations;
+    std::vector<T> m_storage;
 };

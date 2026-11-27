@@ -4,12 +4,12 @@ template <typename T>
 struct TypeRegistrationHelper
 {
 public:
-    TypeRegistrationHelper(const char* typePath, const char* typeName);
+    TypeRegistrationHelper(char const* type_path, char const* type_name);
 
     ~TypeRegistrationHelper();
 
-    TypeMetaData* m_Data;
-    const char* m_Path;
+    TypeMetaData* m_data = nullptr;
+    char const* m_path = nullptr;
 };
 
 #include "TypeRegistration.inl"

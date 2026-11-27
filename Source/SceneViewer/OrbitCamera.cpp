@@ -18,7 +18,7 @@ OrbitCamera::~OrbitCamera()
 void OrbitCamera::tick(double dt)
 {
     f32 f32_dt = (f32)dt;
-    InputManager* input_manager = GetGlobalContext()->m_InputManager;
+    InputManager* input_manager = get_global_context()->m_input_manager;
 
     std::shared_ptr<RenderWorldCamera> camera = m_world->get_view_camera();
 
@@ -34,7 +34,7 @@ void OrbitCamera::tick(double dt)
         }
     }
 
-    bool has_viewport_focus = GameEngine::Instance()->IsViewportFocused();
+    bool has_viewport_focus = GameEngine::instance()->IsViewportFocused();
     if (has_viewport_focus)
     {
         f32 scroll_delta = input_manager->GetScrollDelta();

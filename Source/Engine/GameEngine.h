@@ -63,7 +63,7 @@ public:
     GameEngine& operator=(const GameEngine&) = delete;
 
     // entry point to run a specific game
-    static int Run(HINSTANCE hInstance, cli::CommandLine const& cmdLine, int iCmdShow, unique_ptr<class AbstractGame>&& game);
+    static int Run(HINSTANCE hInstance, Cli::CommandLine const& cmdLine, int iCmdShow, unique_ptr<class AbstractGame>&& game);
 
 public:
     bool Startup();
@@ -144,7 +144,7 @@ private:
     void set_game(unique_ptr<AbstractGame>&& gamePtr);
 
     // Sets the current command line
-    void set_command_line(cli::CommandLine const& cmdLine) { m_CommandLine = cmdLine; }
+    void set_command_line(Cli::CommandLine const& cmdLine) { m_CommandLine = cmdLine; }
 
     // Opens the application window.
     bool InitSubSystems();
@@ -193,7 +193,7 @@ private:
     std::unique_ptr<EngineWindow> m_Window;
 
     std::array<Perf::Timer, 50> m_GpuTimings;
-    cli::CommandLine m_CommandLine;
+    Cli::CommandLine m_CommandLine;
 
     // Window properties
     string m_WindowTitle;

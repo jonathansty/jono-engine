@@ -1,8 +1,8 @@
 #include "core.pch.h"
 #include "GlobalContext.h"
 
-static GlobalContext g_GlobalContext{};
-GlobalContext* GetGlobalContext()
+static GlobalContext s_global_context{};
+GlobalContext* get_global_context()
 {
-    return &g_GlobalContext;
+    return &s_global_context;
 }

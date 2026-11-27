@@ -1,58 +1,57 @@
 #pragma once
 
-template <typename _Ty, size_t _Size>
+template <typename T, size_t Size>
 class RingBuffer
 {
 public:
-    using SelfType = RingBuffer<_Ty, _Size>;
+    using SelfType = RingBuffer<T, Size>;
     RingBuffer()
-      : _start(0)
-      , _end(0)
-      , _data()
+      : m_start(0)
+      , m_end(0)
+      , m_data()
     {
     }
 
-    ~RingBuffer() {}
+    ~RingBuffer() = default;
 
-    void push(_Ty val)
+    void push(T val)
     {
         // Copy the value to the end value
-        _data[_end] = val;
+        m_data[m_end] = val;
 
         // Update our variables. If end runs over start we move start and overwrite the data
-        _end = (_end + 1) % _Size;
-        if (_end == _start)
+        m_end = (m_end + 1) % Size;
+        if (m_end == m_start)
         {
-            _start = (_start + 1) % _Size;
+            m_start = (m_start + 1) % Size;
         }
     }
 
     void clear()
     {
-        _start = 0;
-        _end = 0;
+        m_start = 0;
+        m_end = 0;
     }
 
-    bool empty() const { return _start == _end; }
+    bool empty() const { return m_start == m_end; }
 
-    template <typename _Ty, size_t _Size>
     struct Iterator
     {
         using iterator_category = std::forward_iterator_tag;
         using difference_type = std::atomic_ptrdiff_t;
-        using value_type = _Ty;
-        using pointer = _Ty const*;
-        using reference = _Ty&;
+        using value_type = T;
+        using pointer = T const*;
+        using reference = T&;
 
-        Iterator(RingBuffer<_Ty, _Size> const* owner, size_t idx)
-          : _idx(idx)
-          , _owner(owner)
+        Iterator(RingBuffer<T, Size> const* owner, size_t idx)
+          : m_idx(idx)
+          , m_owner(owner)
         {
         }
 
         Iterator& operator++()
         {
-            _idx = (_idx + 1) % _Size;
+            m_idx = (m_idx + 1) % Size;
             return *this;
         }
 
@@ -65,27 +64,27 @@ public:
 
         pointer operator->()
         {
-            return &_owner->_data[_idx];
+            return &m_owner->m_data[m_idx];
         }
 
         pointer operator*()
         {
-            return &_owner->_data[_idx];
+            return &m_owner->m_data[m_idx];
         }
 
-        friend bool operator==(const Iterator& lhs, const Iterator& rhs) { return lhs._idx == rhs._idx; }
-        friend bool operator!=(const Iterator& lhs, const Iterator& rhs) { return lhs._idx != rhs._idx; }
+        friend bool operator==(Iterator const& lhs, Iterator const& rhs) { return lhs.m_idx == rhs.m_idx; }
+        friend bool operator!=(Iterator const& lhs, Iterator const& rhs) { return lhs.m_idx != rhs.m_idx; }
 
     private:
-        size_t _idx;
-        RingBuffer<_Ty, _Size> const* _owner;
+        size_t m_idx = 0;
+        RingBuffer<T, Size> const* m_owner = nullptr;
     };
 
-    Iterator<_Ty, _Size> begin() const { return Iterator<_Ty, _Size>(this, _start); }
-    Iterator<_Ty, _Size> end() const { return Iterator<_Ty, _Size>(this, _end); }
+    Iterator begin() const { return Iterator(this, m_start); }
+    Iterator end() const { return Iterator(this, m_end); }
 
 private:
-    size_t _start;
-    size_t _end;
-    std::array<_Ty, _Size> _data;
+    size_t m_start = 0;
+    size_t m_end = 0;
+    std::array<T, Size> m_data;
 };

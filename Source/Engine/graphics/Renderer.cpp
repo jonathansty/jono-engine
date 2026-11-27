@@ -23,11 +23,11 @@
 
 namespace Graphics
 {
-using Helpers::SafeRelease;
+using Helpers::safe_release;
 
 static f32 s_box_size = 15.0f;
 
-void Renderer::Init(RenderInterface* renderInterface, EngineCfg const& settings, GameCfg const& game_settings, cli::CommandLine const& cmdline)
+void Renderer::Init(RenderInterface* renderInterface, EngineCfg const& settings, GameCfg const& game_settings, Cli::CommandLine const& cmdline)
 {
     MEMORY_TAG(MemoryCategory::Graphics);
 
@@ -44,7 +44,7 @@ void Renderer::Init(RenderInterface* renderInterface, EngineCfg const& settings,
     _device = m_RI->Dx11GetDevice();
 
     _debug_tool = std::make_unique<RendererDebugTool>(this);
-    GameEngine::Instance()->get_overlay_manager()->register_overlay(_debug_tool.get());
+    GameEngine::instance()->get_overlay_manager()->register_overlay(_debug_tool.get());
 
     m_CBGlobal = ConstantBuffer::create(m_RI, sizeof(GlobalCB), true, BufferUsage::Dynamic, nullptr);
     m_CBModel = ConstantBuffer::create(m_RI, sizeof(ModelCB), true, BufferUsage::Dynamic, nullptr);
@@ -152,7 +152,7 @@ void Renderer::DeInit()
 {
     MEMORY_TAG(MemoryCategory::Graphics);
 
-    GameEngine::Instance()->get_overlay_manager()->unregister_overlay(_debug_tool.get());
+    GameEngine::instance()->get_overlay_manager()->unregister_overlay(_debug_tool.get());
 
     GetRI()->Flush();
 
@@ -162,9 +162,9 @@ void Renderer::DeInit()
 
 void Renderer::release_device_resources()
 {
-    SafeRelease(_color_brush);
-    SafeRelease(_dwrite_factory);
-    SafeRelease(_d2d_factory);
+    safe_release(_color_brush);
+    safe_release(_dwrite_factory);
+    safe_release(_d2d_factory);
 }
 
 void Renderer::release_frame_resources()
@@ -177,7 +177,7 @@ void Renderer::release_frame_resources()
     m_RI->ReleaseResource(_non_msaa_output_srv_copy);
     m_RI->ReleaseResource(_non_msaa_output_rtv);
 
-    SafeRelease(_d2d_rt);
+    safe_release(_d2d_rt);
 
     m_RI->ReleaseResource(_swapchain);
     m_RI->ReleaseResource(_swapchain_rtv);
@@ -528,8 +528,8 @@ void Renderer::PreRender(RenderContext& ctx, RenderWorld const& world)
     // 2. F+ GPU Tiled culling
     {
         constexpr u32 tile_res = FPLUS_TILE_RES;
-        float width = GameEngine::Instance()->GetWindowSize().x;
-        float height = GameEngine::Instance()->GetWindowSize().y;
+        float width = GameEngine::instance()->GetWindowSize().x;
+        float height = GameEngine::instance()->GetWindowSize().y;
 
         u32 tiles_x = (u32)ceilf(width / tile_res);
         u32 tiles_y = (u32)ceilf(height / tile_res);
@@ -554,7 +554,7 @@ void Renderer::PreRender(RenderContext& ctx, RenderWorld const& world)
 
             ShaderCreateParams cs_params = ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlus_Cull.hlsl");
             cs_params.params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
-            _fplus_cull_shader = ShaderCache::Instance()->find_or_create(cs_params);
+            _fplus_cull_shader = ShaderCache::instance()->find_or_create(cs_params);
 
             _fplus_cb = ConstantBuffer::create(GetRI(), sizeof(FPlusCB), true, BufferUsage::Dynamic);
         }
@@ -873,7 +873,7 @@ void Renderer::BeginFrame(RenderContext& ctx)
 
     m_FrameStats = {};
 
-    GameEngine* engine = GameEngine::Instance();
+    GameEngine* engine = GameEngine::instance();
     Viewport vp = Viewport{ 0.0f, 0.0f, engine->GetViewportSize().x, engine->GetViewportSize().y };
 
     ctx.BeginFrame();
@@ -931,10 +931,10 @@ void Renderer::render_post_predebug(RenderContext& ctx)
     GPU_SCOPED_EVENT(&ctx, "Post:PreDebug");
 
     ShaderCreateParams params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_post_px.hlsl");
-    ShaderRef post_shader = ShaderCache::Instance()->find_or_create(params);
+    ShaderRef post_shader = ShaderCache::instance()->find_or_create(params);
 
     params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_post_vx.hlsl");
-    ShaderRef post_vs_shader = ShaderCache::Instance()->find_or_create(params);
+    ShaderRef post_vs_shader = ShaderCache::instance()->find_or_create(params);
 
     ctx.IASetIndexBuffer(GraphicsResourceHandle::Invalid(), DXGI_FORMAT_UNKNOWN, 0);
     ctx.IASetInputLayout(post_vs_shader->GetInputLayout());
@@ -1126,7 +1126,7 @@ void Renderer::DrawPost(RenderContext& ctx, RenderWorld const& world, shared_ptr
         GPU_SCOPED_EVENT(&ctx, "ImGui");
 
         ctx.SetTarget(_swapchain_rtv, GraphicsResourceHandle::Invalid());
-        ImDrawData* imguiData = &GetGlobalContext()->m_GraphicsThread->m_FrameData.m_DrawData;
+        ImDrawData* imguiData = &get_global_context()->m_graphics_thread->m_FrameData.m_DrawData;
         ImGui_ImplDX11_RenderDrawData(imguiData);
     }
 }

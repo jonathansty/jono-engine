@@ -9,39 +9,39 @@ namespace IO
 class Win64File final : public IFile
 {
 public:
-    Win64File(const char* path, FILE* s, Mode m, bool binary)
-      : _path(path)
-      , _stream(s)
-      , _mode(m)
-      , _binary(binary)
+    Win64File(char const* path, FILE* s, Mode m, bool binary)
+      : m_path(path)
+      , m_mode(m)
+      , m_stream(s)
+      , m_binary(binary)
     {
     }
 
-    virtual ~Win64File()
+    ~Win64File() override
     {
         // When a file goes out of scope force a close
-        if (_stream)
+        if (m_stream)
         {
-            fclose(_stream);
-            _stream = nullptr;
+            fclose(m_stream);
+            m_stream = nullptr;
         }
     }
 
-    virtual bool is_binary() const { return _binary; }
+    bool is_binary() const override { return m_binary; }
 
-    virtual Mode get_mode() const { return _mode; }
+    Mode get_mode() const override { return m_mode; }
 
-    virtual uint32_t write(void* src, uint32_t size)
+    u32 write(void const* src, u32 size) override
     {
-        return static_cast<uint32_t>(fwrite(src, sizeof(u8), size, _stream));
+        return static_cast<u32>(fwrite(src, sizeof(u8), size, m_stream));
     }
 
-    virtual u32 read(void* dst, u32 size)
+    u32 read(void* dst, u32 size) override
     {
-        return static_cast<u32>(fread(dst, sizeof(u8), size, _stream));
+        return static_cast<u32>(fread(dst, sizeof(u8), size, m_stream));
     }
 
-    virtual void seek(s64 offset, SeekMode mode)
+    void seek(s64 offset, SeekMode mode) override
     {
         int m = SEEK_CUR;
         if (mode == SeekMode::FromBeginning)
@@ -52,28 +52,28 @@ public:
         {
             m = SEEK_END;
         }
-        fseek(_stream, long(offset), m);
+        fseek(m_stream, long(offset), m);
     }
 
-    virtual u64 tell() const { return ftell(_stream); }
+    u64 tell() const override { return ftell(m_stream); }
 
-    virtual void* get_raw_handle() const { return _stream; }
+    void* get_raw_handle() const override { return m_stream; }
 
-    std::string _path;
-    Mode _mode;
-    FILE* _stream;
-    bool _binary;
+    std::string m_path;
+    Mode m_mode = Mode::Read;
+    FILE* m_stream = nullptr;
+    bool m_binary = false;
 };
 
 class Win64IO final : public IPlatformIO
 {
 public:
     Win64IO()
-      : _root(".")
+      : m_root(".")
     {
     }
 
-    virtual bool CreateDirectory(const char* path) override
+    bool create_directory(char const* path) override
     {
         std::error_code ec;
         std::filesystem::path p{ path };
@@ -82,18 +82,18 @@ public:
         return std::filesystem::create_directories(parent, ec);
     }
 
-    virtual bool Exists(const char* path) override
+    bool exists(char const* path) override
     {
-        std::string tmp = ResolvePath(path);
+        std::string tmp = resolve_path(path);
         return std::filesystem::exists(tmp);
     }
 
-    virtual void Mount(const char* path) override
+    void mount(char const* path) override
     {
-        _root = path;
+        m_root = path;
     }
 
-    virtual std::string ResolvePath(std::string const& path) override
+    std::string resolve_path(std::string const& path) override
     {
         // Check if path is relative
         std::filesystem::path p{ path };
@@ -107,21 +107,19 @@ public:
         // Relative paths need to be resolved to the root
         if (path.starts_with("res:"))
         {
-            char tmp[512];
-            sprintf_s(tmp, "%s/%s", _root.c_str(), path.substr(sizeof("res:")).c_str());
-            return tmp;
+            return fmt::format("{}/{}", m_root, path.substr(sizeof("res:")));
         }
         return path;
     }
 
-    virtual std::shared_ptr<IFile> OpenFile(const char* path, Mode mode, bool binary) override
+    std::shared_ptr<IFile> open_file(char const* path, Mode mode, bool binary) override
     {
-        if (!Exists(path) && mode == Mode::Write)
+        if (!exists(path) && mode == Mode::Write)
         {
-            CreateDirectory(path);
+            create_directory(path);
         }
 
-        if (Exists(path) || mode == Mode::Write)
+        if (exists(path) || mode == Mode::Write)
         {
             std::string t = "";
             switch (mode)
@@ -141,8 +139,8 @@ public:
                 t += "b";
             }
 
-            std::string tmp = ResolvePath(path);
-            FILE* s;
+            std::string tmp = resolve_path(path);
+            FILE* s = nullptr;
             auto err = fopen_s(&s, tmp.c_str(), t.c_str());
             if (s == nullptr)
             {
@@ -157,20 +155,20 @@ public:
         return nullptr;
     }
 
-    virtual void CloseFile(IFileRef const& file) override
+    void close_file(IFileRef const& file) override
     {
-        Win64File* winFile = (Win64File*)file.get();
-        if (winFile->_stream)
+        Win64File* win_file = static_cast<Win64File*>(file.get());
+        if (win_file->m_stream)
         {
-            fclose(winFile->_stream);
+            fclose(win_file->m_stream);
         }
 
         // Clear out the stream on the file
-        winFile->_stream = nullptr;
+        win_file->m_stream = nullptr;
     }
 
 private:
-    std::string _root;
+    std::string m_root;
 };
 
 #endif

@@ -36,7 +36,7 @@ class Material;
 class MaterialInstance;
 using ShaderConstRef = shared_ptr<class Shader>;
 
-namespace cli
+namespace Cli
 {
 using CommandLine = std::vector<std::string>;
 }
@@ -207,7 +207,7 @@ class Renderer final
     static constexpr u32 c_MaxLights = 2048;
 
 public:
-    void Init(RenderInterface* renderInterface, EngineCfg const& settings, GameCfg const& game_settings, cli::CommandLine const& cmdline);
+    void Init(RenderInterface* renderInterface, EngineCfg const& settings, GameCfg const& game_settings, Cli::CommandLine const& cmdline);
     void InitForWindow(SDL_Window* wnd);
 
     u32 GetDrawableWidth() const { return m_DrawableAreaWidth; };

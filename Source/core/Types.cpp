@@ -1,9 +1,8 @@
 #include "core.pch.h"
+#include "Types.h"
+
 using hlslpp::float3;
 using hlslpp::float4;
-
-#include "Core.h"
-#include "Types.h"
 
 #ifdef ENABLE_RTTR
 RTTR_REGISTRATION
@@ -37,14 +36,14 @@ struct GlobalData
 };
 
 // Global type storage that we query to find a type based on an ID
-GlobalData g_TypeStorage{};
+static GlobalData s_type_storage{};
 
 #endif
 
 namespace Helpers
 {
 
-GUID StringToGuid(const std::string& str)
+GUID string_to_guid(std::string const& str)
 {
     GUID guid;
     sscanf_s(str.c_str(),
@@ -56,7 +55,7 @@ GUID StringToGuid(const std::string& str)
     return guid;
 }
 
-std::string GuidToString(GUID guid)
+std::string guid_to_string(GUID guid)
 {
     char guid_cstr[39];
     snprintf(guid_cstr, sizeof(guid_cstr),
@@ -69,19 +68,19 @@ std::string GuidToString(GUID guid)
 }
 
 #ifdef ENABLE_RTTR
-rttr::type const& Helpers::get_type_by_id(u64 id)
+rttr::type const& get_type_by_id(u64 id)
 {
-    if (!g_TypeStorage.initialised)
+    if (!s_type_storage.initialised)
     {
-        std::lock_guard g{ g_TypeStorage.mutex };
+        std::lock_guard g{ s_type_storage.mutex };
         std::for_each(rttr::type::get_types().begin(), rttr::type::get_types().end(), [&](rttr::type const& type)
             {
 			Identifier64 h = Identifier64(type.get_name().begin());
-			g_TypeStorage.mappings[h.get_hash()] = &type; });
-        g_TypeStorage.initialised = true;
+			s_type_storage.mappings[h.get_hash()] = &type; });
+        s_type_storage.initialised = true;
     }
 
-    return *g_TypeStorage.mappings[id];
+    return *s_type_storage.mappings[id];
 }
 #endif
 

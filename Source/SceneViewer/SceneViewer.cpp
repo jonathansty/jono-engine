@@ -115,8 +115,8 @@ void SceneViewer::OnStartup()
 
     AbstractGame::OnStartup();
 
-    GameEngine* ge = GetGameEngine();
-    InputManager* im = GetInputManager();
+    GameEngine* ge = get_game_engine();
+    InputManager* im = get_input_manager();
 
     ge->set_build_menu_callback([ge, this](GameEngine::BuildMenuOrder order)
         {
@@ -152,7 +152,7 @@ void SceneViewer::OnStartup()
     create_camera(ge->get_render_world());
 
     const char* path = "res:/Scenes/default.scene";
-    if (GetPlatformIO()->Exists(path))
+    if (get_platform_io()->exists(path))
     {
         open_scene(path);
     }
@@ -238,13 +238,13 @@ void SceneViewer::open_scene(const char* path)
 {
     m_scene_path = path;
 
-    std::string resolved_path = GetPlatformIO()->ResolvePath(path);
-    yaml::Document doc = yaml::Document(resolved_path.c_str());
+    std::string resolved_path = get_platform_io()->resolve_path(path);
+    Yaml::Document doc = Yaml::Document(resolved_path.c_str());
 
-    auto render_world = GameEngine::Instance()->get_render_world();
+    auto render_world = GameEngine::instance()->get_render_world();
     render_world->Clear();
 
-    Yaml::Node& node = doc.GetRoot();
+    Yaml::Node& node = doc.get_root();
     auto data = node["Models"][0]["name"].As<std::string>();
     for (auto it = node["Models"].Begin(); it != node["Models"].End(); it++)
     {
@@ -256,7 +256,7 @@ void SceneViewer::open_scene(const char* path)
         std::string rotation = (*it).second["rotation"].As<std::string>();
         std::string mesh = (*it).second["mesh"].As<std::string>();
 
-        if (!GetPlatformIO()->Exists(mesh.c_str()))
+        if (!get_platform_io()->exists(mesh.c_str()))
         {
             continue;
         }
@@ -333,7 +333,7 @@ void SceneViewer::OnUpdate(double delta_time)
     AbstractGame::OnUpdate(delta_time);
 
     f32 f32_dt = (f32)delta_time;
-    InputManager* input_manager = GetGlobalContext()->m_InputManager;
+    InputManager* input_manager = get_global_context()->m_input_manager;
 
     float2 mouse_delta = float2(input_manager->GetMouseDelta());
 
@@ -372,7 +372,7 @@ void SceneViewer::OnUpdate(double delta_time)
         }
     }
 
-    bool has_viewport_focus = GetGameEngine()->IsViewportFocused();
+    bool has_viewport_focus = get_game_engine()->IsViewportFocused();
     if (has_viewport_focus)
     {
         // rotate light
@@ -382,7 +382,7 @@ void SceneViewer::OnUpdate(double delta_time)
         }
     }
 
-    std::shared_ptr<RenderWorld> world = GetGameEngine()->get_render_world();
+    std::shared_ptr<RenderWorld> world = get_game_engine()->get_render_world();
     auto camera = world->get_view_camera();
 
     if (m_sun_light)
@@ -403,7 +403,7 @@ void SceneViewer::OnDebugUI()
 {
     static bool s_open = true;
 
-    ImGuiID property_dock_id = GetGlobalContext()->m_Engine->GetPropertyDockID();
+    ImGuiID property_dock_id = get_global_context()->m_engine->GetPropertyDockID();
     if (property_dock_id)
     {
         ImGui::SetNextWindowDockID(property_dock_id, ImGuiCond_Once);
@@ -520,7 +520,7 @@ static const char* s_world_path = "Scenes/test_world.scene";
 void SceneViewer::open_file()
 {
     LOG_VERBOSE(UI, "Opening file...");
-    std::string file = show_file_dialog(GameEngine::Instance()->GetWindow());
+    std::string file = show_file_dialog(GameEngine::instance()->GetWindow());
     if (!file.empty())
     {
         this->open_scene(file.c_str());
@@ -530,9 +530,9 @@ void SceneViewer::open_file()
 void SceneViewer::rebuild_all_shaders()
 {
     using namespace Graphics;
-    std::shared_ptr<RenderWorld> world = GameEngine::Instance()->get_render_world();
+    std::shared_ptr<RenderWorld> world = GameEngine::instance()->get_render_world();
 
-    ShaderCache::Instance()->clear();
+    ShaderCache::instance()->clear();
 
     for (auto const& res : MaterialHandle::s_Resources)
     {
@@ -655,15 +655,15 @@ void SceneViewer::save_world(const char* path)
 
 void SceneViewer::swap_model(const char* path)
 {
-    GameEngine::Instance()->get_render_world()->remove_instance(m_current_model);
+    GameEngine::instance()->get_render_world()->remove_instance(m_current_model);
 
-    m_current_model = GameEngine::Instance()->get_render_world()->create_instance(float4x4::identity(), path);
+    m_current_model = GameEngine::instance()->get_render_world()->create_instance(float4x4::identity(), path);
     m_current_model->set_dynamic_material(0, std::make_unique<MaterialInstance>());
 }
 
 void SceneViewer::create_camera(std::shared_ptr<RenderWorld> render_world)
 {
-    ImVec2 size = GameEngine::Instance()->GetViewportSize();
+    ImVec2 size = GameEngine::instance()->GetViewportSize();
     const float aspect = (float)size.x / (float)size.y;
     const float near_plane = 0.5f;
     const float far_plane = 250.0f;

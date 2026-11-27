@@ -1,13 +1,13 @@
 
 template <typename T>
-TypeRegistrationHelper<T>::TypeRegistrationHelper(const char* typePath, const char* typeName)
-  : m_Path(typePath)
+TypeRegistrationHelper<T>::TypeRegistrationHelper(char const* type_path, char const* type_name)
+  : m_path(type_path)
 {
-    m_Data = TypeManager::Instance()->AddType(m_Path);
+    m_data = TypeManager::instance()->add_type(m_path);
 
-    m_Data->m_Name = typeName;
-    m_Data->m_Path = typePath;
-    m_Data->m_ConstructFn = [](void* dest) -> void*
+    m_data->m_name = type_name;
+    m_data->m_path = type_path;
+    m_data->m_construct_fn = [](void* dest) -> void*
     {
         if (dest)
         {
@@ -19,12 +19,12 @@ TypeRegistrationHelper<T>::TypeRegistrationHelper(const char* typePath, const ch
         }
     };
 
-    m_Data->m_SerializeFn = [](IFileStream* iniStream, void* data)
-    { T::Serialize(iniStream, (T*)data); };
+    m_data->m_serialize_fn = [](IFileStream* ini_stream, void* data)
+    { T::serialize(ini_stream, static_cast<T*>(data)); };
 }
 
 template <typename T>
 TypeRegistrationHelper<T>::~TypeRegistrationHelper()
 {
-    TypeManager::Instance()->RemoveType(m_Path);
+    TypeManager::instance()->remove_type(m_path);
 }

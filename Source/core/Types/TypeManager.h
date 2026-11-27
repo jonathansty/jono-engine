@@ -1,84 +1,84 @@
 #pragma once
 
-#include "Singleton.h"
+#include "singleton.h"
 
 class IniStream;
 
 class CORE_API TypeMetaData
 {
 public:
-    void* (*m_ConstructFn)(void*);
+    void* (*m_construct_fn)(void*) = nullptr;
 
-    void (*m_SerializeFn)(class IFileStream* data, void*);
+    void (*m_serialize_fn)(class IFileStream* data, void*) = nullptr;
 
-    const char* m_Name;
-    const char* m_Path;
+    char const* m_name = nullptr;
+    char const* m_path = nullptr;
 
-    u32 m_Size;
+    u32 m_size = 0;
 };
 
 class CORE_API TypeManager final : public TSingleton<TypeManager, true>
 {
 public:
     TypeManager();
-    ~TypeManager();
+    ~TypeManager() override;
 
     TypeManager(TypeManager const&) = delete;
     TypeManager const& operator=(TypeManager const&) = delete;
 
-    TypeMetaData* AddType(const char* typePath)
+    TypeMetaData* add_type(char const* type_path)
     {
-        m_Types[typePath] = {};
+        m_types[type_path] = {};
 
-        return &m_Types[typePath];
+        return &m_types[type_path];
     }
 
-    void RemoveType(const char* name)
+    void remove_type(char const* name)
     {
-        m_Types.erase(name);
+        m_types.erase(name);
     }
 
-    TypeMetaData* FindType(std::string_view const& name);
+    TypeMetaData* find_type(std::string_view const& name);
 
-    void* SerializeObject(std::string_view const& typePath, IFileStream* data);
+    void* serialize_object(std::string_view const& type_path, IFileStream* data);
 
-    void* SerializeObject(std::string_view const& typePath, void* dst, IFileStream* data);
+    void* serialize_object(std::string_view const& type_path, void* dst, IFileStream* data);
 
     template <typename T>
-    T* CreateObject(std::string_view const& name)
+    T* create_object(std::string_view const& name)
     {
-        if (TypeMetaData* obj = FindType(name); obj)
+        if (TypeMetaData* obj = find_type(name); obj)
         {
-            return CreateObject<T>(obj);
+            return create_object<T>(obj);
         }
         return nullptr;
     }
 
     template <typename T>
-    T* CreateObject()
+    T* create_object()
     {
-        return CreateObject<T>(T::GetStaticType());
+        return create_object<T>(T::get_static_type());
     }
 
     template <typename T>
-    T* CreateObject(TypeMetaData const* data)
+    T* create_object(TypeMetaData const* data)
     {
         // #TODO: Implement check to make sure T is either type or parent
-        return reinterpret_cast<T*>(CreateObject(data));
+        return reinterpret_cast<T*>(create_object(data));
     }
 
-    void* CreateObject(TypeMetaData const* data)
+    void* create_object(TypeMetaData const* data)
     {
-        ASSERT(data->m_ConstructFn);
-        if (data->m_ConstructFn)
+        ASSERT(data->m_construct_fn);
+        if (data->m_construct_fn)
         {
-            return data->m_ConstructFn(nullptr);
+            return data->m_construct_fn(nullptr);
         }
         return nullptr;
     }
 
 private:
-    std::unordered_map<std::string, TypeMetaData> m_Types;
+    std::unordered_map<std::string, TypeMetaData> m_types;
 };
 
 #include "FileStream.h"
@@ -86,32 +86,32 @@ private:
 
 #define ANON_VARIABLE(VarName) _ #VarName##__LINE__
 
-#define REGISTER_TYPE(Path, TypeName)                                                                              \
-    TypeRegistrationHelper<TypeName> _typeRegister_##TypeName = TypeRegistrationHelper<TypeName>(Path, #TypeName); \
-    TypeMetaData const* TypeName::GetStaticType()                                                                  \
-    {                                                                                                              \
-        return _typeRegister_##TypeName.m_Data;                                                                    \
-    }                                                                                                              \
-    TypeMetaData const* TypeName::GetType()                                                                        \
-    {                                                                                                              \
-        return TypeName::GetStaticType();                                                                          \
+#define REGISTER_TYPE(Path, TypeName)                                                                               \
+    TypeRegistrationHelper<TypeName> _type_register_##TypeName = TypeRegistrationHelper<TypeName>(Path, #TypeName); \
+    TypeMetaData const* TypeName::get_static_type()                                                                 \
+    {                                                                                                               \
+        return _type_register_##TypeName.m_data;                                                                    \
+    }                                                                                                               \
+    TypeMetaData const* TypeName::get_type()                                                                        \
+    {                                                                                                               \
+        return TypeName::get_static_type();                                                                         \
     }
 
 #define CLASS_BASE(ClassName)                                      \
 public:                                                            \
-    static class TypeMetaData const* GetStaticType();              \
-    virtual class TypeMetaData const* GetType();                   \
-    static void Serialize(class IFileStream* data, ClassName* obj) \
+    static class TypeMetaData const* get_static_type();            \
+    virtual class TypeMetaData const* get_type();                  \
+    static void serialize(class IFileStream* data, ClassName* obj) \
     {                                                              \
-        obj->Serialize(data);                                      \
+        obj->serialize(data);                                      \
     }                                                              \
-    void Serialize(class IFileStream* data);
+    void serialize(class IFileStream* data);
 
 #define CLASS(ClassName, BaseClass) \
     using Super = BaseClass;        \
     CLASS_BASE(ClassName)
 
-#define SERIALIZE_FN(TypeName) void TypeName::Serialize(IFileStream* fileStream)
-#define SERIALIZE_PROPERTY(PropertyName) fileStream->ReadProperty<decltype(this->m_##PropertyName)>(#PropertyName, this->m_##PropertyName)
-#define SERIALIZE_CONTAINER(PropertyName) reinterpret_cast<YamlStream*>(fileStream)->ReadContainer<decltype(this->m_##PropertyName)::value_type>(#PropertyName, this->m_##PropertyName)
-#define SERIALIZE_SUPER() Super::Serialize(fileStream)
+#define SERIALIZE_FN(TypeName) void TypeName::serialize(IFileStream* file_stream)
+#define SERIALIZE_PROPERTY(PropertyName) file_stream->read_property<decltype(this->m_##PropertyName)>(#PropertyName, this->m_##PropertyName)
+#define SERIALIZE_CONTAINER(PropertyName) reinterpret_cast<YamlStream*>(file_stream)->read_container<decltype(this->m_##PropertyName)::value_type>(#PropertyName, this->m_##PropertyName)
+#define SERIALIZE_SUPER() Super::serialize(file_stream)

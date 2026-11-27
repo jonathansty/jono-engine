@@ -16,22 +16,22 @@ int main(int argcs, char** argvs)
     const char* c_game_type = "/Types/Games/SceneViewer";
     EngineLoop engine(c_game_type);
 
-    cli::CommandLine cmd = cli::parse(argvs, argcs);
+    Cli::CommandLine cmd = Cli::parse(argvs, argcs);
     return engine.Run(cmd);
 #else
 
     MemoryTracker::init();
 
     // Parses the command line for use with the game engine
-    cli::CommandLine cmd = cli::parse(argvs, argcs);
+    Cli::CommandLine cmd = Cli::parse(argvs, argcs);
 
     // Allows booting different game classes compiled into the executable
     std::unique_ptr<AbstractGame> game_ptr;
 
-    if (cli::has_arg(cmd, "game"))
+    if (Cli::has_arg(cmd, "game"))
     {
         std::string game;
-        cli::get_string(cmd, "game", game);
+        Cli::get_string(cmd, "game", game);
 
 #if FEATURE_D2D
         if (game.compare("2DTest"))
@@ -45,14 +45,14 @@ int main(int argcs, char** argvs)
     if (game_ptr == nullptr)
     {
         std::string scene;
-        cli::get_string(cmd, "scene", scene);
+        Cli::get_string(cmd, "scene", scene);
 
         game_ptr = std::make_unique<SceneViewer>(scene);
     }
 
     int result = GameEngine::Run(NULL, cmd, 1, std::move(game_ptr));
 
-    get_memory_tracker()->DumpLeakInfo();
+    get_memory_tracker()->dump_leak_info();
     return result;
 #endif
 }

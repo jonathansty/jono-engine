@@ -188,7 +188,7 @@ bool Texture::Load(std::string const& path)
 {
     int x, y, comp;
 
-    std::string p = GetGlobalContext()->m_PlatformIO->ResolvePath(path);
+    std::string p = get_global_context()->m_platform_io->resolve_path(path);
     stbi_uc* data = stbi_load(p.c_str(), &x, &y, &comp, 4);
     ASSERTMSG(data, "Failed to  load image from {}", path);
 

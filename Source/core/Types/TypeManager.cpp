@@ -2,47 +2,43 @@
 
 #include "TypeManager.h"
 
-TypeManager::TypeManager()
-{
-}
+TypeManager::TypeManager() = default;
 
-TypeMetaData* TypeManager::FindType(std::string_view const& name)
+TypeMetaData* TypeManager::find_type(std::string_view const& name)
 {
     // Force a copy here
     std::string n = std::string(name);
-    if (auto it = m_Types.find(n); it != m_Types.end())
+    if (auto it = m_types.find(n); it != m_types.end())
     {
         return &it->second;
     }
     return nullptr;
 }
 
-void* TypeManager::SerializeObject(std::string_view const& typePath, IFileStream* data)
+void* TypeManager::serialize_object(std::string_view const& type_path, IFileStream* data)
 {
-    if (TypeMetaData* obj = FindType(typePath); obj)
+    if (TypeMetaData* obj = find_type(type_path); obj)
     {
-        ASSERT(obj->m_SerializeFn);
+        ASSERT(obj->m_serialize_fn);
 
-        void* typeData = obj->m_ConstructFn(nullptr);
-        obj->m_SerializeFn(data, typeData);
-        return typeData;
+        void* type_data = obj->m_construct_fn(nullptr);
+        obj->m_serialize_fn(data, type_data);
+        return type_data;
     }
     return nullptr;
 }
 
-void* TypeManager::SerializeObject(std::string_view const& typePath, void* dst, IFileStream* data)
+void* TypeManager::serialize_object(std::string_view const& type_path, void* dst, IFileStream* data)
 {
-    if (TypeMetaData* obj = FindType(typePath); obj)
+    if (TypeMetaData* obj = find_type(type_path); obj)
     {
-        ASSERT(obj->m_SerializeFn);
+        ASSERT(obj->m_serialize_fn);
 
-        void* typeData = obj->m_ConstructFn(dst);
-        obj->m_SerializeFn(data, typeData);
-        return typeData;
+        void* type_data = obj->m_construct_fn(dst);
+        obj->m_serialize_fn(data, type_data);
+        return type_data;
     }
     return nullptr;
 }
 
-TypeManager::~TypeManager()
-{
-}
+TypeManager::~TypeManager() = default;

@@ -92,7 +92,7 @@ void ModelComponent::OnAttach(Entity* ent)
 {
     __super::OnAttach(ent);
 
-    RenderWorldRef render_world = GameEngine::Instance()->get_render_world();
+    RenderWorldRef render_world = GameEngine::instance()->get_render_world();
     m_instance = render_world->create_instance(ent->GetWorldTransform(), get_model_path());
 }
 
@@ -100,7 +100,7 @@ void ModelComponent::OnDetach(Entity* ent)
 {
     __super::OnDetach(ent);
 
-    RenderWorldRef render_world = GameEngine::Instance()->get_render_world();
+    RenderWorldRef render_world = GameEngine::instance()->get_render_world();
     render_world->remove_instance(m_instance);
 }
 
@@ -157,12 +157,12 @@ void CameraComponent::look_at(float3 eye, float3 target, float3 up /*= { 0.0,0.0
 void CameraComponent::Update(float dt)
 {
     // Ignore any input if ImGui is focused
-    InputManager* input = GetGlobalContext()->m_InputManager;
+    InputManager* input = get_global_context()->m_input_manager;
 
-    bool skip = GameEngine::Instance()->WantCaptureMouse() || GameEngine::Instance()->WantCaptureKeyboard();
-    if (skip || !GameEngine::Instance()->IsViewportFocused() || !input->IsMouseButtonDown(VK_LBUTTON))
+    bool skip = GameEngine::instance()->WantCaptureMouse() || GameEngine::instance()->WantCaptureKeyboard();
+    if (skip || !GameEngine::instance()->IsViewportFocused() || !input->IsMouseButtonDown(VK_LBUTTON))
     {
-        m_prev_position = GameEngine::Instance()->GetMousePosInViewport();
+        m_prev_position = GameEngine::instance()->GetMousePosInViewport();
         return;
     }
 
@@ -228,7 +228,7 @@ void CameraComponent::Update(float dt)
 
     // Handle rotation
     {
-        float2 current = GameEngine::Instance()->GetMousePosInViewport();
+        float2 current = GameEngine::instance()->GetMousePosInViewport();
         double x = current.x - m_prev_position.x;
         double y = current.y - m_prev_position.y;
         m_prev_position = current;

@@ -4,7 +4,7 @@
 
 struct ENGINE_API IEngineLoop
 {
-    virtual int Run(cli::CommandLine cmdLine = {}) = 0;
+    virtual int Run(Cli::CommandLine cmdLine = {}) = 0;
 
     virtual void Startup() = 0;
     virtual void Update(f64 dt) = 0;
@@ -19,7 +19,7 @@ public:
     EngineLoop();
     EngineLoop(const char* gameType);
 
-    int Run(cli::CommandLine cmdLine = {}) override;
+    int Run(Cli::CommandLine cmdLine = {}) override;
 
     void Startup() override;
     void Update(f64 dt) override;

@@ -3,14 +3,14 @@
 #include "PlatformIO.h"
 
 #ifdef ENABLE_RTTR
-namespace serialization
+namespace Serialization
 {
 
 // Writing binary
 template <typename T>
 inline void write(IO::IFileRef const& f, T const& obj)
 {
-    f->write((void*)&obj, sizeof(T));
+    f->write(&obj, sizeof(T));
 }
 
 template <typename T>
@@ -23,30 +23,30 @@ inline void write(IO::IFileRef const& f, Identifier<T> const& obj)
 template <typename T>
 inline void write(IO::IFileRef const& f, std::vector<T> const& obj)
 {
-    uint32_t size = obj.size();
-    f->write(&size, sizeof(uint32_t));
-    f->write((void*)obj.data(), sizeof(T));
+    u32 size = static_cast<u32>(obj.size());
+    f->write(&size, sizeof(u32));
+    f->write(obj.data(), sizeof(T));
 }
 
 template <>
 inline void write(IO::IFileRef const& f, std::string const& obj)
 {
-    uint32_t size = static_cast<uint32_t>(obj.size());
-    f->write(&size, sizeof(uint32_t));
-    f->write((void*)obj.data(), sizeof(char) * size);
+    u32 size = static_cast<u32>(obj.size());
+    f->write(&size, sizeof(u32));
+    f->write(obj.data(), sizeof(char) * size);
 }
 
 template <typename T>
 inline T read(IO::IFileRef const& f)
 {
     T el{};
-    f->read((void*)&el, sizeof(T));
+    f->read(&el, sizeof(T));
     return el;
 }
 
 inline Identifier64 read(IO::IFileRef const& f)
 {
-    u64 val;
+    u64 val = 0;
     f->read(&val, sizeof(u64));
     return Identifier64(val);
 }
@@ -54,13 +54,13 @@ inline Identifier64 read(IO::IFileRef const& f)
 template <>
 inline std::string read(IO::IFileRef const& f)
 {
-    uint32_t size;
-    f->read(&size, sizeof(uint32_t));
+    u32 size = 0;
+    f->read(&size, sizeof(u32));
 
     char tmp[512];
     memset(tmp, 0, sizeof(char) * 512);
     assert(size < 512);
-    f->read((void*)tmp, sizeof(char) * size);
+    f->read(tmp, sizeof(char) * size);
     return tmp;
 }
 
@@ -198,5 +198,5 @@ bool serialize_instance(IO::IFileRef const& file, rttr::instance instance)
     return handled_all_props;
 }
 
-} // namespace serialization
+} // namespace Serialization
 #endif

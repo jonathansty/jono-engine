@@ -9,23 +9,23 @@ REGISTER_TYPE("/Types/EditorLoop", EditorLoop);
 SERIALIZE_FN(EngineLoop) {}
 SERIALIZE_FN(EditorLoop) {}
 
-int EngineLoop::Run(cli::CommandLine cmdLine)
+int EngineLoop::Run(Cli::CommandLine cmdLine)
 {
-    cli::set(cmdLine);
+    Cli::set(cmdLine);
 
     MemoryTracker::init();
 
     // Create global singletons
     // #TODO: Get rid of GameEngine instance
-    GameEngine::Create();
-    m_Engine = GameEngine::Instance();
+    GameEngine::create();
+    m_Engine = GameEngine::instance();
 
     // Bind singletons to our global context
-    GlobalContext* ctx = GetGlobalContext();
-    ctx->m_TypeManager = TypeManager::Instance();
+    GlobalContext* ctx = get_global_context();
+    ctx->m_type_manager = TypeManager::instance();
 
     // Construct the game from type
-    AbstractGame* rawGame = ctx->m_TypeManager->CreateObject<AbstractGame>(m_GameType);
+    AbstractGame* rawGame = ctx->m_type_manager->create_object<AbstractGame>(m_GameType);
     m_Engine->m_Game = std::unique_ptr<AbstractGame>(rawGame);
     m_Engine->m_CommandLine = cmdLine;
 

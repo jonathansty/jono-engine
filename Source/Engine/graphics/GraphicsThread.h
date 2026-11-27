@@ -34,7 +34,7 @@ public:
     void WaitForStage(Stage stage);
     void ChangeStage(Stage targetStage);
 
-    void Run() override;
+    void run() override;
 
     void Sync();
 

@@ -243,25 +243,25 @@ public:
         {
             case GRT_Texture:
             case GRT_Buffer:
-                return reinterpret_cast<T*>(m_Resources.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_Resources.get(slotHandle).Get());
             case GRT_ShaderResourceView:
-                return reinterpret_cast<T*>(m_SRVs.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_SRVs.get(slotHandle).Get());
             case GRT_DepthStencilView:
-                return reinterpret_cast<T*>(m_DSVs.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_DSVs.get(slotHandle).Get());
             case GRT_UnorderedAccessView:
-                return reinterpret_cast<T*>(m_UAVs.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_UAVs.get(slotHandle).Get());
             case GRT_InputLayout:
-                return reinterpret_cast<T*>(m_InputLayouts.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_InputLayouts.get(slotHandle).Get());
             case GRT_SamplerState:
-                return reinterpret_cast<T*>(m_SamplerStates.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_SamplerStates.get(slotHandle).Get());
             case GRT_RasterizerState:
-                return reinterpret_cast<T*>(m_RasterizerStates.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_RasterizerStates.get(slotHandle).Get());
             case GRT_BlendState:
-                return reinterpret_cast<T*>(m_BlendStates.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_BlendStates.get(slotHandle).Get());
             case GRT_DepthStencilState:
-                return reinterpret_cast<T*>(m_DepthStencilStates.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_DepthStencilStates.get(slotHandle).Get());
             case GRT_RenderTargetView:
-                return reinterpret_cast<T*>(m_RTVs.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_RTVs.get(slotHandle).Get());
             default:
                 ASSERT("Unsupported type.");
                 break;
@@ -293,9 +293,9 @@ private:
         switch (h.data.type)
         {
             case GRT_Texture:
-                return m_Resources.Get({ h.data.id, h.data.gen }).Get();
+                return m_Resources.get({ h.data.id, h.data.gen }).Get();
             case GRT_Buffer:
-                return m_Resources.Get({ h.data.id, h.data.gen }).Get();
+                return m_Resources.get({ h.data.id, h.data.gen }).Get();
             case GRT_ShaderResourceView:
             case GRT_DepthStencilView:
             case GRT_UnorderedAccessView:
@@ -312,7 +312,7 @@ private:
             return nullptr;
 
         ASSERT(h.data.type == GRT_Buffer);
-        return static_cast<ID3D11Buffer*>(m_Resources.Get({ h.data.id, h.data.gen }).Get());
+        return static_cast<ID3D11Buffer*>(m_Resources.get({ h.data.id, h.data.gen }).Get());
     }
 
     ID3D11ShaderResourceView* GetRawSRV(GraphicsResourceHandle h) const
@@ -321,7 +321,7 @@ private:
             return nullptr;
 
         ASSERT(h.data.type == GRT_ShaderResourceView);
-        return m_SRVs.Get({ h.data.id, h.data.gen }).Get();
+        return m_SRVs.get({ h.data.id, h.data.gen }).Get();
     }
 
     ID3D11SamplerState* GetRawSampler(GraphicsResourceHandle h) const
@@ -330,7 +330,7 @@ private:
             return nullptr;
 
         ASSERT(h.data.type == GRT_SamplerState);
-        return m_SamplerStates.Get({ h.data.id, h.data.gen }).Get();
+        return m_SamplerStates.get({ h.data.id, h.data.gen }).Get();
     }
 
     ID3D11UnorderedAccessView* GetRawUAV(GraphicsResourceHandle h) const
@@ -339,7 +339,7 @@ private:
             return nullptr;
 
         ASSERT(h.data.type == GRT_UnorderedAccessView);
-        return m_UAVs.Get({ h.data.id, h.data.gen }).Get();
+        return m_UAVs.get({ h.data.id, h.data.gen }).Get();
     }
 
     ID3D11RenderTargetView* GetRawRTV(GraphicsResourceHandle h) const
@@ -348,7 +348,7 @@ private:
             return nullptr;
 
         ASSERT(h.data.type == GRT_RenderTargetView);
-        return m_RTVs.Get({ h.data.id, h.data.gen }).Get();
+        return m_RTVs.get({ h.data.id, h.data.gen }).Get();
     }
 
     ID3D11InputLayout* GetRawInputLayout(GraphicsResourceHandle h) const
@@ -359,13 +359,13 @@ private:
         }
 
         SlotHandle handle = { h.data.id, h.data.gen };
-        if (!m_InputLayouts.Has(handle))
+        if (!m_InputLayouts.has(handle))
         {
             return nullptr;
         }
 
         ASSERT(h.data.type == GRT_InputLayout);
-        return m_InputLayouts.Get({ h.data.id, h.data.gen }).Get();
+        return m_InputLayouts.get({ h.data.id, h.data.gen }).Get();
     }
 
     ID3D11Texture2D* GetRawTexture2D(GraphicsResourceHandle h) const
@@ -374,7 +374,7 @@ private:
             return nullptr;
 
         ASSERT(h.data.type == GRT_Texture);
-        return static_cast<ID3D11Texture2D*>(m_Resources.Get({ h.data.id, h.data.gen }).Get());
+        return static_cast<ID3D11Texture2D*>(m_Resources.get({ h.data.id, h.data.gen }).Get());
     }
 
 private:

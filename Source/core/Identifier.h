@@ -14,9 +14,9 @@ class Identifier
 {
 public:
     Identifier(T v)
-      : _hash(v)
+      : m_hash(v)
 #ifdef _DEBUG
-      , _debug("")
+      , m_debug("")
 #endif
     {
     }
@@ -24,55 +24,45 @@ public:
     Identifier() = default;
 
     explicit Identifier(std::string const& id)
-      : _hash(static_cast<T>(std::hash<std::string>{}(id)))
+      : m_hash(static_cast<T>(std::hash<std::string>{}(id)))
 #ifdef _DEBUG
-      , _debug(id)
+      , m_debug(id)
 #endif
     {
     }
 
-    Identifier(const char* id)
-      : _hash(static_cast<T>(std::hash<std::string>{}(id)))
+    Identifier(char const* id)
+      : m_hash(static_cast<T>(std::hash<std::string>{}(id)))
 #ifdef _DEBUG
-      , _debug(id)
+      , m_debug(id)
 #endif
     {
     }
 
-    ~Identifier()
-    {
-    }
+    ~Identifier() = default;
+
+    Identifier(Identifier const&) = default;
+    Identifier& operator=(Identifier const&) = default;
 
     static Identifier<T> create_guid();
 
-    T get_hash() const { return _hash; }
+    T get_hash() const { return m_hash; }
 
     std::string const& get_debug_name() const
     {
 #ifdef _DEBUG
-        return _debug;
+        return m_debug;
 #else
-        return "";
+        static std::string const c_empty;
+        return c_empty;
 #endif
     }
 
-    template <typename T>
-    Identifier(Identifier<T> const& rhs)
-    {
-        this._hash = rhs._hash;
-    }
-
-    template <typename T>
-    Identifier operator=(Identifier<T> const& rhs)
-    {
-        this._hash = rhs._hash;
-    }
-
 private:
-    T _hash;
+    T m_hash{};
 
 #ifdef _DEBUG
-    std::string _debug;
+    std::string m_debug;
 #endif
 
     friend struct std::hash<Identifier<T>>;
@@ -87,16 +77,16 @@ Identifier<T> Identifier<T>::create_guid()
 #if defined(WIN64)
     GUID g;
     ::CoCreateGuid(&g);
-    return Identifier<T>(Helpers::GuidToString(g));
+    return Identifier<T>(Helpers::guid_to_string(g));
 #else
-    static_assert("Undefined");
+    static_assert(false, "Undefined");
 #endif
 }
 
 template <typename Type>
 bool operator==(Identifier<Type> const& lhs, Identifier<Type> const& rhs)
 {
-    return lhs._hash == rhs._hash;
+    return lhs.m_hash == rhs.m_hash;
 }
 
 namespace std
@@ -106,7 +96,7 @@ struct hash<Identifier<T>>
 {
     std::size_t operator()(Identifier<T> const& s) const noexcept
     {
-        return s._hash;
+        return s.m_hash;
     }
 };
 } // namespace std

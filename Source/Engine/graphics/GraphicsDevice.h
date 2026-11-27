@@ -26,17 +26,17 @@ public:
             return true;
         }
 
-        GlobalContext* ctx = GetGlobalContext();
-        ASSERT(ctx->m_TypeManager);
-        ASSERT(!ctx->m_RenderInterface);
+        GlobalContext* ctx = get_global_context();
+        ASSERT(ctx->m_type_manager);
+        ASSERT(!ctx->m_render_interface);
 
-        m_RenderInterface = ctx->m_TypeManager->CreateObject<IRenderInterface>("/Types/Dx11RenderInterface");
+        m_RenderInterface = ctx->m_type_manager->create_object<IRenderInterface>("/Types/Dx11RenderInterface");
         if (!m_RenderInterface)
         {
             return false;
         }
 
-        ctx->m_RenderInterface = m_RenderInterface;
+        ctx->m_render_interface = m_RenderInterface;
         GetRI()->Init();
         return true;
     }
@@ -51,7 +51,7 @@ public:
         GetRI()->Shutdown();
         delete m_RenderInterface;
         m_RenderInterface = nullptr;
-        GetGlobalContext()->m_RenderInterface = nullptr;
+        get_global_context()->m_render_interface = nullptr;
     }
 
     RenderInterface* GetRenderInterface() const

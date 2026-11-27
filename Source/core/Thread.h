@@ -7,62 +7,62 @@ namespace Threading
 class Thread
 {
 public:
-    JONO_INLINE Thread(const char* name);
+    JONO_INLINE Thread(char const* name);
 
     Thread(Thread const&) = delete;
-    Thread operator=(Thread const&) = delete;
+    Thread& operator=(Thread const&) = delete;
 
     virtual ~Thread()
     {
-        if (m_Thread.joinable())
+        if (m_thread.joinable())
         {
-            Join();
+            join();
         }
     }
 
-    void Terminate();
+    void terminate();
 
-    void Join();
+    void join();
 
-    JONO_INLINE void Execute();
+    JONO_INLINE void execute();
 
-    virtual void Run() = 0;
+    virtual void run() = 0;
 
-    JONO_INLINE bool IsRunning() const { return m_Running; }
+    JONO_INLINE bool is_running() const { return m_running; }
 
 protected:
-    std::atomic<bool> m_Running;
+    std::atomic<bool> m_running = false;
 
-    std::thread const& GetThread() const { return m_Thread; }
-    std::string_view GetName() const { return m_Name; }
+    std::thread const& get_thread() const { return m_thread; }
+    std::string_view get_name() const { return m_name; }
 
 private:
-    std::string m_Name;
-    std::thread m_Thread;
+    std::string m_name;
+    std::thread m_thread;
 };
 
-JONO_INLINE void Thread::Execute()
+JONO_INLINE void Thread::execute()
 {
-    m_Thread = std::thread([this]()
-        { this->Run(); });
+    m_thread = std::thread([this]()
+        { this->run(); });
 }
 
-JONO_INLINE void Thread::Join()
+JONO_INLINE void Thread::join()
 {
-    if (m_Thread.joinable())
+    if (m_thread.joinable())
     {
-        m_Thread.join();
+        m_thread.join();
     }
 }
 
-JONO_INLINE void Thread::Terminate()
+JONO_INLINE void Thread::terminate()
 {
-    m_Running = false;
+    m_running = false;
 }
 
-JONO_INLINE Thread::Thread(const char* name)
-  : m_Name(name)
-  , m_Running(false)
+JONO_INLINE Thread::Thread(char const* name)
+  : m_running(false)
+  , m_name(name)
 {
 }
 

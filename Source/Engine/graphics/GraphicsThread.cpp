@@ -15,8 +15,8 @@ GraphicsThread::GraphicsThread()
   : Thread("Graphics")
   , m_Stage(Stage::Initialization)
 {
-    ASSERT(!GetGlobalContext()->m_GraphicsThread);
-    GetGlobalContext()->m_GraphicsThread = this;
+    ASSERT(!get_global_context()->m_graphics_thread);
+    get_global_context()->m_graphics_thread = this;
 }
 
 void GraphicsThread::WaitForStage(Stage stage)
@@ -37,25 +37,25 @@ void GraphicsThread::ChangeStage(Stage targetStage)
     m_StageChangedCV.notify_all();
 }
 
-void GraphicsThread::Run()
+void GraphicsThread::run()
 {
     ::SetThreadDescription(GetCurrentThread(), L"GraphicsThread");
     JONO_THREAD("GraphicsThread");
 
-    m_Running = true;
+    m_running = true;
 
     ChangeStage(Stage::Initialization);
 
     LOG_INFO(Graphics, "Launching graphics thread...");
 
     using namespace Graphics;
-    GameEngine* engine = GetGlobalContext()->m_Engine;
+    GameEngine* engine = get_global_context()->m_engine;
     Renderer* renderer = engine->m_Renderer.get();
 
     ChangeStage(Stage::Running);
 
     u64 _frame = 0;
-    while (IsRunning())
+    while (is_running())
     {
         // Wait until the engine has signalled a new frame is ready
         engine->m_SignalMainToGraphics.acquire();
@@ -68,7 +68,7 @@ void GraphicsThread::Run()
     DoCleanup();
     LOG_INFO(Graphics, "Shutting down render thread...");
     ChangeStage(Stage::Terminated);
-    m_Running = false;
+    m_running = false;
 }
 
 void GraphicsThread::Sync()
@@ -77,17 +77,17 @@ void GraphicsThread::Sync()
     {
         using namespace Graphics;
         ShaderCreateParams params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_2d.vx.hlsl");
-        m_VertexShader = ShaderCache::Instance()->find_or_create(params);
+        m_VertexShader = ShaderCache::instance()->find_or_create(params);
 
         params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_2d.px.hlsl");
-        m_PixelShader = ShaderCache::Instance()->find_or_create(params);
+        m_PixelShader = ShaderCache::instance()->find_or_create(params);
 
         m_GlobalCB = ConstantBuffer::create(GetRI(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);
     }
 
     // Setup the graphics thread parameters
-    GlobalContext* context = GetGlobalContext();
-    GameEngine* engine = context->m_Engine;
+    GlobalContext* context = get_global_context();
+    GameEngine* engine = context->m_engine;
     ASSERT(std::this_thread::get_id() == GameEngine::s_MainThreadID);
 
     m_FrameData.m_VSyncEnabled = engine->m_VSyncEnabled;
@@ -100,7 +100,7 @@ void GraphicsThread::Sync()
     m_FrameData.m_WindowSize = uint2(engine->GetWindowSize().x, engine->GetWindowSize().y);
 
 #if FEATURE_2D
-    if (engine->m_D2DRenderContext.IsValid())
+    if (engine->m_D2DRenderContext.is_valid())
     {
         m_FrameData.m_Render2DData.m_DrawCommands = engine->m_D2DRenderContext->GetCommands();
         m_FrameData.m_Render2DData.m_TotalIndices = engine->m_D2DRenderContext->m_TotalIndices;
@@ -114,7 +114,7 @@ void GraphicsThread::Sync()
     // we can no longer rely on those. For swapchain resizes we should somehow create a sync point before the main thread does a frame.
     if (m_FrameData.m_RecreateSwapchain)
     {
-        Graphics::Renderer* renderer = GetGlobalContext()->m_Engine->m_Renderer.get();
+        Graphics::Renderer* renderer = get_global_context()->m_engine->m_Renderer.get();
         renderer->ResizeSwapchain(engine->m_WindowWidth, engine->m_WindowHeight);
         m_FrameData.m_RecreateSwapchain = false;
         ImDrawData* gtDrawData = &m_FrameData.m_DrawData;
@@ -155,10 +155,10 @@ void GraphicsThread::DoCleanup()
 
 void GraphicsThread::DoFrame()
 {
-    ASSERT(std::this_thread::get_id() == GetThread().get_id());
+    ASSERT(std::this_thread::get_id() == get_thread().get_id());
 
-    GameEngine* engine = GetGlobalContext()->m_Engine;
-    Graphics::Renderer* renderer = GetGlobalContext()->m_Engine->m_Renderer.get();
+    GameEngine* engine = get_global_context()->m_engine;
+    Graphics::Renderer* renderer = get_global_context()->m_engine->m_Renderer.get();
     RenderWorld& world = m_FrameData.m_RenderWorld;
 
     RenderContext& ctx = GetRI()->BeginContext();
@@ -178,8 +178,8 @@ void GraphicsThread::DoFrame()
 void GraphicsThread::Present(RenderContext& ctx)
 {
     RenderInterface* ri = GetRI();
-    GameEngine* engine = GetGlobalContext()->m_Engine;
-    Graphics::Renderer* renderer = GetGlobalContext()->m_Engine->m_Renderer.get();
+    GameEngine* engine = get_global_context()->m_engine;
+    Graphics::Renderer* renderer = get_global_context()->m_engine->m_Renderer.get();
     RenderWorld& world = m_FrameData.m_RenderWorld;
 
     PrecisionTimer present_timer{};
@@ -219,7 +219,7 @@ void GraphicsThread::Render(RenderContext& ctx)
     bool doImgui = !m_FrameData.m_RecreateSwapchain;
     RenderWorld& world = m_FrameData.m_RenderWorld;
 
-    GameEngine* engine = GetGlobalContext()->m_Engine;
+    GameEngine* engine = get_global_context()->m_engine;
     Graphics::Renderer* renderer = engine->m_Renderer.get();
 
     JONO_EVENT();
@@ -300,7 +300,7 @@ void GraphicsThread::Render(RenderContext& ctx)
 void GraphicsThread::RenderD2D(RenderContext& ctx)
 {
     // #TODO: Revisit thread safety here. Remove engine->m_DefaultFont
-    GameEngine* engine = GetGlobalContext()->m_Engine;
+    GameEngine* engine = get_global_context()->m_engine;
     Graphics::Renderer* renderer = engine->m_Renderer.get();
 
     // Plan to modernize the 2D and deprecate Direct2D

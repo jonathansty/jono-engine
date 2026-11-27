@@ -54,7 +54,7 @@ void RendererDebugTool::Render3D(RenderContext& ctx)
     Debug::DrawRay(_batch.get(), float4(0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), true, float4(0.0f, 1.0f, 0.0f, 1.0f));
     Debug::DrawRay(_batch.get(), float4(0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), true, float4(0.0f, 0.0f, 1.0f, 1.0f));
 
-    RenderWorld const& world = GetGlobalContext()->m_GraphicsThread->m_FrameData.m_RenderWorld;
+    RenderWorld const& world = get_global_context()->m_graphics_thread->m_FrameData.m_RenderWorld;
 
     // Visualize camera frustums
     {
@@ -184,7 +184,7 @@ void RendererDebugTool::render_shader_tool()
             ImGui::TableSetupColumn("Button");
             ImGui::TableHeadersRow();
 
-            auto shaders = ShaderCache::Instance()->_shaders;
+            auto shaders = ShaderCache::instance()->_shaders;
             for (auto it : shaders)
             {
                 ImGui::TableNextRow();
@@ -195,7 +195,7 @@ void RendererDebugTool::render_shader_tool()
                 ImGui::PushID(it.first.path.c_str());
                 if (ImGui::Button("Build"))
                 {
-                    ShaderCache::Instance()->reload(it.first);
+                    ShaderCache::instance()->reload(it.first);
                 }
                 ImGui::PopID();
             }
@@ -229,7 +229,7 @@ void RendererDebugTool::render_debug_tool()
                 _renderer->_active_cam = 0;
             }
 
-            auto world = GameEngine::Instance()->get_render_world();
+            auto world = GameEngine::instance()->get_render_world();
             if (_renderer->_active_cam >= world->get_cameras().size())
             {
                 std::shared_ptr<RenderWorldCamera> cam = world->create_camera();

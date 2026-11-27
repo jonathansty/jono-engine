@@ -67,7 +67,7 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
     std::filesystem::path dir_path = std::filesystem::path(path);
     dir_path = dir_path.parent_path();
 
-    std::string final_path = IO::get()->ResolvePath(path);
+    std::string final_path = IO::get()->resolve_path(path);
 
     // #TODO: Loading vertices breaks due to expecting a specific vertex layout. This is an issue when meshes do not have UVs and can't generate tangents in assimp.
     // The mesh loading pipeline needs to be re-written to allow more flexibility and detecting input layouts per model and pick the most appropriate vertex format (no hardcoded types)
@@ -260,15 +260,15 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
     {
         MaterialInitParameters parameters{};
         parameters.load_type = MaterialInitParameters::LoadType_FromFile;
-        parameters.name = IO::get()->ResolvePath("res:/Engine/default.material");
+        parameters.name = IO::get()->resolve_path("res:/Engine/default.material");
 
         // #TODO: Data-drive from the model meta information or somehow pick the right defines for our material based on what the model provides
         if (strstr(path.c_str(), "Box.gltf"))
         {
-            parameters.name = IO::get()->ResolvePath("res:/Engine/untextured.material");
+            parameters.name = IO::get()->resolve_path("res:/Engine/untextured.material");
         }
 
-        std::shared_ptr<MaterialHandle> baseMaterial = ResourceLoader::Instance()->load<MaterialHandle>(parameters, false, true);
+        std::shared_ptr<MaterialHandle> baseMaterial = ResourceLoader::instance()->load<MaterialHandle>(parameters, false, true);
 
         if (!baseMaterial)
         {
@@ -309,7 +309,7 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
                 std::string const& tex_path = dir_path.string() + "\\" + std::string(baseColorTexture.C_Str());
 
                 FromFileResourceParameters params{ tex_path };
-                auto texture = ResourceLoader::Instance()->load<TextureHandle>(params, true, true);
+                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
                 u32 slot = m_Materials[j]->get_slot("Albedo");
                 m_Materials[j]->set_texture(slot, texture);
             }
@@ -318,7 +318,7 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
                 std::string const& tex_path = dir_path.string() + "\\" + std::string(roughnessTexture.C_Str());
 
                 FromFileResourceParameters params{ tex_path };
-                auto texture = ResourceLoader::Instance()->load<TextureHandle>(params, true, true);
+                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
                 u32 slot = m_Materials[j]->get_slot("MetalnessRoughness");
                 m_Materials[j]->set_texture(slot, texture);
             }
@@ -328,7 +328,7 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
                 std::string const& tex_path = dir_path.string() + "\\" + std::string(normalTexture.C_Str());
 
                 FromFileResourceParameters params{ tex_path };
-                auto texture = ResourceLoader::Instance()->load<TextureHandle>(params, true, true);
+                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
                 u32 slot = m_Materials[j]->get_slot("Normal");
                 m_Materials[j]->set_texture(slot, texture);
             }
@@ -338,7 +338,7 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
                 std::string const& tex_path = dir_path.string() + "\\" + std::string(aoTexture.C_Str());
 
                 FromFileResourceParameters params{ tex_path };
-                auto texture = ResourceLoader::Instance()->load<TextureHandle>(params, true, true);
+                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
                 u32 slot = m_Materials[j]->get_slot("AO");
                 m_Materials[j]->set_texture(slot, texture);
             }
@@ -348,7 +348,7 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
                 std::string const& tex_path = dir_path.string() + "\\" + std::string(emissiveTexture.C_Str());
 
                 FromFileResourceParameters params{ tex_path };
-                auto texture = ResourceLoader::Instance()->load<TextureHandle>(params, true, true);
+                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
                 u32 slot = m_Materials[j]->get_slot("Emissive");
                 m_Materials[j]->set_texture(slot, texture);
             }
