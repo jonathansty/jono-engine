@@ -25,8 +25,8 @@ enum class VertexLayoutFlags
 };
 ENUM_BITFLAGS(VertexLayoutFlags);
 
-inline bool VertexLayoutCompatable(VertexLayoutFlags meshLayout, VertexLayoutFlags shaderLayout)
+inline bool is_vertex_layout_compatible(VertexLayoutFlags mesh_layout, VertexLayoutFlags shader_layout)
 {
     // #TODO: Check correctness
-    return (meshLayout & shaderLayout) == shaderLayout;
+    return (mesh_layout & shader_layout) == shader_layout;
 }

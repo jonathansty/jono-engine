@@ -10,7 +10,7 @@ enum class ShaderStage : u32
 };
 ENUM_BITFLAGS(ShaderStage);
 
-inline const char* get_target(ShaderStage stage)
+inline char const* get_target(ShaderStage stage)
 {
     switch (stage)
     {

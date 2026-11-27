@@ -41,7 +41,7 @@ void Renderer::Init(RenderInterface* renderInterface, EngineCfg const& settings,
 
     m_RI = renderInterface;
     ASSERT(m_RI);
-    _device = m_RI->Dx11GetDevice();
+    _device = m_RI->get_dx11_device();
 
     _debug_tool = std::make_unique<RendererDebugTool>(this);
     GameEngine::instance()->get_overlay_manager()->register_overlay(_debug_tool.get());
@@ -154,7 +154,7 @@ void Renderer::DeInit()
 
     GameEngine::instance()->get_overlay_manager()->unregister_overlay(_debug_tool.get());
 
-    GetRI()->Flush();
+    get_ri()->flush();
 
     release_frame_resources();
     release_device_resources();
@@ -171,26 +171,26 @@ void Renderer::release_frame_resources()
 {
     // Release all the MSAA copies
     // #TODO: Release all resources created in renderer using RI
-    m_RI->ReleaseResource(_non_msaa_output_tex);
-    m_RI->ReleaseResource(_non_msaa_output_tex_copy);
-    m_RI->ReleaseResource(_non_msaa_output_srv);
-    m_RI->ReleaseResource(_non_msaa_output_srv_copy);
-    m_RI->ReleaseResource(_non_msaa_output_rtv);
+    m_RI->release_resource(_non_msaa_output_tex);
+    m_RI->release_resource(_non_msaa_output_tex_copy);
+    m_RI->release_resource(_non_msaa_output_srv);
+    m_RI->release_resource(_non_msaa_output_srv_copy);
+    m_RI->release_resource(_non_msaa_output_rtv);
 
     safe_release(_d2d_rt);
 
-    m_RI->ReleaseResource(_swapchain);
-    m_RI->ReleaseResource(_swapchain_rtv);
-    m_RI->ReleaseResource(_swapchain_srv);
+    m_RI->release_resource(_swapchain);
+    m_RI->release_resource(_swapchain_rtv);
+    m_RI->release_resource(_swapchain_srv);
 
     m_OutputTexture = {};
 
-    m_RI->ReleaseResource(_output_depth);
-    m_RI->ReleaseResource(_output_depth_copy);
-    m_RI->ReleaseResource(_output_depth_srv);
-    m_RI->ReleaseResource(_output_depth_srv_copy);
+    m_RI->release_resource(_output_depth);
+    m_RI->release_resource(_output_depth_copy);
+    m_RI->release_resource(_output_depth_srv);
+    m_RI->release_resource(_output_depth_srv_copy);
 
-    m_RI->ReleaseResource(_output_dsv);
+    m_RI->release_resource(_output_dsv);
 }
 
 void Renderer::ResizeSwapchain(u32 w, u32 h)
@@ -249,19 +249,19 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
         output_desc.SampleDesc.Quality = 0;
 
         std::string debugName = "non msaa output";
-        _non_msaa_output_tex = m_RI->CreateTexture(output_desc, nullptr, debugName);
-        _non_msaa_output_srv = m_RI->CreateShaderResourceView(_non_msaa_output_tex, debugName);
-        _non_msaa_output_rtv = m_RI->CreateRenderTargetView(_non_msaa_output_tex, debugName);
+        _non_msaa_output_tex = m_RI->create_texture(output_desc, nullptr, debugName);
+        _non_msaa_output_srv = m_RI->create_shader_resource_view(_non_msaa_output_tex, debugName);
+        _non_msaa_output_rtv = m_RI->create_render_target_view(_non_msaa_output_tex, debugName);
 
         debugName = "non msaa output copy";
-        _non_msaa_output_tex_copy = m_RI->CreateTexture(output_desc, nullptr, debugName);
-        _non_msaa_output_srv_copy = m_RI->CreateShaderResourceView(_non_msaa_output_tex_copy, debugName);
+        _non_msaa_output_tex_copy = m_RI->create_texture(output_desc, nullptr, debugName);
+        _non_msaa_output_srv_copy = m_RI->create_shader_resource_view(_non_msaa_output_tex_copy, debugName);
     }
 
     // Create the 3D depth target
     auto depth_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R16_TYPELESS, w, h, 1, 1, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, aa_desc.Count, aa_desc.Quality);
-    _output_depth = m_RI->CreateTexture(depth_desc, nullptr, "Main Depth");
-    _output_depth_copy = m_RI->CreateTexture(depth_desc, nullptr, "Main Depth (COPY)");
+    _output_depth = m_RI->create_texture(depth_desc, nullptr, "Main Depth");
+    _output_depth_copy = m_RI->create_texture(depth_desc, nullptr, "Main Depth (COPY)");
 
     auto view_dim = D3D11_DSV_DIMENSION_TEXTURE2D;
     auto srv_view_dim = D3D11_SRV_DIMENSION_TEXTURE2D;
@@ -271,23 +271,23 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
         srv_view_dim = D3D11_SRV_DIMENSION_TEXTURE2DMS;
     }
 
-    ID3D11Texture2D* depth = m_RI->GetRawTexture2D(_output_depth);
+    ID3D11Texture2D* depth = m_RI->get_raw_texture_2d(_output_depth);
     auto dsv_desc = CD3D11_DEPTH_STENCIL_VIEW_DESC(depth, view_dim, DXGI_FORMAT_D16_UNORM);
-    _output_dsv = m_RI->CreateDepthStencilView(_output_depth, dsv_desc, "Renderer::Output Depth");
+    _output_dsv = m_RI->create_depth_stencil_view(_output_depth, dsv_desc, "Renderer::Output Depth");
 
     auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(depth, srv_view_dim, DXGI_FORMAT_R16_UNORM);
-    _output_depth_srv = m_RI->CreateShaderResourceView(_output_depth, srv_desc, "Renderer::Output Depth");
-    _output_depth_srv_copy = m_RI->CreateShaderResourceView(_output_depth_copy, srv_desc, "Renderer::Output Depth(COPY)");
+    _output_depth_srv = m_RI->create_shader_resource_view(_output_depth, srv_desc, "Renderer::Output Depth");
+    _output_depth_srv_copy = m_RI->create_shader_resource_view(_output_depth_copy, srv_desc, "Renderer::Output Depth(COPY)");
 
     // Either create the swapchain or retrieve the existing description
     DXGI_SWAP_CHAIN_DESC desc{};
     if (_swapchain)
     {
         // Release swapchain resources before trying to resize
-        GetRI()->ReleaseResource(_swapchain_rtv);
-        GetRI()->ReleaseResource(_swapchain_srv);
+        get_ri()->release_resource(_swapchain_rtv);
+        get_ri()->release_resource(_swapchain_srv);
 
-        GetRI()->ResizeSwapchain(_swapchain, w, h);
+        get_ri()->resize_swapchain(_swapchain, w, h);
     }
     else
     {
@@ -320,15 +320,15 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
         desc.BufferCount = 2;
         desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
-        _swapchain = GetRI()->CreateSwapchain(desc, "Swapchain");
+        _swapchain = get_ri()->create_swapchain(desc, "Swapchain");
     }
 
     // Recreate the views
-    GraphicsResourceHandle backBuffer = GetRI()->GetSwapchainBuffer(_swapchain, 0);
+    GraphicsResourceHandle backBuffer = get_ri()->get_swapchain_buffer(_swapchain, 0);
     assert(backBuffer);
-    _swapchain_rtv = GetRI()->CreateRenderTargetView(backBuffer, "Swapchain RTV");
-    _swapchain_srv = GetRI()->CreateShaderResourceView(backBuffer, "Swapchain SRV");
-    GetRI()->ReleaseResource(backBuffer);
+    _swapchain_rtv = get_ri()->create_render_target_view(backBuffer, "Swapchain RTV");
+    _swapchain_srv = get_ri()->create_shader_resource_view(backBuffer, "Swapchain SRV");
+    get_ri()->release_resource(backBuffer);
 
     ////ComPtr<ID3D11Texture2D> backBuffer;
     ////_swapchain->GetBuffer(0, IID_PPV_ARGS(&backBuffer));
@@ -345,7 +345,7 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
     D2D1_RENDER_TARGET_PROPERTIES rtp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, D2D1_ALPHA_MODE_PREMULTIPLIED), (FLOAT)hdpi, (FLOAT)vdpi);
 
     ComPtr<IDXGISurface> surface;
-    m_RI->GetRawResource(m_OutputTexture.GetResource())->QueryInterface(surface.GetAddressOf());
+    m_RI->get_raw_resource(m_OutputTexture.GetResource())->QueryInterface(surface.GetAddressOf());
 
     if (_d2d_factory)
     {
@@ -556,7 +556,7 @@ void Renderer::PreRender(RenderContext& ctx, RenderWorld const& world)
             cs_params.params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
             _fplus_cull_shader = ShaderCache::instance()->find_or_create(cs_params);
 
-            _fplus_cb = ConstantBuffer::create(GetRI(), sizeof(FPlusCB), true, BufferUsage::Dynamic);
+            _fplus_cb = ConstantBuffer::create(get_ri(), sizeof(FPlusCB), true, BufferUsage::Dynamic);
         }
 
         shared_ptr<RenderWorldCamera> camera = world.get_camera(0);
@@ -573,7 +573,7 @@ void Renderer::PreRender(RenderContext& ctx, RenderWorld const& world)
             cb.proj_inv = hlslpp::inverse(camera->get_proj());
         }
 
-        ctx.SetTarget(GraphicsResourceHandle::Invalid(), GraphicsResourceHandle::Invalid());
+        ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
 
         ComputeItem item{};
         item.srvs = {
@@ -588,9 +588,9 @@ void Renderer::PreRender(RenderContext& ctx, RenderWorld const& world)
             _fplus_cb->get_buffer()
         };
         item.shader = _fplus_cull_shader->as<ID3D11ComputeShader>().Get();
-        item.dispatchX = tiles_x;
-        item.dispatchY = tiles_y;
-        ctx.ExecuteComputeItem(item);
+        item.dispatch_x = tiles_x;
+        item.dispatch_y = tiles_y;
+        ctx.execute_compute_item(item);
     }
 }
 
@@ -624,8 +624,8 @@ void Renderer::DrawView(RenderContext& ctx, RenderWorld const& world, RenderPass
     params.viewport.y = 0.0;
     params.viewport.width = (f32)m_ViewportWidth;
     params.viewport.height = (f32)m_ViewportHeight;
-    params.viewport.minZ = 0.0f;
-    params.viewport.maxZ = 1.0f;
+    params.viewport.min_z = 0.0f;
+    params.viewport.max_z = 1.0f;
 
     DrawWorld(ctx, world, params);
 }
@@ -650,12 +650,12 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
             Graphics::GetSamplerState(SamplerState::MinMagMip_LinearClamp),
             Graphics::GetSamplerState(SamplerState::MinMagMip_PointClamp)
         };
-        ctx.SetSamplers(ShaderStage::Pixel, 0, samplers);
+        ctx.set_samplers(ShaderStage::Pixel, 0, samplers);
 
-        ctx.OMSetDepthStencilState(Graphics::GetDepthStencilState(depth_stencil_state), 0);
-        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullBack));
-        ctx.OMSetBlendState(Graphics::GetBlendState(BlendState::Default), {}, 0xffffffff);
-        ctx.SetViewports({ params.viewport });
+        ctx.set_depth_stencil_state(Graphics::GetDepthStencilState(depth_stencil_state), 0);
+        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullBack));
+        ctx.set_blend_state(Graphics::GetBlendState(BlendState::Default), {}, 0xffffffff);
+        ctx.set_viewports({ params.viewport });
     }
 
     GlobalCB* global = (GlobalCB*)m_CBGlobal->map(ctx);
@@ -765,7 +765,7 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
 
     JONO_EVENT("Submit");
 
-    ctx.IASetPrimitiveTopology(PrimitiveTopology::TriangleList);
+    ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
 
     // #TODO: Remove debug handling into a debug lighting system
     extern int g_DebugMode;
@@ -775,7 +775,7 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
             m_CBGlobal->get_buffer(),
             m_CBDebug->get_buffer()
         };
-        ctx.SetConstantBuffers(ShaderStage::Vertex | ShaderStage::Pixel, 0, buffers);
+        ctx.set_constant_buffers(ShaderStage::Vertex | ShaderStage::Pixel, 0, buffers);
     }
     else
     {
@@ -783,11 +783,11 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
             m_CBGlobal->get_buffer(),
         };
         ShaderStage s = ShaderStage::Vertex | ShaderStage::Pixel;
-        ctx.SetConstantBuffers(s, 0, buffers);
+        ctx.set_constant_buffers(s, 0, buffers);
     }
 
-    GraphicsResourceHandle prev_index = GraphicsResourceHandle::Invalid();
-    GraphicsResourceHandle prev_vertex = GraphicsResourceHandle::Invalid();
+    GraphicsResourceHandle prev_index = GraphicsResourceHandle::invalid();
+    GraphicsResourceHandle prev_vertex = GraphicsResourceHandle::invalid();
 
     for (DrawCall const& dc : m_DrawCalls)
     {
@@ -800,13 +800,13 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
 
         if (prev_index != dc._index_buffer)
         {
-            ctx.IASetIndexBuffer(dc._index_buffer, DXGI_FORMAT_R32_UINT, 0);
+            ctx.set_index_buffer(dc._index_buffer, DXGI_FORMAT_R32_UINT, 0);
             prev_index = dc._index_buffer;
         }
 
         if (prev_vertex != dc._vertex_buffer)
         {
-            ctx.IASetVertexBuffers(0, { dc._vertex_buffer }, { sizeof(Model::VertexType) }, { 0 });
+            ctx.set_vertex_buffers(0, { dc._vertex_buffer }, { sizeof(Model::VertexType) }, { 0 });
 
             prev_vertex = dc._vertex_buffer;
         }
@@ -814,7 +814,7 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
         GraphicsResourceHandle buffers[1] = {
             model_cb->get_buffer()
         };
-        ctx.SetConstantBuffers(ShaderStage::Vertex | ShaderStage::Pixel, 2, { model_cb->get_buffer() });
+        ctx.set_constant_buffers(ShaderStage::Vertex | ShaderStage::Pixel, 2, { model_cb->get_buffer() });
 
         // Setup the material render state
         {
@@ -822,7 +822,7 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
 
             ++m_FrameStats.n_draws;
             m_FrameStats.n_primitives += u32(dc._index_count / 3);
-            ctx.DrawIndexed((u32)dc._index_count, (u32)dc._first_index, (u32)dc._first_vertex);
+            ctx.draw_indexed((u32)dc._index_count, (u32)dc._first_index, (u32)dc._first_vertex);
         }
     }
 }
@@ -835,7 +835,7 @@ void Renderer::PrepareShadowPass()
         auto res_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_TYPELESS, 2048, 2048, num_cascades);
         res_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
         res_desc.MipLevels = 1;
-        _shadow_map = GetRI()->CreateTexture(res_desc, nullptr, "ShadowMap");
+        _shadow_map = get_ri()->create_texture(res_desc, nullptr, "ShadowMap");
         if (!_shadow_map)
         {
             ASSERTMSG(false, "Failed to create the shadowmap texture");
@@ -843,23 +843,23 @@ void Renderer::PrepareShadowPass()
 
         for (u32 i = 0; i < num_cascades; ++i)
         {
-            auto view_desc = CD3D11_DEPTH_STENCIL_VIEW_DESC(GetRI()->GetRawTexture2D(_shadow_map), D3D11_DSV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_D32_FLOAT, 0, i);
-            _shadow_map_dsv[i] = GetRI()->CreateDepthStencilView(_shadow_map, view_desc);
+            auto view_desc = CD3D11_DEPTH_STENCIL_VIEW_DESC(get_ri()->get_raw_texture_2d(_shadow_map), D3D11_DSV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_D32_FLOAT, 0, i);
+            _shadow_map_dsv[i] = get_ri()->create_depth_stencil_view(_shadow_map, view_desc);
             if (!_shadow_map_dsv)
             {
                 ASSERTMSG(false, "Failed to create the shadowmap DSV");
             }
 
-            auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(GetRI()->GetRawTexture2D(_shadow_map), D3D11_SRV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_R32_FLOAT, 0, UINT(-1), i, 1);
-            _debug_shadow_map_srv[i] = GetRI()->CreateShaderResourceView(_shadow_map, srv_desc);
+            auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(get_ri()->get_raw_texture_2d(_shadow_map), D3D11_SRV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_R32_FLOAT, 0, UINT(-1), i, 1);
+            _debug_shadow_map_srv[i] = get_ri()->create_shader_resource_view(_shadow_map, srv_desc);
             if (!_debug_shadow_map_srv[i])
             {
                 ASSERTMSG(false, "Failed to create the shadowmap SRV");
             }
         }
 
-        auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(GetRI()->GetRawTexture2D(_shadow_map), D3D11_SRV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_R32_FLOAT);
-        _shadow_map_srv = GetRI()->CreateShaderResourceView(_shadow_map, srv_desc, "ShadowMap SRV");
+        auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(get_ri()->get_raw_texture_2d(_shadow_map), D3D11_SRV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_R32_FLOAT);
+        _shadow_map_srv = get_ri()->create_shader_resource_view(_shadow_map, srv_desc, "ShadowMap SRV");
         if (!_shadow_map_srv)
         {
             ASSERTMSG(false, "Failed to create the shadowmap SRV");
@@ -876,9 +876,9 @@ void Renderer::BeginFrame(RenderContext& ctx)
     GameEngine* engine = GameEngine::instance();
     Viewport vp = Viewport{ 0.0f, 0.0f, engine->GetViewportSize().x, engine->GetViewportSize().y };
 
-    ctx.BeginFrame();
-    ctx.SetViewport(vp);
-    ctx.ClearTargets(m_OutputTexture.GetRTV(), _output_dsv, float4(0.05f, 0.05f, 0.05f, 1.0f), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+    ctx.begin_frame();
+    ctx.set_viewport(vp);
+    ctx.clear_targets(m_OutputTexture.GetRTV(), _output_dsv, float4(0.05f, 0.05f, 0.05f, 1.0f), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 }
 
 void Renderer::EndFrame(RenderContext& ctx)
@@ -915,14 +915,14 @@ void Renderer::setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vert
     if (params.pass == RenderPass::Opaque)
     {
         GraphicsResourceHandle views[] = {
-            s_EnableShadowRendering ? _shadow_map_srv : GraphicsResourceHandle::Invalid(),
+            s_EnableShadowRendering ? _shadow_map_srv : GraphicsResourceHandle::invalid(),
             _output_depth_srv_copy,
             _cubemap_srv,
             _light_buffer->get_srv(),
             _tile_light_index_buffer->get_srv(),
             _per_tile_info_buffer->get_srv()
         };
-        ctx.SetShaderResources(ShaderStage::Pixel, Texture_CSM, views);
+        ctx.set_shader_resources(ShaderStage::Pixel, Texture_CSM, views);
     }
 }
 
@@ -936,24 +936,24 @@ void Renderer::render_post_predebug(RenderContext& ctx)
     params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_post_vx.hlsl");
     ShaderRef post_vs_shader = ShaderCache::instance()->find_or_create(params);
 
-    ctx.IASetIndexBuffer(GraphicsResourceHandle::Invalid(), DXGI_FORMAT_UNKNOWN, 0);
-    ctx.IASetInputLayout(post_vs_shader->GetInputLayout());
-    ctx.IASetPrimitiveTopology(PrimitiveTopology::TriangleList);
+    ctx.set_index_buffer(GraphicsResourceHandle::invalid(), DXGI_FORMAT_UNKNOWN, 0);
+    ctx.set_input_layout(post_vs_shader->GetInputLayout());
+    ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
 
-    ctx.VSSetShader(post_vs_shader->as<ID3D11VertexShader>().Get());
-    ctx.PSSetShader(post_shader->as<ID3D11PixelShader>().Get());
+    ctx.set_vertex_shader(post_vs_shader->as<ID3D11VertexShader>().Get());
+    ctx.set_pixel_shader(post_shader->as<ID3D11PixelShader>().Get());
 
-    ctx.SetShaderResources(ShaderStage::Pixel, 0, { _non_msaa_output_srv_copy });
+    ctx.set_shader_resources(ShaderStage::Pixel, 0, { _non_msaa_output_srv_copy });
 
     GraphicsResourceHandle buffer[] = { m_CBPost->get_buffer() };
-    ctx.SetConstantBuffers(ShaderStage::Pixel, 0, buffer);
+    ctx.set_constant_buffers(ShaderStage::Pixel, 0, buffer);
 
     GraphicsResourceHandle sampler_states[] = {
         Graphics::GetSamplerState(SamplerState::MinMagMip_Linear),
         Graphics::GetSamplerState(SamplerState::MinMagMip_Point)
     };
-    ctx.SetSamplers(ShaderStage::Pixel, 0, sampler_states);
-    ctx.Draw(3, 0);
+    ctx.set_samplers(ShaderStage::Pixel, 0, sampler_states);
+    ctx.draw(3, 0);
 }
 
 void Renderer::render_post_postdebug(RenderContext& ctx)
@@ -996,8 +996,8 @@ void Renderer::DrawShadowPass(RenderContext& ctx, RenderWorld const& world)
             GPU_SCOPED_EVENT(&ctx, fmt::format("Cascade {}", i).c_str());
             CascadeInfo const& info = light->get_cascade(i);
 
-            ctx.SetTarget(GraphicsResourceHandle::Invalid(), _shadow_map_dsv[i]);
-            ctx.ClearDepthStencil(_shadow_map_dsv[i], D3D11_CLEAR_DEPTH, 1.0f, 0);
+            ctx.set_target(GraphicsResourceHandle::invalid(), _shadow_map_dsv[i]);
+            ctx.clear_depth_stencil(_shadow_map_dsv[i], D3D11_CLEAR_DEPTH, 1.0f, 0);
 
             if (!renderCascade[i])
             {
@@ -1025,7 +1025,7 @@ void Renderer::DrawZPrePass(RenderContext& ctx, RenderWorld const& world)
 {
     GPU_SCOPED_EVENT(&ctx, "zprepass");
 
-    ctx.SetTarget(GraphicsResourceHandle::Invalid(), _output_dsv);
+    ctx.set_target(GraphicsResourceHandle::invalid(), _output_dsv);
 
     DrawView(ctx, world, RenderPass::ZPrePass);
 }
@@ -1037,7 +1037,7 @@ void Renderer::DrawOpaquePass(RenderContext& ctx, RenderWorld const& world)
     // Do a copy to our dsv tex for sampling during the opaque pass
     CopyDepth(ctx);
 
-    ctx.SetTarget(m_OutputTexture.GetRTV(), _output_dsv);
+    ctx.set_target(m_OutputTexture.GetRTV(), _output_dsv);
     DrawView(ctx, world, Graphics::RenderPass::Opaque);
 }
 
@@ -1063,7 +1063,7 @@ void Renderer::DrawPost(RenderContext& ctx, RenderWorld const& world, shared_ptr
     }
 
     // #TODO: Remove DirectXTK common states
-    auto deviceCtx = GetRI()->Dx11GetDeviceContext();
+    auto deviceCtx = get_ri()->get_dx11_device_context();
     deviceCtx->OMSetBlendState(_states->Opaque(), nullptr, 0xFFFFFFFF);
     deviceCtx->OMSetDepthStencilState(_states->DepthRead(), 0);
     deviceCtx->RSSetState(_states->CullNone());
@@ -1098,16 +1098,16 @@ void Renderer::DrawPost(RenderContext& ctx, RenderWorld const& world, shared_ptr
     vp.height = static_cast<float>(m_ViewportHeight);
     vp.x = 0.0f;
     vp.y = 0.0f;
-    vp.minZ = 0.0f;
-    vp.maxZ = 1.0f;
-    ctx.SetViewport(vp);
+    vp.min_z = 0.0f;
+    vp.max_z = 1.0f;
+    ctx.set_viewport(vp);
 
     // Resolve msaa to non msaa for imgui render
-    deviceCtx->ResolveSubresource(GetRI()->GetRawResource(_non_msaa_output_tex), 0, GetRI()->GetRawResource(m_OutputTexture.GetResource()), 0, _swapchain_format);
+    deviceCtx->ResolveSubresource(get_ri()->get_raw_resource(_non_msaa_output_tex), 0, get_ri()->get_raw_resource(m_OutputTexture.GetResource()), 0, _swapchain_format);
 
     // Copy the non-msaa world render so we can sample from it in the post pass
-    deviceCtx->CopyResource(GetRI()->GetRawResource(_non_msaa_output_tex_copy), GetRI()->GetRawResource(_non_msaa_output_tex));
-    ctx.SetTarget(_non_msaa_output_rtv, GraphicsResourceHandle::Invalid());
+    deviceCtx->CopyResource(get_ri()->get_raw_resource(_non_msaa_output_tex_copy), get_ri()->get_raw_resource(_non_msaa_output_tex));
+    ctx.set_target(_non_msaa_output_rtv, GraphicsResourceHandle::invalid());
     render_post_predebug(ctx);
 
     render_post_postdebug(ctx);
@@ -1116,16 +1116,16 @@ void Renderer::DrawPost(RenderContext& ctx, RenderWorld const& world, shared_ptr
     vp.height = static_cast<float>(m_DrawableAreaHeight);
     vp.x = 0.0f;
     vp.y = 0.0f;
-    vp.minZ = 0.0f;
-    vp.maxZ = 1.0f;
-    ctx.SetViewport(vp);
+    vp.min_z = 0.0f;
+    vp.max_z = 1.0f;
+    ctx.set_viewport(vp);
 
     // Render main viewport ImGui
     if (doImgui)
     {
         GPU_SCOPED_EVENT(&ctx, "ImGui");
 
-        ctx.SetTarget(_swapchain_rtv, GraphicsResourceHandle::Invalid());
+        ctx.set_target(_swapchain_rtv, GraphicsResourceHandle::invalid());
         ImDrawData* imguiData = &get_global_context()->m_graphics_thread->m_FrameData.m_DrawData;
         ImGui_ImplDX11_RenderDrawData(imguiData);
     }
@@ -1134,7 +1134,7 @@ void Renderer::DrawPost(RenderContext& ctx, RenderWorld const& world, shared_ptr
 void Renderer::CopyDepth(RenderContext& ctx)
 {
     // #TODO: Implement CopyDepth function
-    ctx.m_Context->CopyResource(m_RI->GetRawTexture2D(_output_depth_copy), m_RI->GetRawTexture2D(_output_depth));
+    ctx.m_context->CopyResource(m_RI->get_raw_texture_2d(_output_depth_copy), m_RI->get_raw_texture_2d(_output_depth));
 }
 
 } // namespace Graphics

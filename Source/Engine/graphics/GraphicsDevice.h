@@ -37,7 +37,7 @@ public:
         }
 
         ctx->m_render_interface = m_RenderInterface;
-        GetRI()->Init();
+        get_ri()->init();
         return true;
     }
 
@@ -48,7 +48,7 @@ public:
             return;
         }
 
-        GetRI()->Shutdown();
+        get_ri()->shutdown();
         delete m_RenderInterface;
         m_RenderInterface = nullptr;
         get_global_context()->m_render_interface = nullptr;

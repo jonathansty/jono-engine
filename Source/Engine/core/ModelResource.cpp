@@ -52,10 +52,10 @@ Model::Model()
 
 Model::~Model()
 {
-    if (GetRI())
+    if (get_ri())
     {
-        GetRI()->ReleaseResource(m_IndexBuffer);
-        GetRI()->ReleaseResource(m_VertexBuffer);
+        get_ri()->release_resource(m_IndexBuffer);
+        get_ri()->release_resource(m_VertexBuffer);
     }
 }
 
@@ -236,13 +236,13 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
 
         data.pSysMem = m_Vertices.data();
 
-        if (GetRI())
+        if (get_ri())
         {
             char name[512];
             sprintf_s(name, "%s - Index Buffer", path.c_str());
 
-            m_VertexBuffer = GetRI()->CreateBuffer(bufferDesc, &data, name);
-            ASSERT(m_VertexBuffer.IsValid());
+            m_VertexBuffer = get_ri()->create_buffer(bufferDesc, &data, name);
+            ASSERT(m_VertexBuffer.is_valid());
 
             bufferDesc.ByteWidth = UINT(m_Indices.size() * sizeof(m_Indices[0]));
             bufferDesc.StructureByteStride = sizeof(m_Indices[0]);
@@ -250,8 +250,8 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
             data.pSysMem = m_Indices.data();
 
             sprintf_s(name, "%s - Vertex Buffer", path.c_str());
-            m_IndexBuffer = GetRI()->CreateBuffer(bufferDesc, &data, name);
-            ASSERT(m_IndexBuffer.IsValid());
+            m_IndexBuffer = get_ri()->create_buffer(bufferDesc, &data, name);
+            ASSERT(m_IndexBuffer.is_valid());
             m_IndexCount = m_Indices.size();
         }
     }
@@ -438,9 +438,9 @@ bool Model::Load(enki::ITaskSet* parent, std::string const& path)
         }
 
         m_VertexLayoutFlags.push_back(flags);
-        if (GetRI())
+        if (get_ri())
         {
-            auto il = GetRI()->CreateInputLayout(desc, shader->GetByteCode(), (uint32_t)shader->GetByteCodeLength());
+            auto il = get_ri()->create_input_layout(desc, shader->GetByteCode(), (uint32_t)shader->GetByteCodeLength());
             m_VertexLayouts.push_back(il);
         }
     }

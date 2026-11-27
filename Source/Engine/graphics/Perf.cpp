@@ -23,14 +23,14 @@ void Timer::begin(RenderContext const& ctx)
     _timer.reset();
     _timer.start();
 
-    ctx.m_Context->End(_begin.Get());
+    ctx.m_context->End(_begin.Get());
 }
 
 void Timer::end(RenderContext const& ctx)
 {
     _timer.stop();
 
-    ctx.m_Context->End(_end.Get());
+    ctx.m_context->End(_end.Get());
 }
 
 void Timer::flush(ComPtr<ID3D11DeviceContext> const& ctx, UINT64& start, UINT64& end, f64& cpuTime)
@@ -64,13 +64,13 @@ void shutdown()
 void begin_frame(RenderContext& ctx)
 {
     // #TODO: Remove raw D3D11 usage for queries
-    ctx.m_Context->Begin(s_disjoint_query[get_current_frame_resource_index()].Get());
+    ctx.m_context->Begin(s_disjoint_query[get_current_frame_resource_index()].Get());
 }
 
 void end_frame(RenderContext& ctx)
 {
     // #TODO: Remove raw D3D11 usage for queries
-    ctx.m_Context->End(s_disjoint_query[get_current_frame_resource_index()].Get());
+    ctx.m_context->End(s_disjoint_query[get_current_frame_resource_index()].Get());
 
     // Update our frame state
     for (int i = 0; i < s_frames - 1; ++i)
@@ -119,14 +119,14 @@ scoped_gpu_event::scoped_gpu_event(RenderContext* ctx, std::string_view v)
   : m_Name(v)
 {
     m_Ctx = ctx;
-    m_Ctx->DebugBeginEvent(v.data());
+    m_Ctx->begin_debug_event(v.data());
 }
 
 scoped_gpu_event::~scoped_gpu_event()
 {
     if (m_Ctx)
     {
-        m_Ctx->DebugEndEvent();
+        m_Ctx->end_debug_event();
     }
 }
 

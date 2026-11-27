@@ -3,7 +3,7 @@
 class IRenderInterface
 {
 public:
-    // TODO
+    virtual ~IRenderInterface() = default;
 
 private:
     // TODO
@@ -13,4 +13,4 @@ private:
 using RenderInterface = Dx11RenderInterface;
 using RenderContext = Dx11RenderContext;
 
-extern RenderInterface* GetRI();
+extern RenderInterface* get_ri();

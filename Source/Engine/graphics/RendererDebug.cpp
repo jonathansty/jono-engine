@@ -28,7 +28,7 @@ void RendererDebugTool::Render3D(RenderContext& ctx)
 {
     if (!_batch)
     {
-        _batch = std::make_shared<DirectX::PrimitiveBatch<DirectX::VertexPositionColor>>(ctx.m_Context);
+        _batch = std::make_shared<DirectX::PrimitiveBatch<DirectX::VertexPositionColor>>(ctx.m_context);
     }
 
     _batch->Begin();

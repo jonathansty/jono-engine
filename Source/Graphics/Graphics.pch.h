@@ -2,14 +2,14 @@
 
 #include <vector>
 
-#include "Core/Core.h"
-#include "Core/Memory.h"
-#include "Core/Array.h"
-#include "Core/Containers.h"
-#include "Core/Types/TypeManager.h"
+#include "core/Core.h"
+#include "core/Memory.h"
+#include "core/Array.h"
+#include "core/Containers.h"
+#include "core/Types/TypeManager.h"
 
-#include "CLI/CLI.h"
-#include "CLI/CommandLine.h"
+#include "cli/CLI.h"
+#include "cli/CommandLine.h"
 
 #define USE_DX11
 

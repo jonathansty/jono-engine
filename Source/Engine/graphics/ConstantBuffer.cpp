@@ -37,8 +37,8 @@ std::unique_ptr<ConstantBuffer> ConstantBuffer::create(RenderInterface* ri, u32 
     d.pSysMem = initialData;
     d.SysMemPitch = size;
 
-    GraphicsResourceHandle bufferHandle = ri->CreateBuffer(buff, &d);
-    if (!bufferHandle.IsValid())
+    GraphicsResourceHandle bufferHandle = ri->create_buffer(buff, &d);
+    if (!bufferHandle.is_valid())
     {
         LOG_ERROR(Graphics, "Failed to create a buffer ");
         return nullptr;
@@ -64,10 +64,10 @@ ConstantBuffer::~ConstantBuffer()
 
 void* ConstantBuffer::map(RenderContext& ctx)
 {
-    return ctx.Map(m_Resource);
+    return ctx.map(m_Resource);
 }
 
 void ConstantBuffer::unmap(RenderContext& ctx)
 {
-    return ctx.Unmap(m_Resource);
+    return ctx.unmap(m_Resource);
 }

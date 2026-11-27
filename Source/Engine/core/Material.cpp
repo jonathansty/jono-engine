@@ -29,7 +29,7 @@ std::unique_ptr<Material> Material::create(Graphics::ShaderRef const& vertex_sha
     obj->_pixel_shader = pixel_shader;
 
     // For now each material has it's own constant buffer
-    obj->_material_cb = ConstantBuffer::create(GetRI(), initialDataSize, false, BufferUsage::Default, initialData);
+    obj->_material_cb = ConstantBuffer::create(get_ri(), initialDataSize, false, BufferUsage::Default, initialData);
 
     return obj;
 }
@@ -188,7 +188,7 @@ std::unique_ptr<Material> Material::load(std::string const& path)
 
                     result->_parameters[param_hash] = info;
                 }
-                result->_material_cb = ConstantBuffer::create(GetRI(), param_data_byte_size, false, BufferUsage::Default, result->_param_data.data());
+                result->_material_cb = ConstantBuffer::create(get_ri(), param_data_byte_size, false, BufferUsage::Default, result->_param_data.data());
             }
 
 #if 1
@@ -258,7 +258,7 @@ void Material::get_texture_views(std::vector<GraphicsResourceHandle>& views) con
         }
         else
         {
-            views.push_back(GraphicsResourceHandle::Invalid());
+            views.push_back(GraphicsResourceHandle::invalid());
         }
     }
 }
@@ -286,11 +286,11 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, Ve
 {
     if (is_double_sided())
     {
-        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullNone));
+        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullNone));
     }
     else
     {
-        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullBack));
+        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullBack));
     }
 
     Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
@@ -312,8 +312,8 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, Ve
     }
 
     // Bind vertex shader
-    ctx.VSSetShader(vertex_shader->as<ID3D11VertexShader>().Get());
-    ctx.IASetInputLayout(vertexLayout);
+    ctx.set_vertex_shader(vertex_shader->as<ID3D11VertexShader>().Get());
+    ctx.set_input_layout(vertexLayout);
 
     // In opaque pass, bind the pixel shader and relevant shader resources from the material
     if (params.pass == Graphics::RenderPass::Opaque)
@@ -323,11 +323,11 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, Ve
         extern int g_DebugMode;
         if (g_DebugMode)
         {
-            ctx.PSSetShader(debug_shader->as<ID3D11PixelShader>().Get());
+            ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
         }
         else
         {
-            ctx.PSSetShader(pixel_shader->as<ID3D11PixelShader>().Get());
+            ctx.set_pixel_shader(pixel_shader->as<ID3D11PixelShader>().Get());
         }
 
         // Bind material parameters
@@ -335,14 +335,14 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, Ve
         get_texture_views(views);
 
         ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
-        ctx.SetShaderResources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
+        ctx.set_shader_resources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
 
         GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
-        ctx.SetShaderResources(ShaderStage::Pixel, Buffer_Material, buffer);
+        ctx.set_shader_resources(ShaderStage::Pixel, Buffer_Material, buffer);
     }
     else
     {
-        ctx.PSSetShader(nullptr);
+        ctx.set_pixel_shader(nullptr);
     }
 }
 
@@ -380,11 +380,11 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertexLa
 {
     if (is_double_sided())
     {
-        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullNone));
+        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullNone));
     }
     else
     {
-        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullBack));
+        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullBack));
     }
 
     Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
@@ -406,7 +406,7 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertexLa
     }
 
     VertexLayoutFlags shaderFlags = vertex_shader->GetUsageFlags();
-    bool elementsMatch = VertexLayoutCompatable(flags, shaderFlags);
+    bool elementsMatch = is_vertex_layout_compatible(flags, shaderFlags);
     if (!elementsMatch)
     {
         vertex_shader = Graphics::get_error_shader_vx();
@@ -416,8 +416,8 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertexLa
     // Check if vertex layouts match
 
     // Bind vertex shader
-    ctx.VSSetShader(vertex_shader->as<ID3D11VertexShader>().Get());
-    ctx.IASetInputLayout(vertexLayout);
+    ctx.set_vertex_shader(vertex_shader->as<ID3D11VertexShader>().Get());
+    ctx.set_input_layout(vertexLayout);
 
     // In opaque pass, bind the pixel shader and relevant shader resources from the material
     if (params.pass == Graphics::RenderPass::Opaque)
@@ -427,11 +427,11 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertexLa
         extern int g_DebugMode;
         if (g_DebugMode)
         {
-            ctx.PSSetShader(debug_shader->as<ID3D11PixelShader>().Get());
+            ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
         }
         else
         {
-            ctx.PSSetShader(pixel_shader->as<ID3D11PixelShader>().Get());
+            ctx.set_pixel_shader(pixel_shader->as<ID3D11PixelShader>().Get());
         }
 
         // Bind material parameters
@@ -439,17 +439,17 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertexLa
         get_texture_views(views);
 
         ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
-        ctx.SetShaderResources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
+        ctx.set_shader_resources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
 
         if (get_cb())
         {
             GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
-            ctx.SetConstantBuffers(ShaderStage::Pixel, Buffer_Material, buffer);
+            ctx.set_constant_buffers(ShaderStage::Pixel, Buffer_Material, buffer);
         }
     }
     else
     {
-        ctx.PSSetShader(nullptr);
+        ctx.set_pixel_shader(nullptr);
     }
 }
 
@@ -517,7 +517,7 @@ void MaterialInstance::update()
         if (m_HasOverriddenParameters)
         {
             // update the paramter data
-            m_InstanceCB = ConstantBuffer::create(GetRI(), u32(m_MaterialData.size()) * sizeof(float), false, BufferUsage::Default, m_MaterialData.data());
+            m_InstanceCB = ConstantBuffer::create(get_ri(), u32(m_MaterialData.size()) * sizeof(float), false, BufferUsage::Default, m_MaterialData.data());
         }
 
         m_NeedsFlush = false;

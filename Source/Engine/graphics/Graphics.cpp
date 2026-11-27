@@ -138,7 +138,7 @@ void deinit()
 
     auto clear_fn = [](GraphicsResourceHandle& ptr)
     {
-        ptr = GraphicsResourceHandle::Invalid();
+        ptr = GraphicsResourceHandle::invalid();
     };
     std::for_each(s_DepthStencilStates.begin(), s_DepthStencilStates.end(), clear_fn);
     std::for_each(s_BlendStates.begin(), s_BlendStates.end(), clear_fn);
@@ -178,22 +178,22 @@ std::shared_ptr<Graphics::Shader> get_error_shader_vx()
 
 void CreateDSS(CD3D11_DEPTH_STENCIL_DESC const& ds_desc, DepthStencilState state)
 {
-    s_DepthStencilStates[*state] = GetRI()->CreateDepthStencilState(ds_desc, DepthStencilStateToString(state));
+    s_DepthStencilStates[*state] = get_ri()->create_depth_stencil_state(ds_desc, DepthStencilStateToString(state));
 }
 
 void CreateRSS(CD3D11_RASTERIZER_DESC const& rs_desc, RasterizerState state)
 {
-    s_RasterStates[*state] = GetRI()->CreateRasterizerState(rs_desc, RasterizerStateToString(state));
+    s_RasterStates[*state] = get_ri()->create_rasterizer_state(rs_desc, RasterizerStateToString(state));
 }
 
 void CreateSS(CD3D11_SAMPLER_DESC const& ss_desc, SamplerState state)
 {
-    s_SamplerStates[*state] = GetRI()->CreateSamplerState(ss_desc, SamplerStateToString(state));
+    s_SamplerStates[*state] = get_ri()->create_sampler_state(ss_desc, SamplerStateToString(state));
 }
 
 void CreateBS(CD3D11_BLEND_DESC const& bs_desc, BlendState state)
 {
-    s_BlendStates[*state] = GetRI()->CreateBlendState(bs_desc, BlendStateToString(state));
+    s_BlendStates[*state] = get_ri()->create_blend_state(bs_desc, BlendStateToString(state));
 }
 
 } // namespace Graphics

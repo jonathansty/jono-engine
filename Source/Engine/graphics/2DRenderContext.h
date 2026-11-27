@@ -51,7 +51,7 @@ struct DrawCmd
     float4 m_Colour;
     float4x4 m_WorldViewMatrix;
 
-    GraphicsResourceHandle m_TextureSRV = GraphicsResourceHandle::Invalid();
+    GraphicsResourceHandle m_TextureSRV = GraphicsResourceHandle::invalid();
 
     static constexpr u8 c_DrawCmdSize = 48;
     u8 m_Data[c_DrawCmdSize];

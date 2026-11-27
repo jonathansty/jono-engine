@@ -16,10 +16,10 @@ Shader::Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char*
 {
     // #TODO: Replace with RI
     // Think about dx12 and pipeline based APIs, these require shaders to be specified as part of the PSO
-    if (!GetRI())
+    if (!get_ri())
         return;
 
-    ComPtr<ID3D11Device> ri = GetRI()->Dx11GetDevice();
+    ComPtr<ID3D11Device> ri = get_ri()->get_dx11_device();
     switch (type)
     {
         case ShaderStage::Vertex:
@@ -115,7 +115,7 @@ Shader::Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char*
                 LOG_WARNING(Graphics, "Shader provides semantics that are not properly supported.");
             }
         }
-        m_InputLayout = GetRI()->CreateInputLayout(inputs, (void*)byte_code, size);
+        m_InputLayout = get_ri()->create_input_layout(inputs, (void*)byte_code, size);
         m_Flags = flags;
     }
     m_ByteCode = malloc(size);
@@ -125,7 +125,7 @@ Shader::Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char*
 
 Shader::~Shader()
 {
-    GetRI()->ReleaseResource(m_InputLayout);
+    get_ri()->release_resource(m_InputLayout);
 
     if (m_ByteCode)
     {

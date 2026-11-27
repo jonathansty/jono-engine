@@ -100,7 +100,7 @@ void TextureHandle::create_from_memory(uint32_t width, uint32_t height, DXGI_FOR
 
 void Texture::LoadFromMemory(uint32_t width, uint32_t height, DXGI_FORMAT format, TextureType type, void* data, const char* debug_name)
 {
-    RenderInterface* ri = GetRI();
+    RenderInterface* ri = get_ri();
     if (!ri)
         return;
 
@@ -111,8 +111,8 @@ void Texture::LoadFromMemory(uint32_t width, uint32_t height, DXGI_FORMAT format
     tex_data.pSysMem = data;
     tex_data.SysMemPitch = sizeof(u32) * width;
 
-    m_Resource = ri->CreateTexture(m_Desc, data, debug_name ? debug_name : "Texture::CreateFromMemory");
-    ASSERT(m_Resource.IsValid());
+    m_Resource = ri->create_texture(m_Desc, data, debug_name ? debug_name : "Texture::CreateFromMemory");
+    ASSERT(m_Resource.is_valid());
 
     D3D11_SRV_DIMENSION dim = D3D11_SRV_DIMENSION_UNKNOWN;
     switch (type)
@@ -131,57 +131,57 @@ void Texture::LoadFromMemory(uint32_t width, uint32_t height, DXGI_FORMAT format
     }
 
     CD3D11_SHADER_RESOURCE_VIEW_DESC viewDesc = CD3D11_SHADER_RESOURCE_VIEW_DESC(dim, format);
-    m_SRV = ri->CreateShaderResourceView(m_Resource, viewDesc, debug_name ? debug_name : "Texture::CreateFromMemory");
+    m_SRV = ri->create_shader_resource_view(m_Resource, viewDesc, debug_name ? debug_name : "Texture::CreateFromMemory");
 }
 
 void Texture::LoadFromRaw(GraphicsResourceHandle resource, bool createSRV, bool createRTV, bool createUAV, std::string_view debugName)
 {
     m_Resource = resource;
-    m_Desc = GetRI()->GetTexture2DDesc(m_Resource);
+    m_Desc = get_ri()->get_texture_2d_desc(m_Resource);
 
     if (createSRV)
     {
-        m_SRV = GetRI()->CreateShaderResourceView(m_Resource, debugName);
+        m_SRV = get_ri()->create_shader_resource_view(m_Resource, debugName);
     }
 
     if (createRTV)
     {
-        m_RTV = GetRI()->CreateRenderTargetView(m_Resource, debugName);
+        m_RTV = get_ri()->create_render_target_view(m_Resource, debugName);
     }
 
     if (createUAV)
     {
-        m_UAV = GetRI()->CreateUnorderedAccessView(m_Resource, debugName);
+        m_UAV = get_ri()->create_unordered_access_view(m_Resource, debugName);
     }
 }
 
 void Texture::Create(D3D11_TEXTURE2D_DESC desc, bool createSRV /*= true*/, bool createRTV /*= true*/, bool createUAV /*= true*/, std::string_view debug_name /*= ""*/)
 {
-    m_Resource = GetRI()->CreateTexture(desc, nullptr, debug_name);
-    m_Desc = GetRI()->GetTexture2DDesc(m_Resource);
+    m_Resource = get_ri()->create_texture(desc, nullptr, debug_name);
+    m_Desc = get_ri()->get_texture_2d_desc(m_Resource);
 
     if (createSRV)
     {
-        m_SRV = GetRI()->CreateShaderResourceView(m_Resource, debug_name);
+        m_SRV = get_ri()->create_shader_resource_view(m_Resource, debug_name);
     }
 
     if (createRTV)
     {
-        m_RTV = GetRI()->CreateRenderTargetView(m_Resource, debug_name);
+        m_RTV = get_ri()->create_render_target_view(m_Resource, debug_name);
     }
 
     if (createUAV)
     {
-        m_UAV = GetRI()->CreateUnorderedAccessView(m_Resource, debug_name);
+        m_UAV = get_ri()->create_unordered_access_view(m_Resource, debug_name);
     }
 }
 
 Texture::~Texture()
 {
-    GetRI()->ReleaseResource(m_Resource);
-    GetRI()->ReleaseResource(m_SRV);
-    GetRI()->ReleaseResource(m_RTV);
-    GetRI()->ReleaseResource(m_UAV);
+    get_ri()->release_resource(m_Resource);
+    get_ri()->release_resource(m_SRV);
+    get_ri()->release_resource(m_RTV);
+    get_ri()->release_resource(m_UAV);
 }
 
 bool Texture::Load(std::string const& path)

@@ -40,7 +40,7 @@ public:
     GraphicsResourceHandle GetInputLayout() const
     {
         ASSERT(m_Type == ShaderStage::Vertex);
-        ASSERT(m_InputLayout.IsValid());
+        ASSERT(m_InputLayout.is_valid());
         return m_InputLayout;
     }
     VertexLayoutFlags GetUsageFlags() const { return m_Flags; }

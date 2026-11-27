@@ -82,7 +82,7 @@ void GraphicsThread::Sync()
         params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_2d.px.hlsl");
         m_PixelShader = ShaderCache::instance()->find_or_create(params);
 
-        m_GlobalCB = ConstantBuffer::create(GetRI(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);
+        m_GlobalCB = ConstantBuffer::create(get_ri(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);
     }
 
     // Setup the graphics thread parameters
@@ -161,7 +161,7 @@ void GraphicsThread::DoFrame()
     Graphics::Renderer* renderer = get_global_context()->m_engine->m_Renderer.get();
     RenderWorld& world = m_FrameData.m_RenderWorld;
 
-    RenderContext& ctx = GetRI()->BeginContext();
+    RenderContext& ctx = get_ri()->begin_context();
     Perf::begin_frame(ctx);
 
     if (m_FrameData.m_RecreateSwapchain)
@@ -177,7 +177,7 @@ void GraphicsThread::DoFrame()
 
 void GraphicsThread::Present(RenderContext& ctx)
 {
-    RenderInterface* ri = GetRI();
+    RenderInterface* ri = get_ri();
     GameEngine* engine = get_global_context()->m_engine;
     Graphics::Renderer* renderer = get_global_context()->m_engine->m_Renderer.get();
     RenderWorld& world = m_FrameData.m_RenderWorld;
@@ -198,9 +198,9 @@ void GraphicsThread::Present(RenderContext& ctx)
     {
         flags |= DXGI_PRESENT_ALLOW_TEARING;
     }
-    ctx.SetTarget(GraphicsResourceHandle::Invalid(), GraphicsResourceHandle::Invalid());
+    ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
 
-    ri->Present(d3d_swapchain, m_FrameData.m_VSyncEnabled ? 1 : 0, flags);
+    ri->present(d3d_swapchain, m_FrameData.m_VSyncEnabled ? 1 : 0, flags);
 
     auto& timer = engine->m_GpuTimings[idx];
     timer.end(ctx);
@@ -236,11 +236,11 @@ void GraphicsThread::Render(RenderContext& ctx)
         UINT64 start;
         UINT64 end;
 
-        if (Perf::collect_disjoint(GetRI()->Dx11GetDeviceContext(), timestampDisjoint))
+        if (Perf::collect_disjoint(get_ri()->get_dx11_device_context(), timestampDisjoint))
         {
             auto& timing_data = engine->m_GpuTimings[current];
             f64 cpuTime;
-            timing_data.flush(GetRI()->Dx11GetDeviceContext(), start, end, cpuTime);
+            timing_data.flush(get_ri()->get_dx11_device_context(), start, end, cpuTime);
 
             double diff = (double)(end - start) / (double)timestampDisjoint.Frequency;
             engine->m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::RenderGPU, (float)(diff * 1000.0));
@@ -344,45 +344,45 @@ void GraphicsThread::RenderD2D(RenderContext& ctx)
 
             if (renderData.m_TotalVertices > renderData.m_CurrentVertices)
             {
-                if (renderData.m_VertexBuffer.IsValid())
+                if (renderData.m_VertexBuffer.is_valid())
                 {
-                    GetRI()->ReleaseResource(renderData.m_VertexBuffer);
+                    get_ri()->release_resource(renderData.m_VertexBuffer);
                 }
                 renderData.m_CurrentVertices = renderData.m_TotalVertices;
 
                 CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(renderData.m_CurrentVertices * sizeof(SimpleVertex2D), D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, 0, sizeof(SimpleVertex2D));
                 D3D11_SUBRESOURCE_DATA initial_data{};
                 initial_data.pSysMem = vertices.data();
-                renderData.m_VertexBuffer = GetRI()->CreateBuffer(desc, &initial_data, "2D Dynamic Vertex Buffer");
+                renderData.m_VertexBuffer = get_ri()->create_buffer(desc, &initial_data, "2D Dynamic Vertex Buffer");
             }
             else if (renderData.m_TotalVertices > 0)
             {
-                void* pData = ctx.Map(renderData.m_VertexBuffer);
+                void* pData = ctx.map(renderData.m_VertexBuffer);
 
                 SimpleVertex2D* data = (SimpleVertex2D*)pData;
                 memcpy(data, vertices.data(), vertices.size() * sizeof(SimpleVertex2D));
-                ctx.Unmap(renderData.m_VertexBuffer);
+                ctx.unmap(renderData.m_VertexBuffer);
             }
 
             if (renderData.m_TotalIndices > renderData.m_CurrentIndices)
             {
-                if (renderData.m_IndexBuffer.IsValid())
+                if (renderData.m_IndexBuffer.is_valid())
                 {
-                    GetRI()->ReleaseResource(renderData.m_IndexBuffer);
+                    get_ri()->release_resource(renderData.m_IndexBuffer);
                 }
                 renderData.m_CurrentIndices = renderData.m_TotalIndices;
 
                 CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(renderData.m_CurrentIndices * sizeof(u32), D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, 0, 0);
                 D3D11_SUBRESOURCE_DATA initial_data{};
                 initial_data.pSysMem = indices.data();
-                renderData.m_IndexBuffer = GetRI()->CreateBuffer(desc, &initial_data);
+                renderData.m_IndexBuffer = get_ri()->create_buffer(desc, &initial_data);
             }
             else if (renderData.m_TotalIndices > 0)
             {
-                void* pData = ctx.Map(renderData.m_IndexBuffer);
+                void* pData = ctx.map(renderData.m_IndexBuffer);
                 u32* data = (u32*)pData;
                 memcpy(data, indices.data(), indices.size() * sizeof(u32));
-                ctx.Unmap(renderData.m_IndexBuffer);
+                ctx.unmap(renderData.m_IndexBuffer);
             }
         }
 
@@ -392,47 +392,47 @@ void GraphicsThread::RenderD2D(RenderContext& ctx)
             viewport.y = 0.0f;
             viewport.width = (FLOAT)renderer->GetDrawableWidth();
             viewport.height = (FLOAT)renderer->GetDrawableHeight();
-            viewport.minZ = 0.0f;
-            viewport.maxZ = 1.0f;
+            viewport.min_z = 0.0f;
+            viewport.max_z = 1.0f;
 
             TRect<u32> rect = TRect<u32>{ (u32)viewport.x, (u32)viewport.y, (u32)viewport.x + (u32)viewport.width, (u32)viewport.y + (u32)viewport.height };
-            ctx.SetViewports({ viewport });
-            ctx.SetScissorRects({ rect });
+            ctx.set_viewports({ viewport });
+            ctx.set_scissor_rects({ rect });
 
-            ctx.IASetIndexBuffer(renderData.m_IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
+            ctx.set_index_buffer(renderData.m_IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
 
             GraphicsResourceHandle rtv = renderer->get_raw_output_rtv();
-            ctx.SetTarget(rtv, GraphicsResourceHandle::Invalid());
+            ctx.set_target(rtv, GraphicsResourceHandle::invalid());
 
             constexpr UINT vertexStride = sizeof(SimpleVertex2D);
             constexpr UINT vertexOffset = 0;
-            ctx.IASetVertexBuffers(0, { renderData.m_VertexBuffer }, { sizeof(SimpleVertex2D) }, { 0 });
+            ctx.set_vertex_buffers(0, { renderData.m_VertexBuffer }, { sizeof(SimpleVertex2D) }, { 0 });
 
-            ctx.IASetInputLayout(m_VertexShader->GetInputLayout());
-            ctx.IASetPrimitiveTopology(PrimitiveTopology::TriangleList);
+            ctx.set_input_layout(m_VertexShader->GetInputLayout());
+            ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
 
-            ctx.VSSetShader(m_VertexShader->as<ID3D11VertexShader>().Get());
-            ctx.PSSetShader(m_PixelShader->as<ID3D11PixelShader>().Get());
+            ctx.set_vertex_shader(m_VertexShader->as<ID3D11VertexShader>().Get());
+            ctx.set_pixel_shader(m_PixelShader->as<ID3D11PixelShader>().Get());
 
-            ctx.SetConstantBuffers(ShaderStage::Vertex, 0, { m_GlobalCB->get_buffer() });
+            ctx.set_constant_buffers(ShaderStage::Vertex, 0, { m_GlobalCB->get_buffer() });
 
             GraphicsResourceHandle rss = Graphics::GetRasterizerState(RasterizerState::CullNone);
             GraphicsResourceHandle bss = (Graphics::GetBlendState(BlendState::AlphaBlend));
             GraphicsResourceHandle dss = (Graphics::GetDepthStencilState(DepthStencilState::NoDepth));
-            ctx.RSSetState(rss);
-            ctx.OMSetBlendState(bss, {}, 0xFFFFFF);
-            ctx.OMSetDepthStencilState(dss, 0);
+            ctx.set_rasterizer_state(rss);
+            ctx.set_blend_state(bss, {}, 0xFFFFFF);
+            ctx.set_depth_stencil_state(dss, 0);
 
             GraphicsResourceHandle samplers = {
                 Graphics::GetSamplerState(SamplerState::MinMagMip_Linear)
             };
-            ctx.SetSamplers(ShaderStage::Pixel, 0, { samplers });
+            ctx.set_samplers(ShaderStage::Pixel, 0, { samplers });
             for (DrawCmd const& cmd : renderData.m_DrawCommands)
             {
                 if (cmd.m_Type == DrawCmd::DC_MESH)
                 {
                     GraphicsResourceHandle srv = cmd.m_TextureSRV ? cmd.m_TextureSRV : TextureHandle::white()->GetSRV();
-                    ctx.SetShaderResources(ShaderStage::Pixel, 0, { srv });
+                    ctx.set_shader_resources(ShaderStage::Pixel, 0, { srv });
 
                     float4x4 wv = cmd.m_WorldViewMatrix;
                     float4x4 result = hlslpp::mul(wv, renderData.m_ProjectionMatrix);
@@ -453,12 +453,12 @@ void GraphicsThread::RenderD2D(RenderContext& ctx)
                     dst->colour = cmd.m_Colour;
                     m_GlobalCB->unmap(ctx);
 
-                    ctx.DrawIndexed((UINT)cmd.m_IdxBuffer.size(), (UINT)cmd.m_IdxOffset, (UINT)cmd.m_VertexOffset);
+                    ctx.draw_indexed((UINT)cmd.m_IdxBuffer.size(), (UINT)cmd.m_IdxOffset, (UINT)cmd.m_VertexOffset);
                 }
                 else if (cmd.m_Type == DrawCmd::DC_CLEAR)
                 {
                     float const* color = reinterpret_cast<float const*>(&cmd.m_Data[0]);
-                    ctx.ClearRenderTarget(rtv, float4(color[0], color[1], color[2], color[3]));
+                    ctx.clear_render_target(rtv, float4(color[0], color[1], color[2], color[3]));
                 }
             }
         }

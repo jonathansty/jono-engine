@@ -134,7 +134,7 @@ private:
 #define GPU_SCOPED_EVENT(ctx, name) \
     OPTICK_EVENT_DYNAMIC(name);     \
     Perf::scoped_gpu_event COMBINE(perfEvent, __LINE__) = Perf::scoped_gpu_event((ctx), name)
-#define GPU_MARKER(ctx, name) (ctx)->DebugSetMarker(name);
+#define GPU_MARKER(ctx, name) (ctx)->set_debug_marker(name);
 #else
 #define GPU_SCOPED_EVENT(ctx, name)
 #define GPU_MARKER(ctx, name)
