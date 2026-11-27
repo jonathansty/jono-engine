@@ -20,7 +20,7 @@ void MetricsOverlay::RenderOverlay()
     auto engine = GameEngine::instance();
     if (m_is_open)
     {
-        ImGuiID property_dock_id = get_global_context()->m_engine->GetPropertyDockID();
+        ImGuiID property_dock_id = get_global_context()->m_engine->get_property_dock_id();
         if (property_dock_id)
         {
             ImGui::SetNextWindowDockID(property_dock_id, ImGuiCond_Once);
@@ -28,20 +28,20 @@ void MetricsOverlay::RenderOverlay()
 
         ImGui::Begin(m_name.c_str(), &m_is_open);
 
-        bool enable_vsync = GameEngine::instance()->GetVSyncEnabled();
+        bool enable_vsync = GameEngine::instance()->get_vsync_enabled();
         if (ImGui::Checkbox("Enable VSync", &enable_vsync))
         {
-            engine->SetVSyncEnabled(enable_vsync);
+            engine->set_vsync_enabled(enable_vsync);
         }
 
-        bool enable_limiter = (GameEngine::instance()->m_EngineCfg.max_frametime > 0.0f);
-        s32 target = enable_limiter ? s32(1.0 / engine->m_EngineCfg.max_frametime) : 0;
+        bool enable_limiter = (GameEngine::instance()->m_engine_cfg.max_frametime > 0.0f);
+        s32 target = enable_limiter ? s32(1.0 / engine->m_engine_cfg.max_frametime) : 0;
         if (ImGui::Checkbox("Enable Frame Limiter", &enable_limiter))
         {
-            engine->m_EngineCfg.max_frametime = m_times[Timer::FrameTime] * 0.001;
+            engine->m_engine_cfg.max_frametime = m_times[Timer::FrameTime] * 0.001;
             if (!enable_limiter)
             {
-                engine->m_EngineCfg.max_frametime = 0.0f;
+                engine->m_engine_cfg.max_frametime = 0.0f;
             }
         }
 
@@ -49,7 +49,7 @@ void MetricsOverlay::RenderOverlay()
         if (ImGui::InputInt("Target FPS", &target, 1, 5, ImGuiInputTextFlags_EnterReturnsTrue) && enable_limiter)
         {
             target = std::max(30, target);
-            engine->m_EngineCfg.max_frametime = 1.0 / (f64)target;
+            engine->m_engine_cfg.max_frametime = 1.0 / (f64)target;
         }
 
         f64 fps = 1.0 / (m_times[Timer::FrameTime] * 0.001);

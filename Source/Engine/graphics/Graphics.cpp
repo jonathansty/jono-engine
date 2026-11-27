@@ -1,37 +1,34 @@
 #include "engine.pch.h"
-
 #include "Graphics.h"
+
 #include "core/ModelResource.h"
 #include "core/TextureResource.h"
 #include "Shader.h"
 #include "ShaderCache.h"
 #include "Renderer.h"
-
 #include "RendererDebug.h"
 
 namespace Graphics
 {
 
-ID3D11Device* s_Device;
+static std::array<GraphicsResourceHandle, static_cast<u32>(DepthStencilState::Num)> s_depth_stencil_states;
+static std::array<GraphicsResourceHandle, static_cast<u32>(BlendState::Num)> s_blend_states;
+static std::array<GraphicsResourceHandle, static_cast<u32>(RasterizerState::Num)> s_raster_states;
+static std::array<GraphicsResourceHandle, static_cast<u32>(SamplerState::Num)> s_sampler_states;
 
-std::array<GraphicsResourceHandle, static_cast<u32>(DepthStencilState::Num)> s_DepthStencilStates;
-std::array<GraphicsResourceHandle, static_cast<u32>(BlendState::Num)> s_BlendStates;
-std::array<GraphicsResourceHandle, static_cast<u32>(RasterizerState::Num)> s_RasterStates;
-std::array<GraphicsResourceHandle, static_cast<u32>(SamplerState::Num)> s_SamplerStates;
+static std::shared_ptr<Shader> s_error_ps = nullptr;
+static std::shared_ptr<Shader> s_error_vs = nullptr;
 
-std::shared_ptr<Shader> s_ErrorPS = nullptr;
-std::shared_ptr<Shader> s_ErrorVS = nullptr;
+static void create_dss(CD3D11_DEPTH_STENCIL_DESC const& ds_desc, DepthStencilState state);
+static void create_rss(CD3D11_RASTERIZER_DESC const& rs_desc, RasterizerState state);
+static void create_ss(CD3D11_SAMPLER_DESC const& ss_desc, SamplerState state);
+static void create_bs(CD3D11_BLEND_DESC const& bs_desc, BlendState state);
 
-void CreateDSS(CD3D11_DEPTH_STENCIL_DESC const& ds_desc, DepthStencilState state);
-void CreateRSS(CD3D11_RASTERIZER_DESC const& rs_desc, RasterizerState state);
-void CreateSS(CD3D11_SAMPLER_DESC const& ss_desc, SamplerState state);
-void CreateBS(CD3D11_BLEND_DESC const& bs_desc, BlendState state);
-
-bool s_EnableShadowRendering = false; // Disabled for now because it's pretty broken :(
-bool s_EnableCSM0 = true;
-bool s_EnableCSM1 = true;
-bool s_EnableCSM2 = true;
-bool s_EnableCSM3 = true;
+bool g_enable_shadow_rendering = false; // Disabled for now because it's pretty broken :(
+bool g_enable_csm0 = true;
+bool g_enable_csm1 = true;
+bool g_enable_csm2 = true;
+bool g_enable_csm3 = true;
 
 void init()
 {
@@ -46,37 +43,37 @@ void init()
         parameters.params.stage = ShaderStage::Pixel;
         parameters.params.defines.push_back({ "LIGHTING_MODEL", "LIGHTING_MODEL_BLINN_PHONG" });
 
-        s_ErrorPS = ShaderCache::instance()->find_or_create(parameters);
-        ASSERTMSG(s_ErrorPS, "Failed to create error shader (\"{}\")", parameters.path.c_str());
+        s_error_ps = ShaderCache::instance()->find_or_create(parameters);
+        ASSERTMSG(s_error_ps, "Failed to create error shader (\"{}\")", parameters.path.c_str());
 
         parameters.path = "Source/Engine/Shaders/Error.hlsl";
         parameters.params.stage = ShaderStage::Vertex;
-        s_ErrorVS = ShaderCache::instance()->find_or_create(parameters);
-        ASSERTMSG(s_ErrorVS, "Failed to create error shader (\"{}\")", parameters.path.c_str());
+        s_error_vs = ShaderCache::instance()->find_or_create(parameters);
+        ASSERTMSG(s_error_vs, "Failed to create error shader (\"{}\")", parameters.path.c_str());
     }
 
     // Depth Stencil
     {
         CD3D11_DEPTH_STENCIL_DESC ds_desc{ CD3D11_DEFAULT() };
         ds_desc.DepthFunc = D3D11_COMPARISON_GREATER_EQUAL;
-        CreateDSS(ds_desc, DepthStencilState::GreaterEqual);
+        create_dss(ds_desc, DepthStencilState::GreaterEqual);
 
         ds_desc.DepthFunc = D3D11_COMPARISON_EQUAL;
-        CreateDSS(ds_desc, DepthStencilState::Equal);
+        create_dss(ds_desc, DepthStencilState::Equal);
 
         ds_desc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
-        CreateDSS(ds_desc, DepthStencilState::LessEqual);
+        create_dss(ds_desc, DepthStencilState::LessEqual);
 
         ds_desc.DepthFunc = D3D11_COMPARISON_NEVER;
         ds_desc.DepthEnable = false;
         ds_desc.StencilEnable = false;
-        CreateDSS(ds_desc, DepthStencilState::NoDepth);
+        create_dss(ds_desc, DepthStencilState::NoDepth);
     }
 
     // Blend states
     {
         CD3D11_BLEND_DESC bs_desc{ CD3D11_DEFAULT() };
-        CreateBS(bs_desc, BlendState::Default);
+        create_bs(bs_desc, BlendState::Default);
 
         bs_desc.IndependentBlendEnable = FALSE;
         bs_desc.RenderTarget[0].BlendEnable = true;
@@ -86,20 +83,20 @@ void init()
         bs_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
         bs_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
         bs_desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        CreateBS(bs_desc, BlendState::AlphaBlend);
+        create_bs(bs_desc, BlendState::AlphaBlend);
     }
 
     // Rasterizer states
     {
         CD3D11_RASTERIZER_DESC rs_desc{ CD3D11_DEFAULT() };
         rs_desc.CullMode = D3D11_CULL_NONE;
-        CreateRSS(rs_desc, RasterizerState::CullNone);
+        create_rss(rs_desc, RasterizerState::CullNone);
 
         rs_desc.CullMode = D3D11_CULL_FRONT;
-        CreateRSS(rs_desc, RasterizerState::CullFront);
+        create_rss(rs_desc, RasterizerState::CullFront);
 
         rs_desc.CullMode = D3D11_CULL_BACK;
-        CreateRSS(rs_desc, RasterizerState::CullBack);
+        create_rss(rs_desc, RasterizerState::CullBack);
     }
 
     // Samplers
@@ -108,10 +105,10 @@ void init()
         sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         sampler.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
         sampler.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
-        CreateSS(sampler, SamplerState::MinMagMip_Linear);
+        create_ss(sampler, SamplerState::MinMagMipLinear);
 
         sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
-        CreateSS(sampler, SamplerState::MinMagMip_Point);
+        create_ss(sampler, SamplerState::MinMagMipPoint);
 
         sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         sampler.AddressU = D3D11_TEXTURE_ADDRESS_BORDER;
@@ -121,17 +118,17 @@ void init()
         sampler.BorderColor[1] = 1.0f;
         sampler.BorderColor[2] = 1.0f;
         sampler.BorderColor[3] = 1.0f;
-        CreateSS(sampler, SamplerState::MinMagMip_LinearClamp);
+        create_ss(sampler, SamplerState::MinMagMipLinearClamp);
 
         sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
-        CreateSS(sampler, SamplerState::MinMagMip_PointClamp);
+        create_ss(sampler, SamplerState::MinMagMipPointClamp);
     }
 }
 
 void deinit()
 {
-    s_ErrorPS.reset();
-    s_ErrorVS.reset();
+    s_error_ps.reset();
+    s_error_vs.reset();
 
     TextureHandle::deinit();
     ShaderCache::shutdown();
@@ -140,103 +137,102 @@ void deinit()
     {
         ptr = GraphicsResourceHandle::invalid();
     };
-    std::for_each(s_DepthStencilStates.begin(), s_DepthStencilStates.end(), clear_fn);
-    std::for_each(s_BlendStates.begin(), s_BlendStates.end(), clear_fn);
-    std::for_each(s_RasterStates.begin(), s_RasterStates.end(), clear_fn);
-    std::for_each(s_SamplerStates.begin(), s_SamplerStates.end(), clear_fn);
+    std::for_each(s_depth_stencil_states.begin(), s_depth_stencil_states.end(), clear_fn);
+    std::for_each(s_blend_states.begin(), s_blend_states.end(), clear_fn);
+    std::for_each(s_raster_states.begin(), s_raster_states.end(), clear_fn);
+    std::for_each(s_sampler_states.begin(), s_sampler_states.end(), clear_fn);
 }
 
-GraphicsResourceHandle GetBlendState(BlendState blendState)
+GraphicsResourceHandle get_blend_state(BlendState blend_state)
 {
-    return s_BlendStates[static_cast<u32>(blendState)];
+    return s_blend_states[*blend_state];
 }
 
-GraphicsResourceHandle GetRasterizerState(RasterizerState rasterizerState)
+GraphicsResourceHandle get_rasterizer_state(RasterizerState rasterizer_state)
 {
-    return s_RasterStates[*rasterizerState];
+    return s_raster_states[*rasterizer_state];
 }
 
-GraphicsResourceHandle GetDepthStencilState(DepthStencilState depthStencilState)
+GraphicsResourceHandle get_depth_stencil_state(DepthStencilState depth_stencil_state)
 {
-    return s_DepthStencilStates[*depthStencilState];
+    return s_depth_stencil_states[*depth_stencil_state];
 }
 
-GraphicsResourceHandle GetSamplerState(SamplerState samplerState)
+GraphicsResourceHandle get_sampler_state(SamplerState sampler_state)
 {
-    return s_SamplerStates[*samplerState];
+    return s_sampler_states[*sampler_state];
 }
 
 std::shared_ptr<Graphics::Shader> get_error_shader_px()
 {
-    return s_ErrorPS;
+    return s_error_ps;
 }
 
 std::shared_ptr<Graphics::Shader> get_error_shader_vx()
 {
-    return s_ErrorVS;
+    return s_error_vs;
 }
 
-void CreateDSS(CD3D11_DEPTH_STENCIL_DESC const& ds_desc, DepthStencilState state)
+static void create_dss(CD3D11_DEPTH_STENCIL_DESC const& ds_desc, DepthStencilState state)
 {
-    s_DepthStencilStates[*state] = get_ri()->create_depth_stencil_state(ds_desc, DepthStencilStateToString(state));
+    s_depth_stencil_states[*state] = get_ri()->create_depth_stencil_state(ds_desc, depth_stencil_state_to_string(state));
 }
 
-void CreateRSS(CD3D11_RASTERIZER_DESC const& rs_desc, RasterizerState state)
+static void create_rss(CD3D11_RASTERIZER_DESC const& rs_desc, RasterizerState state)
 {
-    s_RasterStates[*state] = get_ri()->create_rasterizer_state(rs_desc, RasterizerStateToString(state));
+    s_raster_states[*state] = get_ri()->create_rasterizer_state(rs_desc, rasterizer_state_to_string(state));
 }
 
-void CreateSS(CD3D11_SAMPLER_DESC const& ss_desc, SamplerState state)
+static void create_ss(CD3D11_SAMPLER_DESC const& ss_desc, SamplerState state)
 {
-    s_SamplerStates[*state] = get_ri()->create_sampler_state(ss_desc, SamplerStateToString(state));
+    s_sampler_states[*state] = get_ri()->create_sampler_state(ss_desc, sampler_state_to_string(state));
 }
 
-void CreateBS(CD3D11_BLEND_DESC const& bs_desc, BlendState state)
+static void create_bs(CD3D11_BLEND_DESC const& bs_desc, BlendState state)
 {
-    s_BlendStates[*state] = get_ri()->create_blend_state(bs_desc, BlendStateToString(state));
+    s_blend_states[*state] = get_ri()->create_blend_state(bs_desc, blend_state_to_string(state));
 }
 
 } // namespace Graphics
 
-const char* DepthStencilStateToString(DepthStencilState state)
+char const* depth_stencil_state_to_string(DepthStencilState state)
 {
-    static const char* s_strings[*DepthStencilState::Num] = {
+    static char const* const c_strings[*DepthStencilState::Num] = {
         "GreaterEqual",
         "Equal",
         "LessEqual",
         "NoDepth"
     };
 
-    return s_strings[*state];
+    return c_strings[*state];
 }
 
-const char* BlendStateToString(BlendState state)
+char const* blend_state_to_string(BlendState state)
 {
-    static const char* s_strings[*BlendState::Num] = {
+    static char const* const c_strings[*BlendState::Num] = {
         "Default",
         "AlphaBlend"
     };
-    return s_strings[*state];
+    return c_strings[*state];
 }
 
-const char* RasterizerStateToString(RasterizerState state)
+char const* rasterizer_state_to_string(RasterizerState state)
 {
-    static const char* s_strings[*RasterizerState::Num] = {
+    static char const* const c_strings[*RasterizerState::Num] = {
         "CullNone",
         "CullFront",
         "CullBack"
     };
-    return s_strings[*state];
+    return c_strings[*state];
 }
 
-const char* SamplerStateToString(SamplerState state)
+char const* sampler_state_to_string(SamplerState state)
 {
-    static const char* s_strings[*SamplerState::Num] = {
-        "MinMagMip_Linear",
-        "MinMagMip_Point",
-        "MinMagMip_LinearClamp",
-        "MinMagMip_PointClamp"
-
+    static char const* const c_strings[*SamplerState::Num] = {
+        "MinMagMipLinear",
+        "MinMagMipPoint",
+        "MinMagMipLinearClamp",
+        "MinMagMipPointClamp"
     };
-    return s_strings[*state];
+    return c_strings[*state];
 }

@@ -20,7 +20,7 @@ void FreeCam::tick(double delta_time)
 {
     InputManager* manager = get_global_context()->m_input_manager;
 
-    bool has_viewport_focus = GameEngine::instance()->IsViewportFocused();
+    bool has_viewport_focus = GameEngine::instance()->is_viewport_focused();
     if (!has_viewport_focus)
         return;
 

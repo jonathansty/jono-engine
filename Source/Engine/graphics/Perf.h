@@ -14,36 +14,33 @@ inline void sleep(u32 ms)
 
 // Blog post talking about the inaccuracy of the windows sleep function and how they arrived at this solution
 // https://blat-blatnik.github.io/computerBear/making-accurate-sleep-function/
-inline void PreciseSleep(f64 seconds)
+inline void precise_sleep(f64 seconds)
 {
-    using namespace std;
-    using namespace std::chrono;
+    static f64 s_estimate = 5e-3;
+    static f64 s_mean = 5e-3;
+    static f64 s_m2 = 0.0;
+    static s64 s_count = 1;
 
-    static f64 estimate = 5e-3;
-    static f64 mean = 5e-3;
-    static f64 m2 = 0;
-    static int64_t count = 1;
-
-    while (seconds > estimate)
+    while (seconds > s_estimate)
     {
-        auto start = high_resolution_clock::now();
-        this_thread::sleep_for(milliseconds(1));
-        auto end = high_resolution_clock::now();
+        auto start = std::chrono::high_resolution_clock::now();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        auto end = std::chrono::high_resolution_clock::now();
 
         f64 observed = (end - start).count() / 1e9;
         seconds -= observed;
 
-        ++count;
-        double delta = observed - mean;
-        mean += delta / count;
-        m2 += delta * (observed - mean);
-        f64 stddev = sqrt(m2 / (count - 1));
-        estimate = mean + stddev;
+        ++s_count;
+        f64 delta = observed - s_mean;
+        s_mean += delta / s_count;
+        s_m2 += delta * (observed - s_mean);
+        f64 stddev = std::sqrt(s_m2 / (s_count - 1));
+        s_estimate = s_mean + stddev;
     }
 
     // spin lock
-    auto start = high_resolution_clock::now();
-    while ((high_resolution_clock::now() - start).count() / 1e9 < seconds)
+    auto start = std::chrono::high_resolution_clock::now();
+    while ((std::chrono::high_resolution_clock::now() - start).count() / 1e9 < seconds)
         ;
 }
 
@@ -79,35 +76,33 @@ s64 get_current_frame_resource_index();
 s64 get_previous_frame_resource_index();
 
 // Timer that exposes CPU and GPU functionality
-class Timer
+class Timer final
 {
 public:
-    Timer()
-    {
-    }
+    Timer() = default;
 
     Timer(ComPtr<ID3D11Device> const& device)
     {
         D3D11_QUERY_DESC desc{};
         desc.Query = D3D11_QUERY_TIMESTAMP;
         desc.MiscFlags = 0;
-        device->CreateQuery(&desc, _begin.ReleaseAndGetAddressOf());
-        device->CreateQuery(&desc, _end.ReleaseAndGetAddressOf());
+        device->CreateQuery(&desc, m_begin.ReleaseAndGetAddressOf());
+        device->CreateQuery(&desc, m_end.ReleaseAndGetAddressOf());
     }
 
-    ~Timer() {}
+    ~Timer() = default;
 
     void begin(RenderContext const& ctx);
     void end(RenderContext const& ctx);
 
-    void flush(ComPtr<ID3D11DeviceContext> const& ctx, UINT64& begin, UINT64& end, f64& cpuTime);
+    void flush(ComPtr<ID3D11DeviceContext> const& ctx, u64& begin, u64& end, f64& cpu_time);
 
 private:
-    ComPtr<ID3D11Query> _begin;
-    ComPtr<ID3D11Query> _end;
-    bool _flushed = true;
+    ComPtr<ID3D11Query> m_begin;
+    ComPtr<ID3D11Query> m_end;
+    bool m_flushed = true;
 
-    PrecisionTimer _timer;
+    PrecisionTimer m_timer;
 };
 
 // ---------------------------------------------------------------------------------
@@ -117,23 +112,25 @@ private:
 #define ENABLE_PROFILING
 
 #ifdef ENABLE_PROFILING
-class scoped_gpu_event final
+class ScopedGPUEvent final
 {
 public:
-    scoped_gpu_event(RenderContext* ctx, std::string_view v);
+    ScopedGPUEvent(RenderContext* ctx, std::string_view name);
+    ~ScopedGPUEvent();
 
-    ~scoped_gpu_event();
+    ScopedGPUEvent(ScopedGPUEvent const&) = delete;
+    ScopedGPUEvent& operator=(ScopedGPUEvent const&) = delete;
 
 private:
-    std::string_view m_Name;
-    RenderContext* m_Ctx;
+    std::string_view m_name;
+    RenderContext* m_ctx = nullptr;
 };
 
 #define COMBINE1(X, Y) X##Y // helper macro
 #define COMBINE(X, Y) COMBINE1(X, Y)
 #define GPU_SCOPED_EVENT(ctx, name) \
     OPTICK_EVENT_DYNAMIC(name);     \
-    Perf::scoped_gpu_event COMBINE(perfEvent, __LINE__) = Perf::scoped_gpu_event((ctx), name)
+    Perf::ScopedGPUEvent COMBINE(perf_event, __LINE__) = Perf::ScopedGPUEvent((ctx), name)
 #define GPU_MARKER(ctx, name) (ctx)->set_debug_marker(name);
 #else
 #define GPU_SCOPED_EVENT(ctx, name)

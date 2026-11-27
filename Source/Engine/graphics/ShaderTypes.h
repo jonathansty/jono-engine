@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Types.h"
-#include "DirectXMath.h"
-#include "d3d11.h"
+#include "core/Types.h"
+#include <DirectXMath.h>
+#include <d3d11.h>
 
 // Shaders namespace contains utility functions to convert from and to predictable memory layouts for shaders
 namespace Shaders
@@ -40,12 +40,12 @@ struct float3
     {
     }
 
-    operator DirectX::XMFLOAT3()
+    operator DirectX::XMFLOAT3() const
     {
         return { x, y, z };
     }
 
-    operator hlslpp::float3()
+    operator hlslpp::float3() const
     {
         return hlslpp::float3(x, y, z);
     }
@@ -75,7 +75,7 @@ struct float4
     {
     }
 
-    operator hlslpp::float4()
+    operator hlslpp::float4() const
     {
         return hlslpp::float4(x, y, z, w);
     }
@@ -95,16 +95,16 @@ struct float4x4
         hlslpp::store(mat, data);
     }
 
-    operator hlslpp::float4x4()
+    operator hlslpp::float4x4() const
     {
         hlslpp::float4x4 result;
-        hlslpp::load(result, data);
+        hlslpp::load(result, const_cast<f32*>(data));
         return result;
     }
 
-    operator DirectX::XMMATRIX()
+    operator DirectX::XMMATRIX() const
     {
-        return XMLoadFloat4x4((DirectX::XMFLOAT4X4*)data);
+        return DirectX::XMLoadFloat4x4(reinterpret_cast<DirectX::XMFLOAT4X4 const*>(data));
     }
 
     f32 data[16];

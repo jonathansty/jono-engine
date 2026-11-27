@@ -20,10 +20,10 @@ namespace Graphics
 {
 
 // Bitmap interpolation mode enum
-enum class bitmap_interpolation_mode
+enum class BitmapInterpolationMode
 {
-    linear,
-    nearest_neighbor
+    Linear,
+    NearestNeighbor
 };
 
 struct SimpleVertex2D
@@ -34,193 +34,193 @@ struct SimpleVertex2D
 
 struct DrawCmd
 {
-    enum Command
+    enum class Command
     {
-        DC_MESH,
-        DC_CLEAR
+        Mesh,
+        Clear
     };
 
-    Command m_Type = DC_MESH;
+    Command type = Command::Mesh;
 
-    std::vector<u32> m_IdxBuffer;
-    std::vector<SimpleVertex2D> m_VertexBuffer;
+    std::vector<u32> idx_buffer;
+    std::vector<SimpleVertex2D> vertex_buffer;
 
-    u32 m_IdxOffset;
-    u32 m_VertexOffset;
+    u32 idx_offset = 0;
+    u32 vertex_offset = 0;
 
-    float4 m_Colour;
-    float4x4 m_WorldViewMatrix;
+    float4 colour;
+    float4x4 world_view_matrix;
 
-    GraphicsResourceHandle m_TextureSRV = GraphicsResourceHandle::invalid();
+    GraphicsResourceHandle texture_srv = GraphicsResourceHandle::invalid();
 
-    static constexpr u8 c_DrawCmdSize = 48;
-    u8 m_Data[c_DrawCmdSize];
+    static constexpr u8 c_draw_cmd_size = 48;
+    u8 data[c_draw_cmd_size]{};
 };
 
 // Lightweight 2D render context that can be used to draw to a D2D target.
-class ENGINE_API D2DRenderContext
+class ENGINE_API D2DRenderContext final
 {
 public:
     D2DRenderContext(Renderer* renderer, ID2D1Factory* factory, ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, Font* font);
     D2DRenderContext();
 
-    D2DRenderContext(D2DRenderContext&) = delete;
+    D2DRenderContext(D2DRenderContext const&) = delete;
     D2DRenderContext& operator=(D2DRenderContext const&) = delete;
     ~D2DRenderContext() = default;
 
     bool begin_paint(Renderer* renderer, ID2D1Factory* factory, ID2D1RenderTarget* rt, ID2D1SolidColorBrush* brush, Font* font);
     bool end_paint();
 
-    bool draw_background(u32 backgroundColor);
-    //! Draws a line from p1 to p2 using the strokewidth
-    bool draw_line(float2 p1, float2 p2, float strokeWidth = 1.0f);
-    //! Draws a line from the coordinate defined by x1 and y1 to the coordinate define by x2 and y2
+    bool draw_background(u32 background_color);
+    //! Draws a line from p1 to p2 using the stroke_width
+    bool draw_line(float2 p1, float2 p2, f32 stroke_width = 1.0f);
+    //! Draws a line from the coordinate defined by x1 and y1 to the coordinate defined by x2 and y2
     bool draw_line(int x1, int y1, int x2, int y2);
 
-    //! Draws a polygon defined by the coordinates in ptsArr
+    //! Draws a polygon defined by the coordinates in pts_arr
     //! count is the number of points that must be drawn
     //! If close is true then it will connect the start and end coordinate
-    bool draw_polygon(const std::vector<float2>& ptsArr, unsigned int count, bool close = true, double strokeWidth = 1.0);
+    bool draw_polygon(std::vector<float2> const& pts_arr, u32 count, bool close = true, f64 stroke_width = 1.0);
 
-    //! Draws a polygon defined by the coordinates in ptsArr
+    //! Draws a polygon defined by the coordinates in pts_arr
     //! count is the number of points that must be drawn
     //! If close is true then it will connect the start and end coordinate
-    bool draw_polygon(const std::vector<POINT>& ptsArr, unsigned int count, bool close = true);
+    bool draw_polygon(std::vector<POINT> const& pts_arr, u32 count, bool close = true);
 
-    //! Fills the interior of a polygon defined by the coordinates in ptsArr
+    //! Fills the interior of a polygon defined by the coordinates in pts_arr
     //! count is the number of points that must be drawn
-    //! If close is true then it will connect the start and end coordinate
-    bool fill_polygon(const std::vector<float2>& ptsArr, unsigned int count);
+    bool fill_polygon(std::vector<float2> const& pts_arr, u32 count);
 
-    //! Fills the interior of a polygon defined by the coordinates in ptsArr
+    //! Fills the interior of a polygon defined by the coordinates in pts_arr
     //! count is the number of points that must be drawn
-    //! If close is true then it will connect the start and end coordinate
-    bool fill_polygon(const std::vector<POINT>& ptsArr, unsigned int count);
+    bool fill_polygon(std::vector<POINT> const& pts_arr, u32 count);
 
     using Rect = D2D1_RECT_F;
 
-    bool draw_rect(Rect rect, float strokeWidth = 1);
-    bool draw_rect(float2 topLeft, float2 rightbottom, float strokeWidth = 1.0f);
+    bool draw_rect(Rect rect, f32 stroke_width = 1.0f);
+    bool draw_rect(float2 top_left, float2 right_bottom, f32 stroke_width = 1.0f);
     bool draw_rect(RECT rect);
     bool draw_rect(int left, int top, int right, int bottom);
 
     bool fill_rect(Rect rect);
-    bool fill_rect(float2 topLeft, float2 rightbottom);
+    bool fill_rect(float2 top_left, float2 right_bottom);
     bool fill_rect(RECT rect);
     bool fill_rect(int left, int top, int right, int bottom);
 
-    bool draw_rounded_rect(Rect rect, int radiusX, int radiusY, float strokeWidth = 1.0f);
-    bool draw_rounded_rect(float2 topLeft, float2 rightbottom, int radiusX, int radiusY, float strokeWidth = 1.0f);
-    bool draw_rounded_rect(RECT rect, int radiusX, int radiusY);
-    bool draw_rounded_rect(int left, int top, int right, int bottom, int radiusX, int radiusY);
+    bool draw_rounded_rect(Rect rect, int radius_x, int radius_y, f32 stroke_width = 1.0f);
+    bool draw_rounded_rect(float2 top_left, float2 right_bottom, int radius_x, int radius_y, f32 stroke_width = 1.0f);
+    bool draw_rounded_rect(RECT rect, int radius_x, int radius_y);
+    bool draw_rounded_rect(int left, int top, int right, int bottom, int radius_x, int radius_y);
 
-    bool fill_rounded_rect(Rect rect, int radiusX, int radiusY);
-    bool fill_rounded_rect(float2 topLeft, float2 rightbottom, int radiusX, int radiusY);
-    bool fill_rounded_rect(RECT rect, int radiusX, int radiusY);
-    bool fill_rounded_rect(int left, int top, int right, int bottom, int radiusX, int radiusY);
+    bool fill_rounded_rect(Rect rect, int radius_x, int radius_y);
+    bool fill_rounded_rect(float2 top_left, float2 right_bottom, int radius_x, int radius_y);
+    bool fill_rounded_rect(RECT rect, int radius_x, int radius_y);
+    bool fill_rounded_rect(int left, int top, int right, int bottom, int radius_x, int radius_y);
 
-    bool draw_ellipse(float2 centerPt, double radiusX, double radiusY, float strokeWidth = 1.0f);
-    bool draw_ellipse(int centerX, int centerY, int radiusX, int radiusY);
-
-    //! Paints the interior of the specified ellipse using the specified position and radius
-    bool fill_ellipse(float2 centerPt, double radiusX, double radiusY);
+    bool draw_ellipse(float2 center_pt, f64 radius_x, f64 radius_y, f32 stroke_width = 1.0f);
+    bool draw_ellipse(int center_x, int center_y, int radius_x, int radius_y);
 
     //! Paints the interior of the specified ellipse using the specified position and radius
-    bool fill_ellipse(int centerX, int centerY, int radiusX, int radiusY);
+    bool fill_ellipse(float2 center_pt, f64 radius_x, f64 radius_y);
+
+    //! Paints the interior of the specified ellipse using the specified position and radius
+    bool fill_ellipse(int center_x, int center_y, int radius_x, int radius_y);
 
     //! Draws text in the specified rectangle
-    bool draw_string(const string& textRef, RECT boundingRect);
+    bool draw_string(std::string const& text_ref, RECT bounding_rect);
 
     //! Draws text in the specified rectangle
-    bool draw_string(const string& textRef, Rect boundingRect);
+    bool draw_string(std::string const& text_ref, Rect bounding_rect);
 
-    //! Draws text in the specified rectangle the topleft corner of the rectange is defined by the param topLeft
-    //! The params right and bottom are optional, if left out they are set to the max value of an float type
-    bool draw_string(const string& textRef, float2 topLeft, double right = -1, double bottom = -1);
+    //! Draws text in the specified rectangle; the top-left corner of the rectangle is defined by top_left
+    //! The params right and bottom are optional, if left out they are set to the max value of a float type
+    bool draw_string(std::string const& text_ref, float2 top_left, f64 right = -1.0, f64 bottom = -1.0);
 
-    //! Draws text in the specified rectangle; the topleft corner of the rectange is defined by the params xPos and yPos
-    //! The params right and bottom are optional, if left out they are set to the max value of an float type
-    bool draw_string(const string& textRef, int xPos, int yPos, int right = -1, int bottom = -1);
-
-    //! Draws an image on the position
-    //! srcRect: defines the cliprect on the source image. Allows to draw a part of an image
-    bool draw_bitmap(Bitmap* imagePtr, float2 position, Rect srcRect);
+    //! Draws text in the specified rectangle; the top-left corner of the rectangle is defined by x_pos and y_pos
+    //! The params right and bottom are optional, if left out they are set to the max value of a float type
+    bool draw_string(std::string const& text_ref, int x_pos, int y_pos, int right = -1, int bottom = -1);
 
     //! Draws an image on the position
-    bool draw_bitmap(Bitmap* imagePtr, float2 position);
+    //! src_rect: defines the cliprect on the source image. Allows to draw a part of an image
+    bool draw_bitmap(Bitmap* image_ptr, float2 position, Rect src_rect);
+
+    //! Draws an image on the position
+    bool draw_bitmap(Bitmap* image_ptr, float2 position);
 
     //! Draws an image on the position defined by x and y
-    //! srcRect: defines the cliprect on the source image. Allows to draw a part of an image
-    bool draw_bitmap(Bitmap* imagePtr, int x, int y, RECT srcRect);
+    //! src_rect: defines the cliprect on the source image. Allows to draw a part of an image
+    bool draw_bitmap(Bitmap* image_ptr, int x, int y, RECT src_rect);
 
     //! Draws an image on the position defined by x and y
-    bool draw_bitmap(Bitmap* imagePtr, int x, int y);
+    bool draw_bitmap(Bitmap* image_ptr, int x, int y);
 
     //! Draws an image on position x:0, and y:0. Assuming that matrices are used to define the position.
-    //! srcRect: defines the cliprect on the source image. Allows to draw a part of an image
-    bool draw_bitmap(Bitmap* imagePtr, RECT srcRect);
+    //! src_rect: defines the cliprect on the source image. Allows to draw a part of an image
+    bool draw_bitmap(Bitmap* image_ptr, RECT src_rect);
 
     //! Draws an image on position x:0, and y:0. Assuming that matrices are used to define the position.
-    bool draw_bitmap(Bitmap* imagePtr);
+    bool draw_bitmap(Bitmap* image_ptr);
 
     void set_color(u32 color);
     u32 get_color() const;
 
-    void set_world_matrix(const hlslpp::float4x4& mat);
+    void set_world_matrix(hlslpp::float4x4 const& mat);
     hlslpp::float4x4 get_world_matrix() const;
 
     void set_view_matrix(hlslpp::float4x4 const& mat);
     hlslpp::float4x4 get_view_matrix() const;
 
-    void set_bitmap_interpolation_mode(bitmap_interpolation_mode mode);
+    void set_bitmap_interpolation_mode(BitmapInterpolationMode mode);
 
-    void set_default_font() { m_Font = m_DefaultFont; }
+    void set_default_font() { m_font = m_default_font; }
     void set_font(Font* font)
     {
-        m_Font = font;
-        if (!m_Font)
-            m_Font = m_DefaultFont;
+        m_font = font;
+        if (!m_font)
+        {
+            m_font = m_default_font;
+        }
     }
-    Font* get_font() const { return m_Font; }
+    Font* get_font() const { return m_font; }
 
-    std::vector<DrawCmd> GetCommands() const { return m_DrawCommands; }
+    std::vector<DrawCmd> get_commands() const { return m_draw_commands; }
 
 private:
-    Renderer* m_Renderer;
-    ID2D1Factory* m_Factory;
-    ID2D1RenderTarget* m_RenderTarget;
-    Font* m_DefaultFont;
+    void update_transforms();
+
+    Renderer* m_renderer = nullptr;
+    ID2D1Factory* m_factory = nullptr;
+    ID2D1RenderTarget* m_render_target = nullptr;
+    Font* m_default_font = nullptr;
 
     // Currently in-use brush (non-owning)
-    ID2D1SolidColorBrush* m_Brush;
-    D2D1::ColorF m_Colour;
+    ID2D1SolidColorBrush* m_brush = nullptr;
+    D2D1::ColorF m_colour{ 1.0f, 1.0f, 1.0f, 1.0f };
 
     // Currently in-use font (non-owning)
-    Font* m_Font;
+    Font* m_font = nullptr;
 
-    D2D1_BITMAP_INTERPOLATION_MODE m_InterpolationMode;
+    D2D1_BITMAP_INTERPOLATION_MODE m_interpolation_mode = D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR;
 
-    hlslpp::float4x4 m_WorldMatrix;
-    hlslpp::float4x4 m_ViewMatrix;
+    hlslpp::float4x4 m_world_matrix;
+    hlslpp::float4x4 m_view_matrix;
 
-    std::vector<DrawCmd> m_DrawCommands;
+    std::vector<DrawCmd> m_draw_commands;
 
-    u32 m_TotalVertices;
-    u32 m_TotalIndices;
+    u32 m_total_vertices = 0;
+    u32 m_total_indices = 0;
 
-    u32 m_CurrentVertices;
-    u32 m_CurrentIndices;
-    ComPtr<ID3D11Buffer> m_VertexBuffer;
-    ComPtr<ID3D11Buffer> m_IndexBuffer;
-    ComPtr<ID3D11InputLayout> m_InputLayout;
+    u32 m_current_vertices = 0;
+    u32 m_current_indices = 0;
+    ComPtr<ID3D11Buffer> m_vertex_buffer;
+    ComPtr<ID3D11Buffer> m_index_buffer;
+    ComPtr<ID3D11InputLayout> m_input_layout;
 
-    ConstantBufferRef m_GlobalCB;
-    ShaderRef m_VertexShader;
-    ShaderRef m_PixelShader;
+    ConstantBufferRef m_global_cb;
+    ShaderRef m_vertex_shader;
+    ShaderRef m_pixel_shader;
 
-    hlslpp::float4x4 m_ProjectionMatrix;
-
-    void update_transforms();
+    hlslpp::float4x4 m_projection_matrix;
 
     friend GraphicsThread;
 };

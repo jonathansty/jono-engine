@@ -1,6 +1,6 @@
 #pragma once
-#include "Core/Thread.h"
-#include "Graphics/RenderWorld.h"
+#include "core/Thread.h"
+#include "graphics/RenderWorld.h"
 
 #include "SmartPtr.h"
 #include "EngineCfg.h"
@@ -14,14 +14,14 @@ class D2DRenderContext;
 class Shader;
 } // namespace Graphics
 
-class GraphicsThread : public Threading::Thread
+class GraphicsThread final : public Threading::Thread
 {
     friend class Graphics::Renderer;
     friend class Graphics::RendererDebugTool;
 
 public:
     GraphicsThread();
-    virtual ~GraphicsThread() {}
+    ~GraphicsThread() override = default;
 
     enum class Stage
     {
@@ -31,66 +31,66 @@ public:
         Terminated
     };
 
-    void WaitForStage(Stage stage);
-    void ChangeStage(Stage targetStage);
+    void wait_for_stage(Stage stage);
+    void change_stage(Stage target_stage);
 
     void run() override;
 
-    void Sync();
+    void sync();
 
 private:
-    void DoCleanup();
-    void DoFrame();
+    void do_cleanup();
+    void do_frame();
 
-    void Present(RenderContext& ctx);
-    void Render(RenderContext& ctx);
+    void present(RenderContext& ctx);
+    void render(RenderContext& ctx);
 
-    void RenderD2D(RenderContext& ctx);
+    void render_d2d(RenderContext& ctx);
 
     struct FrameData
     {
-        bool m_VSyncEnabled = false;
-        bool m_RecreateSwapchain = false;
-        bool m_DebugPhysicsRendering = false;
+        bool vsync_enabled = false;
+        bool recreate_swapchain = false;
+        bool debug_physics_rendering = false;
 
-        EngineCfg m_EngineCfg;
+        EngineCfg engine_cfg{};
 
-        uint2 m_ViewportSize;
-        uint2 m_WindowSize;
+        uint2 viewport_size{};
+        uint2 window_size{};
 
-        RenderWorld m_RenderWorld;
-        ImDrawData m_DrawData;
+        RenderWorld render_world;
+        ImDrawData draw_data;
 
         struct Render2DData
         {
 #if FEATURE_D2D
-            std::vector<Graphics::DrawCmd> m_DrawCommands;
+            std::vector<Graphics::DrawCmd> draw_commands;
 #endif
-            u32 m_TotalVertices = 0;
-            u32 m_TotalIndices = 0;
+            u32 total_vertices = 0;
+            u32 total_indices = 0;
 
-            u32 m_CurrentVertices = 0;
-            u32 m_CurrentIndices = 0;
+            u32 current_vertices = 0;
+            u32 current_indices = 0;
 
-            GraphicsResourceHandle m_VertexBuffer;
-            GraphicsResourceHandle m_IndexBuffer;
-            ComPtr<ID3D11InputLayout> m_InputLayout;
+            GraphicsResourceHandle vertex_buffer;
+            GraphicsResourceHandle index_buffer;
+            ComPtr<ID3D11InputLayout> input_layout;
 
-            ConstantBufferRef m_GlobalCB;
+            ConstantBufferRef global_cb;
 
-            float4x4 m_ProjectionMatrix;
+            float4x4 projection_matrix;
         };
-        Render2DData m_Render2DData;
+        Render2DData render_2d_data;
     };
 
-    FrameData m_FrameData;
+    FrameData m_frame_data;
 
-    std::mutex m_StageChangedCS;
-    std::condition_variable m_StageChangedCV;
+    std::mutex m_stage_changed_cs;
+    std::condition_variable m_stage_changed_cv;
 
-    Stage m_Stage;
+    Stage m_stage = Stage::Initialization;
 
-    ConstantBufferRef m_GlobalCB;
-    shared_ptr<Graphics::Shader> m_VertexShader;
-    shared_ptr<Graphics::Shader> m_PixelShader;
+    ConstantBufferRef m_global_cb;
+    std::shared_ptr<Graphics::Shader> m_vertex_shader;
+    std::shared_ptr<Graphics::Shader> m_pixel_shader;
 };

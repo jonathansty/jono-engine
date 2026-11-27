@@ -3,19 +3,19 @@
 #include "Graphics/GraphicsResourceHandle.h"
 #include "PrecisionTimer.h"
 #include "ShaderCompiler.h"
-#include "singleton.h"
+#include "core/singleton.h"
 
 namespace Helpers
 {
 
-inline void SetDebugObjectName(IDXGIObject* obj, std::string_view const& name)
+inline void set_debug_object_name(IDXGIObject* obj, std::string_view const& name)
 {
-    ENSURE_HR(obj->SetPrivateData(WKPDID_D3DDebugObjectName, UINT(name.size()), name.data()));
+    ENSURE_HR(obj->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(name.size()), name.data()));
 }
 
-inline void SetDebugObjectName(ID3D11DeviceChild* res, std::string_view const& name)
+inline void set_debug_object_name(ID3D11DeviceChild* res, std::string_view const& name)
 {
-    ENSURE_HR(res->SetPrivateData(WKPDID_D3DDebugObjectName, UINT(name.size()), name.data()));
+    ENSURE_HR(res->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(name.size()), name.data()));
 }
 
 } // namespace Helpers
@@ -30,7 +30,7 @@ enum class DepthStencilState : u32
     Num
 };
 ENUM_UNDERLYING_TYPE(DepthStencilState);
-const char* DepthStencilStateToString(DepthStencilState state);
+char const* depth_stencil_state_to_string(DepthStencilState state);
 
 enum class BlendState : u32
 {
@@ -39,7 +39,7 @@ enum class BlendState : u32
     Num
 };
 ENUM_UNDERLYING_TYPE(BlendState);
-const char* BlendStateToString(BlendState state);
+char const* blend_state_to_string(BlendState state);
 
 enum class RasterizerState : u32
 {
@@ -50,28 +50,28 @@ enum class RasterizerState : u32
     Num
 };
 ENUM_UNDERLYING_TYPE(RasterizerState);
-const char* RasterizerStateToString(RasterizerState state);
+char const* rasterizer_state_to_string(RasterizerState state);
 
 enum class SamplerState : u32
 {
-    MinMagMip_Linear,
-    MinMagMip_Point,
-    MinMagMip_LinearClamp,
-    MinMagMip_PointClamp,
+    MinMagMipLinear,
+    MinMagMipPoint,
+    MinMagMipLinearClamp,
+    MinMagMipPointClamp,
     Num
 };
 ENUM_UNDERLYING_TYPE(SamplerState);
-const char* SamplerStateToString(SamplerState state);
+char const* sampler_state_to_string(SamplerState state);
 
 namespace Graphics
 {
 struct ShaderCreateParams;
 
-extern bool s_EnableShadowRendering;
-extern bool s_EnableCSM0;
-extern bool s_EnableCSM1;
-extern bool s_EnableCSM2;
-extern bool s_EnableCSM3;
+extern bool g_enable_shadow_rendering;
+extern bool g_enable_csm0;
+extern bool g_enable_csm1;
+extern bool g_enable_csm2;
+extern bool g_enable_csm3;
 
 struct DeviceContext;
 
@@ -82,18 +82,18 @@ void init();
 void deinit();
 
 // Public API to retrieve the currently initialized graphics data and common states
-ENGINE_API GraphicsResourceHandle GetBlendState(BlendState blendState);
-ENGINE_API GraphicsResourceHandle GetRasterizerState(RasterizerState rasterizerState);
-ENGINE_API GraphicsResourceHandle GetDepthStencilState(DepthStencilState blendState);
-ENGINE_API GraphicsResourceHandle GetSamplerState(SamplerState blendState);
+ENGINE_API GraphicsResourceHandle get_blend_state(BlendState blend_state);
+ENGINE_API GraphicsResourceHandle get_rasterizer_state(RasterizerState rasterizer_state);
+ENGINE_API GraphicsResourceHandle get_depth_stencil_state(DepthStencilState depth_stencil_state);
+ENGINE_API GraphicsResourceHandle get_sampler_state(SamplerState sampler_state);
 
 ENGINE_API std::shared_ptr<class Shader> get_error_shader_px();
 ENGINE_API std::shared_ptr<class Shader> get_error_shader_vx();
 
 template <typename T>
-HRESULT set_debug_name(T* obj, std::string const& n)
+HRESULT set_debug_name(T* obj, std::string const& name)
 {
-    return obj->SetPrivateData(WKPDID_D3DDebugObjectName, UINT(n.size()), n.data());
+    return obj->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(name.size()), name.data());
 }
 
 } // namespace Graphics

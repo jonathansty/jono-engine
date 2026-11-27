@@ -1,6 +1,7 @@
 #include "engine.pch.h"
-#include "Graphics.h"
 #include "StructuredBuffer.h"
+
+#include "Graphics.h"
 
 std::unique_ptr<GPUByteBuffer> GPUByteBuffer::create(RenderInterface* device, size_t buffer_size_bytes, bool cpu_write, BufferUsage buffer_usage)
 {
@@ -31,10 +32,10 @@ std::unique_ptr<GPUByteBuffer> GPUByteBuffer::create(RenderInterface* device, si
         write_flags |= D3D11_CPU_ACCESS_WRITE;
     }
 
-    CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(UINT(buffer_size_bytes), bind_flags, usage, write_flags, 0);
+    CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(static_cast<UINT>(buffer_size_bytes), bind_flags, usage, write_flags, 0);
 
-    unique_ptr<GPUByteBuffer> result = std::make_unique<GPUByteBuffer>();
-    result->_buffer = device->create_buffer(desc, nullptr);
+    std::unique_ptr<GPUByteBuffer> result = std::make_unique<GPUByteBuffer>();
+    result->m_buffer = device->create_buffer(desc, nullptr);
 
     if (bind_flags & D3D11_BIND_SHADER_RESOURCE)
     {
@@ -42,8 +43,8 @@ std::unique_ptr<GPUByteBuffer> GPUByteBuffer::create(RenderInterface* device, si
         srv_desc.Format = DXGI_FORMAT_R32_UINT;
         srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
         srv_desc.Buffer.FirstElement = 0;
-        srv_desc.Buffer.NumElements = UINT(buffer_size_bytes / sizeof(u32));
-        result->_srv = device->create_shader_resource_view(result->_buffer, srv_desc);
+        srv_desc.Buffer.NumElements = static_cast<UINT>(buffer_size_bytes / sizeof(u32));
+        result->m_srv = device->create_shader_resource_view(result->m_buffer, srv_desc);
     }
 
     if (bind_flags & D3D11_BIND_UNORDERED_ACCESS)
@@ -55,8 +56,8 @@ std::unique_ptr<GPUByteBuffer> GPUByteBuffer::create(RenderInterface* device, si
         uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
         uav_desc.Format = DXGI_FORMAT_R32_UINT;
         uav_desc.Buffer.FirstElement = 0;
-        uav_desc.Buffer.NumElements = UINT(buffer_size_bytes / sizeof(u32));
-        result->_uav = device->create_unordered_access_view(result->_buffer, uav_desc);
+        uav_desc.Buffer.NumElements = static_cast<UINT>(buffer_size_bytes / sizeof(u32));
+        result->m_uav = device->create_unordered_access_view(result->m_buffer, uav_desc);
     }
 
     return result;
@@ -64,14 +65,14 @@ std::unique_ptr<GPUByteBuffer> GPUByteBuffer::create(RenderInterface* device, si
 
 void* GPUByteBuffer::map(RenderContext& ctx)
 {
-    // ctx->Map(_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &_mapped);
-    return _mapped.pData;
+    // ctx->Map(m_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m_mapped);
+    return m_mapped.pData;
 }
 
 void GPUByteBuffer::unmap(RenderContext& ctx)
 {
-    // ctx->Unmap(_buffer.Get(), 0);
-    _mapped = {};
+    // ctx->Unmap(m_buffer.Get(), 0);
+    m_mapped = {};
 }
 
 std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(RenderInterface* device, size_t struct_size_bytes, size_t element_count, bool cpu_write, BufferUsage buffer_usage)
@@ -103,10 +104,10 @@ std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(RenderInterface
         write_flags |= D3D11_CPU_ACCESS_WRITE;
     }
 
-    CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(UINT(struct_size_bytes * element_count), bind_flags, usage, write_flags, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, UINT(struct_size_bytes));
+    CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(static_cast<UINT>(struct_size_bytes * element_count), bind_flags, usage, write_flags, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, static_cast<UINT>(struct_size_bytes));
 
-    unique_ptr<GPUStructuredBuffer> result = std::make_unique<GPUStructuredBuffer>();
-    result->_buffer = device->create_buffer(desc, nullptr);
+    std::unique_ptr<GPUStructuredBuffer> result = std::make_unique<GPUStructuredBuffer>();
+    result->m_buffer = device->create_buffer(desc, nullptr);
 
     if (bind_flags & D3D11_BIND_SHADER_RESOURCE)
     {
@@ -114,8 +115,8 @@ std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(RenderInterface
         srv_desc.Format = DXGI_FORMAT_UNKNOWN;
         srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
         srv_desc.Buffer.FirstElement = 0;
-        srv_desc.Buffer.NumElements = UINT(element_count);
-        result->_srv = device->create_shader_resource_view(result->_buffer, srv_desc);
+        srv_desc.Buffer.NumElements = static_cast<UINT>(element_count);
+        result->m_srv = device->create_shader_resource_view(result->m_buffer, srv_desc);
     }
 
     if (bind_flags & D3D11_BIND_UNORDERED_ACCESS)
@@ -126,8 +127,8 @@ std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(RenderInterface
         CD3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc{};
         uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
         uav_desc.Buffer.FirstElement = 0;
-        uav_desc.Buffer.NumElements = UINT(element_count);
-        result->_srv = device->create_unordered_access_view(result->_buffer, uav_desc);
+        uav_desc.Buffer.NumElements = static_cast<UINT>(element_count);
+        result->m_srv = device->create_unordered_access_view(result->m_buffer, uav_desc);
     }
 
     return result;
@@ -135,12 +136,12 @@ std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(RenderInterface
 
 void* GPUStructuredBuffer::map(RenderContext& ctx)
 {
-    // ctx->Map(_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &_mapped);
-    return _mapped.pData;
+    // ctx->Map(m_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m_mapped);
+    return m_mapped.pData;
 }
 
 void GPUStructuredBuffer::unmap(RenderContext& ctx)
 {
-    // ctx->Unmap(_buffer.Get(), 0);
-    _mapped = {};
+    // ctx->Unmap(m_buffer.Get(), 0);
+    m_mapped = {};
 }

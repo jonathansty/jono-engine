@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DirectXColors.h"
+#include <DirectXColors.h>
 #include <DirectXTK/VertexTypes.h>
 #include <DirectXTK/SimpleMath.h>
 #include <DirectXTK/PrimitiveBatch.h>
@@ -13,45 +13,45 @@ using FrustumCorners = std::array<float4, 8>;
 namespace Debug
 {
 
-void Draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    const DirectX::BoundingSphere& sphere,
+void draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    DirectX::BoundingSphere const& sphere,
     float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void Draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    const DirectX::BoundingBox& box,
+void draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    DirectX::BoundingBox const& box,
     float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void Draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    const DirectX::BoundingOrientedBox& obb,
+void draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    DirectX::BoundingOrientedBox const& obb,
     float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void Draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    const DirectX::BoundingFrustum& frustum,
+void draw(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    DirectX::BoundingFrustum const& frustum,
     float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void DrawGrid(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    float4 xAxis, float4 yAxis,
-    float4 origin, size_t xdivs, size_t ydivs,
+void draw_grid(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    float4 x_axis, float4 y_axis,
+    float4 origin, size_t x_divs, size_t y_divs,
     float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void DrawRing(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    float4 const& origin, float4 const& majorAxis, float4 const& minorAxis,
+void draw_ring(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    float4 const& origin, float4 const& major_axis, float4 const& minor_axis,
     float4 const& color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void DrawRay(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+void draw_ray(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
     float4 origin, float4 direction, bool normalize = true,
     float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void DrawTriangle(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    DirectX::XMVECTOR pointA, DirectX::XMVECTOR pointB, DirectX::XMVECTOR pointC,
+void draw_triangle(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    DirectX::XMVECTOR point_a, DirectX::XMVECTOR point_b, DirectX::XMVECTOR point_c,
     DirectX::GXMVECTOR color = DirectX::Colors::White);
 
-void DrawQuad(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
-    float4 pointA, float4 pointB,
-    float4 pointC, float4 pointD,
+void draw_quad(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch,
+    float4 point_a, float4 point_b,
+    float4 point_c, float4 point_d,
     float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
-void DrawFrustum(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch, FrustumCorners const& corners, float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
+void draw_frustum(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch, FrustumCorners const& corners, float4 color = float4(1.0f, 1.0f, 1.0f, 1.0f));
 
 } // namespace Debug
 

@@ -10,34 +10,33 @@ using RenderWorldCameraRef = std::shared_ptr<class RenderWorldCamera>;
 using RenderWorldLightRef = std::shared_ptr<class RenderWorldLight>;
 
 // Render world 'model' instance
-class ENGINE_API RenderWorldInstance
+class ENGINE_API RenderWorldInstance final
 {
 public:
     RenderWorldInstance(float4x4 const& transform);
     RenderWorldInstance(RenderWorldInstance const& rhs);
-
     ~RenderWorldInstance();
 
     bool is_ready() const;
 
-    bool is_finalised() const { return _finalised; }
+    bool is_finalised() const { return m_finalised; }
     void finalise();
     void update();
 
-    void set_dynamic_material(u32 idx, shared_ptr<MaterialInstance> instance);
+    void set_dynamic_material(u32 idx, std::shared_ptr<MaterialInstance> instance);
 
-    MaterialInstance const* GetMaterialInstance(u32 idx) const;
-    MaterialInstance* GetMaterialInstance(u32 idx);
+    MaterialInstance const* get_material_instance(u32 idx) const;
+    MaterialInstance* get_material_instance(u32 idx);
 
-    VertexLayoutFlags GetElementUsages(u32 idx) const;
+    VertexLayoutFlags get_element_usages(u32 idx) const;
 
-    bool _finalised = false;
-    float4x4 _transform;
+    bool m_finalised = false;
+    float4x4 m_transform;
 
     // Reference to a model
-    std::shared_ptr<ModelHandle> _model;
+    std::shared_ptr<ModelHandle> m_model;
 
-    std::vector<std::shared_ptr<MaterialInstance>> _material_overrides;
+    std::vector<std::shared_ptr<MaterialInstance>> m_material_overrides;
 
     friend class RenderWorld;
 };
@@ -64,16 +63,15 @@ public:
     };
 
     RenderWorldCamera();
-    RenderWorldCamera(RenderWorldCamera const&);
-    ;
+    RenderWorldCamera(RenderWorldCamera const& rhs);
 
     RenderWorldCamera& operator=(RenderWorldCamera const& rhs)
     {
-        this->_dirty = true;
-        this->_proj = rhs._proj;
-        this->_world = rhs._world;
-        this->_view = rhs._view;
-        this->_settings = rhs._settings;
+        m_dirty = true;
+        m_proj = rhs.m_proj;
+        m_world = rhs.m_world;
+        m_view = rhs.m_view;
+        m_settings = rhs.m_settings;
 
         return *this;
     }
@@ -83,26 +81,26 @@ public:
     float4x4 const& get_proj() const
     {
         update();
-        return _proj;
+        return m_proj;
     }
 
     // Retrieve the view
     float4x4 const& get_view() const
     {
         update();
-        return _view;
+        return m_view;
     }
 
     float4x4 const& get_world() const
     {
         update();
-        return _world;
+        return m_world;
     }
 
     float4x4 const& get_vp() const
     {
         update();
-        return _vp;
+        return m_vp;
     }
 
     float4 get_view_direction() const
@@ -113,55 +111,55 @@ public:
 
     float3 get_position() const
     {
-        return float3(_world.f32_128_3[0], _world.f32_128_3[1], _world.f32_128_3[2]);
+        return float3(m_world.f32_128_3[0], m_world.f32_128_3[1], m_world.f32_128_3[2]);
     }
 
     void set_settings(CameraSettings const& settings)
     {
-        _settings = settings;
-        _dirty = true;
+        m_settings = settings;
+        m_dirty = true;
     }
     void set_aspect(f32 aspect);
 
     void set_view(float4x4 view)
     {
-        _view = view;
-        _world = hlslpp::inverse(view);
+        m_view = view;
+        m_world = hlslpp::inverse(view);
     }
     void set_world(float4x4 world)
     {
-        _world = world;
-        _view = hlslpp::inverse(world);
+        m_world = world;
+        m_view = hlslpp::inverse(world);
     }
 
     void update() const;
 
-    f32 get_near() const { return _settings.near_clip; }
-    f32 get_far() const { return _settings.far_clip; }
-    f32 get_aspect() const { return _settings.aspect; }
+    f32 get_near() const { return m_settings.near_clip; }
+    f32 get_far() const { return m_settings.far_clip; }
+    f32 get_aspect() const { return m_settings.aspect; }
 
     f32 get_horizontal_fov() const
     {
-        f32 aspect = _settings.aspect;
-        f32 fov = float1(_settings.fov);
+        f32 aspect = m_settings.aspect;
+        f32 fov = float1(m_settings.fov);
         return float1(2.0f * atan(tan(fov / 2.0f) * aspect));
     }
 
     f32 get_vertical_fov() const
     {
-        return _settings.fov;
+        return m_settings.fov;
     }
 
 protected:
-    float4x4 _view;
-    float4x4 _world;
+    float4x4 m_view;
+    float4x4 m_world;
 
-    mutable bool _dirty;
-    mutable CameraSettings _settings;
+    mutable bool m_dirty = true;
+    mutable CameraSettings m_settings{};
 
     // Cache
-    mutable float4x4 _proj;
-    mutable float4x4 _vp;
+    mutable float4x4 m_proj;
+    mutable float4x4 m_vp;
 
     friend class RenderWorld;
 };
@@ -174,7 +172,7 @@ struct CascadeInfo
     float4x4 vp;
 };
 
-class ENGINE_API RenderWorldLight : public RenderWorldCamera
+class ENGINE_API RenderWorldLight final : public RenderWorldCamera
 {
 public:
     enum class LightType
@@ -187,58 +185,54 @@ public:
     RenderWorldLight(LightType type);
     RenderWorldLight(RenderWorldLight const& light);
     RenderWorldLight& operator=(RenderWorldLight const&) = delete;
-    ~RenderWorldLight() {}
+    ~RenderWorldLight() = default;
 
-    bool is_directional() const { return _type == LightType::Directional; }
-    bool is_spot() const { return _type == LightType::Spot; }
-    LightType get_type() const { return _type; }
+    bool is_directional() const { return m_type == LightType::Directional; }
+    bool is_spot() const { return m_type == LightType::Spot; }
+    LightType get_type() const { return m_type; }
 
-    f32 get_range() const { return _range; }
-    float3 get_colour() const { return _colour; }
-    bool get_casts_shadow() const { return _shadow_settings.casts_shadow; }
-    f32 get_cone_angle() const { return _cone_angle; }
-    f32 get_outer_cone_angle() const { return _outer_cone_angle; }
+    f32 get_range() const { return m_range; }
+    float3 get_colour() const { return m_colour; }
+    bool get_casts_shadow() const { return m_shadow_settings.casts_shadow; }
+    f32 get_cone_angle() const { return m_cone_angle; }
+    f32 get_outer_cone_angle() const { return m_outer_cone_angle; }
 
-    void set_colour(float3 colour) { _colour = colour; }
-    void set_casts_shadow(bool cast) { _shadow_settings.casts_shadow = true; }
-    void set_range(f32 range) { _range = range; }
-    void set_cone_angle(f32 cone_angle) { _cone_angle = cone_angle; }
-    void set_outer_cone_angle(f32 outer_cone_angle) { _outer_cone_angle = outer_cone_angle; }
+    void set_colour(float3 colour) { m_colour = colour; }
+    void set_casts_shadow(bool cast) { m_shadow_settings.casts_shadow = cast; }
+    void set_range(f32 range) { m_range = range; }
+    void set_cone_angle(f32 cone_angle) { m_cone_angle = cone_angle; }
+    void set_outer_cone_angle(f32 outer_cone_angle) { m_outer_cone_angle = outer_cone_angle; }
 
     CascadeInfo const& get_cascade(u32 idx) const
     {
-        return _cascade[idx];
+        return m_cascade[idx];
     }
 
     void update_cascades(std::vector<CascadeInfo> vps)
     {
-        _cascade.clear();
+        m_cascade.clear();
         for (u32 i = 0; i < vps.size(); ++i)
         {
-            _cascade.emplace_back(vps[i]);
+            m_cascade.emplace_back(vps[i]);
         }
     }
 
 private:
     struct ShadowSettings
     {
-        ShadowSettings()
-          : casts_shadow(false) {}
-        ~ShadowSettings() {}
-
-        bool casts_shadow;
+        bool casts_shadow = false;
     };
 
-    ShadowSettings _shadow_settings;
+    ShadowSettings m_shadow_settings;
 
     // Only used for directional lights
-    std::vector<CascadeInfo> _cascade;
+    std::vector<CascadeInfo> m_cascade;
 
-    LightType _type;
-    float3 _colour;
-    f32 _range = 0.0f;
-    f32 _cone_angle = 0.0f;
-    f32 _outer_cone_angle = 0.0f;
+    LightType m_type;
+    float3 m_colour;
+    f32 m_range = 0.0f;
+    f32 m_cone_angle = 0.0f;
+    f32 m_outer_cone_angle = 0.0f;
 };
 
 class ENGINE_API RenderWorld final
@@ -259,17 +253,17 @@ public:
     static constexpr u32 c_camera_reserve = 1;
 
     // Initializes the render world to reserve space for N amount of data (See constants above)
-    void Init();
-    void Clear();
+    void init();
+    void clear();
 
     // Getters to retrieve all collections
-    InstanceCollection const& get_instances() const { return _instances; }
-    LightCollection const& get_lights() const { return _lights; }
-    CameraCollection const& get_cameras() const { return _cameras; }
+    InstanceCollection const& get_instances() const { return m_instances; }
+    LightCollection const& get_lights() const { return m_lights; }
+    CameraCollection const& get_cameras() const { return m_cameras; }
 
     // Retrieve individual objects for access
-    std::shared_ptr<RenderWorldCamera> const& get_camera(u32 idx) const { return _cameras[idx]; }
-    std::shared_ptr<RenderWorldLight> const& get_light(u32 idx) const { return _lights[idx]; }
+    std::shared_ptr<RenderWorldCamera> const& get_camera(u32 idx) const { return m_cameras[idx]; }
+    std::shared_ptr<RenderWorldLight> const& get_light(u32 idx) const { return m_lights[idx]; }
 
     // Create render world objects
     std::shared_ptr<RenderWorldInstance> create_instance(float4x4 transform, std::string const& mesh);
@@ -283,17 +277,17 @@ public:
     std::shared_ptr<RenderWorldCamera> get_view_camera() const;
 
     // Updates the current active view camera based on the index in the list
-    void set_active_camera(u32 idx) { _active_camera = idx; }
+    void set_active_camera(u32 idx) { m_active_camera = idx; }
 
 private:
-    u32 _active_camera = 0;
+    u32 m_active_camera = 0;
 
-    std::mutex _instance_cs;
-    InstanceCollection _instances;
+    std::mutex m_instance_cs;
+    InstanceCollection m_instances;
 
-    std::mutex _camera_cs;
-    CameraCollection _cameras;
+    std::mutex m_camera_cs;
+    CameraCollection m_cameras;
 
-    std::mutex _lights_cs;
-    LightCollection _lights;
+    std::mutex m_lights_cs;
+    LightCollection m_lights;
 };

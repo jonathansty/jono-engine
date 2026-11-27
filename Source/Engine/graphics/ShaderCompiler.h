@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ShaderStage.h"
+#include "Graphics/ShaderStage.h"
 
 namespace ShaderCompiler
 {
@@ -51,7 +51,7 @@ inline bool operator==(CompileParameters const& lhs, CompileParameters const& rh
     return lhs.entry_point == rhs.entry_point && lhs.defines == rhs.defines && lhs.flags == rhs.flags && lhs.stage == rhs.stage && lhs.effect_flags == rhs.effect_flags;
 }
 
-bool compile(const char* shader, CompileParameters const& parameters, std::vector<u8>& out_bytecode);
+bool compile(char const* shader, CompileParameters const& parameters, std::vector<u8>& out_bytecode);
 
 } // namespace ShaderCompiler
 

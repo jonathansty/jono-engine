@@ -50,7 +50,7 @@ int main(int argcs, char** argvs)
         game_ptr = std::make_unique<SceneViewer>(scene);
     }
 
-    int result = GameEngine::Run(NULL, cmd, 1, std::move(game_ptr));
+    int result = GameEngine::run(NULL, cmd, 1, std::move(game_ptr));
 
     get_memory_tracker()->dump_leak_info();
     return result;

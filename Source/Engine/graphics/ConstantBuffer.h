@@ -6,21 +6,23 @@
 class ConstantBuffer final : public IGPUBuffer
 {
 public:
-    static std::unique_ptr<ConstantBuffer> create(RenderInterface* device, u32 size, bool cpu_write = false, BufferUsage usage = BufferUsage::Default, void* initialData = nullptr);
+    static std::unique_ptr<ConstantBuffer> create(RenderInterface* device, u32 size, bool cpu_write = false, BufferUsage usage = BufferUsage::Default, void* initial_data = nullptr);
 
-    ConstantBuffer();
+    ConstantBuffer() = default;
+    ~ConstantBuffer() override = default;
 
-    virtual ~ConstantBuffer();
+    ConstantBuffer(ConstantBuffer const&) = delete;
+    ConstantBuffer& operator=(ConstantBuffer const&) = delete;
 
-    virtual GraphicsResourceHandle get_buffer() { return m_Resource; }
+    GraphicsResourceHandle get_buffer() override { return m_resource; }
 
     void* map(RenderContext& ctx) override;
     void unmap(RenderContext& ctx) override;
 
 private:
-    GraphicsResourceHandle m_Resource;
-    u32 _size;
-    bool _cpu_writeable;
-    BufferUsage _usage;
+    GraphicsResourceHandle m_resource;
+    u32 m_size = 0;
+    bool m_cpu_writeable = false;
+    BufferUsage m_usage = BufferUsage::Default;
 };
-using ConstantBufferRef = shared_ptr<ConstantBuffer>;
+using ConstantBufferRef = std::shared_ptr<ConstantBuffer>;

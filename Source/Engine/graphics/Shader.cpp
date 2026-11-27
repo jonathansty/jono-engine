@@ -1,7 +1,7 @@
 #include "engine.pch.h"
+#include "Shader.h"
 
 #include "Graphics.h"
-#include "Shader.h"
 #include "core/ModelResource.h"
 
 #include "Graphics/RenderInterface.h"
@@ -10,9 +10,8 @@
 namespace Graphics
 {
 
-Shader::Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char* debug_name)
-  : m_Type(type)
-  , m_ByteCode(nullptr)
+Shader::Shader(ShaderStage type, u8 const* byte_code, u32 size, char const* debug_name)
+  : m_type(type)
 {
     // #TODO: Replace with RI
     // Think about dx12 and pipeline based APIs, these require shaders to be specified as part of the PSO
@@ -23,29 +22,29 @@ Shader::Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char*
     switch (type)
     {
         case ShaderStage::Vertex:
-            ENSURE_HR(ri->CreateVertexShader(byte_code, size, nullptr, (ID3D11VertexShader**)m_Shader.GetAddressOf()));
+            ENSURE_HR(ri->CreateVertexShader(byte_code, size, nullptr, reinterpret_cast<ID3D11VertexShader**>(m_shader.GetAddressOf())));
             break;
         case ShaderStage::Pixel:
-            ENSURE_HR(ri->CreatePixelShader(byte_code, size, nullptr, (ID3D11PixelShader**)m_Shader.GetAddressOf()));
+            ENSURE_HR(ri->CreatePixelShader(byte_code, size, nullptr, reinterpret_cast<ID3D11PixelShader**>(m_shader.GetAddressOf())));
             break;
         case ShaderStage::Compute:
-            ENSURE_HR(ri->CreateComputeShader(byte_code, size, nullptr, (ID3D11ComputeShader**)m_Shader.GetAddressOf()));
+            ENSURE_HR(ri->CreateComputeShader(byte_code, size, nullptr, reinterpret_cast<ID3D11ComputeShader**>(m_shader.GetAddressOf())));
             break;
         default:
             throw new std::exception("ShaderType not supported!");
     }
 
-    if (m_Shader)
+    if (m_shader)
     {
-        Helpers::SetDebugObjectName(m_Shader.Get(), debug_name ? debug_name : (__FILE__));
+        Helpers::set_debug_object_name(m_shader.Get(), debug_name ? debug_name : __FILE__);
     }
 
-    D3DReflect(byte_code, size, IID_ID3D11ShaderReflection, &m_Reflection);
+    D3DReflect(byte_code, size, IID_ID3D11ShaderReflection, &m_reflection);
 
     if ((type & ShaderStage::Vertex) == ShaderStage::Vertex)
     {
         D3D11_SHADER_DESC desc{};
-        m_Reflection->GetDesc(&desc);
+        m_reflection->GetDesc(&desc);
 
         UINT params = desc.InputParameters;
 
@@ -55,57 +54,57 @@ Shader::Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char*
         inputs.resize(params);
         for (u32 i = 0; i < params; ++i)
         {
-            D3D11_SIGNATURE_PARAMETER_DESC paramDesc{};
-            m_Reflection->GetInputParameterDesc(i, &paramDesc);
+            D3D11_SIGNATURE_PARAMETER_DESC param_desc{};
+            m_reflection->GetInputParameterDesc(i, &param_desc);
 
-            inputs[i].SemanticName = paramDesc.SemanticName;
-            inputs[i].SemanticIndex = paramDesc.SemanticIndex;
+            inputs[i].SemanticName = param_desc.SemanticName;
+            inputs[i].SemanticIndex = param_desc.SemanticIndex;
             inputs[i].InputSlot = D3D11_INPUT_PER_VERTEX_DATA;
             inputs[i].AlignedByteOffset = D3D11_APPEND_ALIGNED_ELEMENT;
             inputs[i].InstanceDataStepRate = 0;
 
             // Determine the right vertex layout flags for this shader
-            if (strstr(paramDesc.SemanticName, "SV_Position"))
+            if (strstr(param_desc.SemanticName, "SV_Position"))
             {
                 flags |= VertexLayoutFlags::Position;
             }
-            else if (strstr(paramDesc.SemanticName, "NORMAL"))
+            else if (strstr(param_desc.SemanticName, "NORMAL"))
             {
                 flags |= VertexLayoutFlags::Normal;
             }
-            else if (strstr(paramDesc.SemanticName, "TANGENT"))
+            else if (strstr(param_desc.SemanticName, "TANGENT"))
             {
-                flags |= VertexLayoutFlags::Tangent0 << paramDesc.SemanticIndex;
+                flags |= VertexLayoutFlags::Tangent0 << param_desc.SemanticIndex;
             }
-            else if (strstr(paramDesc.SemanticName, "COLOR"))
+            else if (strstr(param_desc.SemanticName, "COLOR"))
             {
-                flags |= VertexLayoutFlags::Colour0 << paramDesc.SemanticIndex;
+                flags |= VertexLayoutFlags::Colour0 << param_desc.SemanticIndex;
             }
-            else if (strstr(paramDesc.SemanticName, "UV"))
+            else if (strstr(param_desc.SemanticName, "UV"))
             {
-                flags |= VertexLayoutFlags::UV0 << paramDesc.SemanticIndex;
+                flags |= VertexLayoutFlags::UV0 << param_desc.SemanticIndex;
             }
 
             // Determine the required format
-            if (paramDesc.ComponentType == D3D_REGISTER_COMPONENT_FLOAT32)
+            if (param_desc.ComponentType == D3D_REGISTER_COMPONENT_FLOAT32)
             {
-                if (paramDesc.Mask == 0b1111)
+                if (param_desc.Mask == 0b1111)
                 {
                     inputs[i].Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
                 }
-                if (paramDesc.Mask == 0b111)
+                if (param_desc.Mask == 0b111)
                 {
                     inputs[i].Format = DXGI_FORMAT_R32G32B32_FLOAT;
                 }
 
-                if (paramDesc.Mask == 0b0011)
+                if (param_desc.Mask == 0b0011)
                 {
                     inputs[i].Format = DXGI_FORMAT_R32G32_FLOAT;
                 }
             }
-            else if (paramDesc.ComponentType == D3D10_REGISTER_COMPONENT_UINT32)
+            else if (param_desc.ComponentType == D3D10_REGISTER_COMPONENT_UINT32)
             {
-                if (paramDesc.Mask == 0b1)
+                if (param_desc.Mask == 0b1)
                 {
                     inputs[i].Format = DXGI_FORMAT_R32_UINT;
                 }
@@ -115,26 +114,26 @@ Shader::Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char*
                 LOG_WARNING(Graphics, "Shader provides semantics that are not properly supported.");
             }
         }
-        m_InputLayout = get_ri()->create_input_layout(inputs, (void*)byte_code, size);
-        m_Flags = flags;
+        m_input_layout = get_ri()->create_input_layout(inputs, const_cast<u8*>(byte_code), size);
+        m_flags = flags;
     }
-    m_ByteCode = malloc(size);
-    memcpy(m_ByteCode, byte_code, size);
-    m_ByteCodeLength = size;
+    m_byte_code = malloc(size);
+    memcpy(m_byte_code, byte_code, size);
+    m_byte_code_length = size;
 }
 
 Shader::~Shader()
 {
-    get_ri()->release_resource(m_InputLayout);
+    get_ri()->release_resource(m_input_layout);
 
-    if (m_ByteCode)
+    if (m_byte_code)
     {
-        free(m_ByteCode);
-        m_ByteCode = nullptr;
+        free(m_byte_code);
+        m_byte_code = nullptr;
     }
 }
 
-std::unique_ptr<Shader> Shader::Create(ShaderStage type, const u8* byte_code, uint32_t size, const char* debug_name)
+std::unique_ptr<Shader> Shader::create(ShaderStage type, u8 const* byte_code, u32 size, char const* debug_name)
 {
     return std::make_unique<Shader>(type, byte_code, size, debug_name);
 }

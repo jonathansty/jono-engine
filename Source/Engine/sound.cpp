@@ -74,7 +74,7 @@ void sound::Create(std::string const& filename_ref)
 
     // 3. Create a source voice by calling the IXAudio2::CreateSourceVoice method on an instance of the XAudio2 engine.
     auto ge = GameEngine::instance();
-    auto xaudio = ge->GetAudioSystem()->get_xaudio();
+    auto xaudio = ge->get_audio_system()->get_xaudio();
     if (FAILED(hr = xaudio->CreateSourceVoice(&m_p_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
     {
         MessageBoxA(NULL, "Error Creating the Sound", "GameEngine says NO", MB_OK);
@@ -127,7 +127,7 @@ bool sound::play(play_mode mode)
         if (p_source_voice == nullptr)
         {
             auto ge = GameEngine::instance();
-            auto xaudio = ge->GetAudioSystem()->get_xaudio();
+            auto xaudio = ge->get_audio_system()->get_xaudio();
             if (FAILED(hr = xaudio->CreateSourceVoice(&p_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
             {
                 MessageBoxA(NULL, "Error Creating the Sound", "GameEngine says NO", MB_OK);

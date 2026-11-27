@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Graphics/RenderInterface.h"
-#include "Core/GlobalContext.h"
-#include "Core/Types/TypeManager.h"
+#include "core/GlobalContext.h"
+#include "core/Types/TypeManager.h"
 
 namespace Graphics
 {
@@ -13,15 +13,15 @@ public:
     GraphicsDevice() = default;
     ~GraphicsDevice()
     {
-        Shutdown();
+        shutdown();
     }
 
     GraphicsDevice(GraphicsDevice const&) = delete;
     GraphicsDevice& operator=(GraphicsDevice const&) = delete;
 
-    bool Init()
+    bool init()
     {
-        if (m_RenderInterface)
+        if (m_render_interface)
         {
             return true;
         }
@@ -30,37 +30,37 @@ public:
         ASSERT(ctx->m_type_manager);
         ASSERT(!ctx->m_render_interface);
 
-        m_RenderInterface = ctx->m_type_manager->create_object<IRenderInterface>("/Types/Dx11RenderInterface");
-        if (!m_RenderInterface)
+        m_render_interface = ctx->m_type_manager->create_object<IRenderInterface>("/Types/Dx11RenderInterface");
+        if (!m_render_interface)
         {
             return false;
         }
 
-        ctx->m_render_interface = m_RenderInterface;
+        ctx->m_render_interface = m_render_interface;
         get_ri()->init();
         return true;
     }
 
-    void Shutdown()
+    void shutdown()
     {
-        if (!m_RenderInterface)
+        if (!m_render_interface)
         {
             return;
         }
 
         get_ri()->shutdown();
-        delete m_RenderInterface;
-        m_RenderInterface = nullptr;
+        delete m_render_interface;
+        m_render_interface = nullptr;
         get_global_context()->m_render_interface = nullptr;
     }
 
-    RenderInterface* GetRenderInterface() const
+    RenderInterface* get_render_interface() const
     {
-        return reinterpret_cast<RenderInterface*>(m_RenderInterface);
+        return reinterpret_cast<RenderInterface*>(m_render_interface);
     }
 
 private:
-    IRenderInterface* m_RenderInterface = nullptr;
+    IRenderInterface* m_render_interface = nullptr;
 };
 
 } // namespace Graphics

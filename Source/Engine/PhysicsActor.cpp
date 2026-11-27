@@ -20,7 +20,7 @@ PhysicsActor::~PhysicsActor()
     }
 
     // remove the body from the scene
-    (GameEngine::instance())->GetBox2DWorld()->DestroyBody(m_body_ptr);
+    (GameEngine::instance())->get_box2d_world()->DestroyBody(m_body_ptr);
     // from here, there can be a jump to GameEngine::EndContact !!
     m_body_ptr = nullptr;
 }
@@ -58,7 +58,7 @@ bool PhysicsActor::set_body(float2 pos, double angle, BodyType body_type)
     body_def.position.Set((float)(pos.x), (float)(pos.y));
     body_def.angle = (float)angle;
 
-    m_body_ptr = (GameEngine::instance())->GetBox2DWorld()->CreateBody(&body_def);
+    m_body_ptr = (GameEngine::instance())->get_box2d_world()->CreateBody(&body_def);
 
     if (m_body_ptr == nullptr)
         return false;

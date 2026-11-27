@@ -10,13 +10,13 @@ namespace Graphics
 
 class Renderer;
 
-class RendererDebugTool : public DebugOverlay
+class RendererDebugTool final : public DebugOverlay
 {
 public:
     static bool s_force_all_visible;
 
     RendererDebugTool(Renderer* owner);
-    virtual ~RendererDebugTool() {}
+    ~RendererDebugTool() override = default;
 
     void RenderOverlay() override;
 
@@ -25,11 +25,10 @@ public:
 private:
     void render_shader_tool();
     void render_debug_tool();
-    Renderer* _renderer;
 
-    bool _show_shadow_debug;
-
-    std::shared_ptr<DirectX::DX11::PrimitiveBatch<DirectX::VertexPositionColor>> _batch;
+    Renderer* m_renderer = nullptr;
+    bool m_show_shadow_debug = false;
+    std::shared_ptr<DirectX::DX11::PrimitiveBatch<DirectX::VertexPositionColor>> m_batch;
 };
 
 } // namespace Graphics

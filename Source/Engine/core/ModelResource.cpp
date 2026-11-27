@@ -421,7 +421,7 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
         m_vertex_layout_flags.push_back(flags);
         if (get_ri())
         {
-            auto il = get_ri()->create_input_layout(desc, shader->GetByteCode(), static_cast<u32>(shader->GetByteCodeLength()));
+            auto il = get_ri()->create_input_layout(desc, shader->get_byte_code(), static_cast<u32>(shader->get_byte_code_length()));
             m_vertex_layouts.push_back(il);
         }
     }

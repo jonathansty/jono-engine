@@ -1,6 +1,6 @@
 #pragma once
 
-#include "singleton.h"
+#include "core/singleton.h"
 #include "ShaderCompiler.h"
 #include "Shader.h"
 
@@ -59,15 +59,14 @@ inline bool operator==(ShaderCreateParams const& lhs, ShaderCreateParams const& 
     return lhs.path == rhs.path && lhs.params == rhs.params;
 }
 
-class ENGINE_API ShaderCache : public TSingleton<ShaderCache, true>
+class ENGINE_API ShaderCache final : public TSingleton<ShaderCache, true>
 {
 public:
-    ShaderCache() {
-    };
+    ShaderCache() = default;
 
-    ~ShaderCache()
+    ~ShaderCache() override
     {
-        _shaders.clear();
+        m_shaders.clear();
     }
 
     std::shared_ptr<Shader> find_or_create(ShaderCreateParams const& params);
@@ -79,7 +78,7 @@ public:
     void clear();
 
 private:
-    std::unordered_map<ShaderCreateParams, std::shared_ptr<Shader>> _shaders;
+    std::unordered_map<ShaderCreateParams, std::shared_ptr<Shader>> m_shaders;
     friend class RendererDebugTool;
 };
 

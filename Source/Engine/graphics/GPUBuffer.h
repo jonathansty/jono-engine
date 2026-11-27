@@ -11,10 +11,12 @@ enum class BufferUsage
     Immutable
 };
 
-interface IGPUBuffer
+struct IGPUBuffer
 {
-    virtual void* map(RenderContext & ctx) = 0;
-    virtual void unmap(RenderContext & ctx) = 0;
+    virtual ~IGPUBuffer() = default;
+
+    virtual void* map(RenderContext& ctx) = 0;
+    virtual void unmap(RenderContext& ctx) = 0;
 
     virtual GraphicsResourceHandle get_buffer() = 0;
 

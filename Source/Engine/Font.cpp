@@ -26,7 +26,7 @@ void Font::LoadTextFormat(wchar_t const* font_name, float size)
 {
     HRESULT hr;
     // Create a DirectWrite text format object.
-    hr = GameEngine::instance()->GetDWriteFactory()->CreateTextFormat(font_name, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &m_text_format_ptr);
+    hr = GameEngine::instance()->get_dwrite_factory()->CreateTextFormat(font_name, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &m_text_format_ptr);
 
     if (SUCCEEDED(hr))
     {

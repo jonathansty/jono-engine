@@ -26,15 +26,15 @@ int EngineLoop::run(Cli::CommandLine cmd_line)
 
     // Construct the game from type
     AbstractGame* raw_game = ctx->m_type_manager->create_object<AbstractGame>(m_game_type);
-    m_engine->m_Game = std::unique_ptr<AbstractGame>(raw_game);
-    m_engine->m_CommandLine = cmd_line;
+    m_engine->m_game = std::unique_ptr<AbstractGame>(raw_game);
+    m_engine->m_command_line = cmd_line;
 
     startup();
 
     PrecisionTimer frame_timer{};
     f64 time_elapsed = 0.0;
 
-    while (m_engine->m_IsRunning)
+    while (m_engine->m_is_running)
     {
         f64 delta = frame_timer.get_delta_time();
         frame_timer.start();
@@ -45,7 +45,7 @@ int EngineLoop::run(Cli::CommandLine cmd_line)
         {
             JONO_EVENT("FrameLimiter");
 
-            EngineCfg const& cfg = m_engine->m_EngineCfg;
+            EngineCfg const& cfg = m_engine->m_engine_cfg;
             if (cfg.max_frametime > 0.0)
             {
                 f64 target_time_ms = cfg.max_frametime;
@@ -54,7 +54,7 @@ int EngineLoop::run(Cli::CommandLine cmd_line)
                 f64 framet = frame_timer.get_delta_time();
                 f64 time_to_sleep = target_time_ms - framet;
 
-                Perf::PreciseSleep(time_to_sleep);
+                Perf::precise_sleep(time_to_sleep);
             }
         }
 
@@ -69,17 +69,17 @@ int EngineLoop::run(Cli::CommandLine cmd_line)
 void EngineLoop::startup()
 {
     // #TODO: Should we have some kind of base game? Or drive the game modes in a different way with engine features?
-    m_engine->Startup();
+    m_engine->startup();
 }
 
 void EngineLoop::update(f64 dt)
 {
-    m_engine->Update(dt);
+    m_engine->update(dt);
 }
 
 void EngineLoop::shutdown()
 {
-    m_engine->Shutdown();
+    m_engine->shutdown();
 }
 
 EngineLoop::EngineLoop(char const* game_type)

@@ -34,7 +34,7 @@ void OrbitCamera::tick(double dt)
         }
     }
 
-    bool has_viewport_focus = GameEngine::instance()->IsViewportFocused();
+    bool has_viewport_focus = GameEngine::instance()->is_viewport_focused();
     if (has_viewport_focus)
     {
         f32 scroll_delta = input_manager->get_scroll_delta();

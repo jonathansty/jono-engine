@@ -1,30 +1,30 @@
 #include "engine.pch.h"
+#include "GameEngine.h"
 
 #include "AbstractGame.h"
 #include "ContactListener.h"
-#include "GameEngine.h"
 
 #include "Debug/ImGuiOverlays.h"
 #include "Debug/MetricsOverlay.h"
 #include "Debug/RTTIDebugOverlay.h"
 
-#include "Core/Logging.h"
-#include "Core/Memory.h"
+#include "core/Logging.h"
+#include "core/Memory.h"
 
-#include "Engine/Core/ResourceLoader.h"
-#include "Engine/Core/Material.h"
-#include "Engine/Core/MaterialResource.h"
-#include "Engine/Core/TextureResource.h"
+#include "Engine/core/ResourceLoader.h"
+#include "Engine/core/Material.h"
+#include "Engine/core/MaterialResource.h"
+#include "Engine/core/TextureResource.h"
 #include "AudioSystem.h"
 #include "Font.h"
-#include "Graphics/Graphics.h"
+#include "graphics/Graphics.h"
 #include "InputManager.h"
 #include "PrecisionTimer.h"
 
-#include "Graphics/ShaderCompiler.h"
+#include "graphics/ShaderCompiler.h"
 
-#include "Graphics/Perf.h"
-#include "Graphics/ShaderCache.h"
+#include "graphics/Perf.h"
+#include "graphics/ShaderCache.h"
 
 #include "EngineLoop.h"
 
@@ -33,135 +33,137 @@
 // DirectXTK header
 #include <Effects.h>
 
-int g_DebugMode = 0;
+int g_debug_mode = 0;
 
-static constexpr uint32_t max_task_threads = 8;
+static constexpr u32 c_max_task_threads = 8;
 
 // Static task scheduler used for loading assets and executing multi threaded work loads
-enki::TaskScheduler* GameEngine::s_TaskScheduler;
+enki::TaskScheduler* GameEngine::s_task_scheduler = nullptr;
 
 // Thread ID used to identify if we are on the main thread.
-std::thread::id GameEngine::s_MainThreadID;
+std::thread::id GameEngine::s_main_thread_id;
 
 // #TODO: Remove this once full 2D graphics has been refactored into it's own context
 #if FEATURE_D2D
-using Graphics::bitmap_interpolation_mode;
+using Graphics::BitmapInterpolationMode;
 #endif
 
-static constexpr Shaders::float2 s_Gravity = Shaders::float2(0.0f, -9.81f);
+static constexpr Shaders::float2 c_gravity = Shaders::float2(0.0f, -9.81f);
 
 GameEngine::GameEngine()
-  : m_Window(nullptr)
-  , m_GpuTimings()
-  , m_CommandLine()
-  , m_WindowTitle()
-  , m_WindowWidth(0)
-  , m_WindowHeight(0)
-  , m_ViewportWidth(0)
-  , m_ViewportHeight(0)
-  , m_ViewportPos()
-  , m_ViewportImGuiID()
-  , m_DockImGuiID()
-  , m_DefaultFont(nullptr)
-  , m_Box2DWorld(nullptr)
-  , m_Box2DContactFilter(nullptr)
-  , m_Box2DTime(0.0)
+  : m_window(nullptr)
+  , m_gpu_timings()
+  , m_command_line()
+  , m_window_title()
+  , m_window_width(0)
+  , m_window_height(0)
+  , m_viewport_width(0)
+  , m_viewport_height(0)
+  , m_viewport_pos()
+  , m_viewport_imgui_id()
+  , m_dock_imgui_id()
+  , m_default_font(nullptr)
+  , m_box2d_world(nullptr)
+  , m_box2d_contact_filter(nullptr)
+  , m_box2d_time(0.0)
 #if FEATURE_D2D
-  , m_Box2DDebugRenderer()
+  , m_box2d_debug_renderer()
 #endif
-  , m_Box2DBeginContactData()
-  , m_Box2DEndContactData()
-  , m_Box2DImpulseData()
-  , m_Gravity(s_Gravity)
-  , m_FrameTimer(nullptr)
-  , m_InputManager(nullptr)
-  , m_AudioSystem(nullptr)
-  , m_MetricsOverlay(nullptr)
-  , m_OverlayManager(nullptr)
-  , m_GameCfg()
-  , m_EngineCfg()
-  , m_PlatformIO(nullptr)
-  , m_RenderWorld(nullptr)
-  , m_World(nullptr)
-  , m_Game(nullptr)
-  , m_IsRunning(false)
-  , m_CanPaint2D(false)
-  , m_ViewportIsFocused(false)
-  , m_VSyncEnabled(false)
-  , m_DebugPhysicsRendering(false)
-  , m_RecreateGameTextureRequested(false)
-  , m_RecreateSwapchainRequested(false)
-  , m_PhysicsStepEnabled(false)
-  , m_ShowViewport(true)
-  , m_ShowImguiDemo(false)
-  , m_ShowImplotDemo(false)
-  , m_ShowEntityEditor(false)
-  , m_GraphicsDevice(nullptr)
-  , m_Renderer(nullptr)
-  , m_SignalGraphicsToMain({ 0 })
-  , m_SignalMainToGraphics({ 0 })
+  , m_box2d_begin_contact_data()
+  , m_box2d_end_contact_data()
+  , m_box2d_impulse_data()
+  , m_gravity(c_gravity)
+  , m_frame_timer(nullptr)
+  , m_input_manager(nullptr)
+  , m_audio_system(nullptr)
+  , m_metrics_overlay(nullptr)
+  , m_overlay_manager(nullptr)
+  , m_game_cfg()
+  , m_engine_cfg()
+  , m_platform_io(nullptr)
+  , m_render_world(nullptr)
+  , m_world(nullptr)
+  , m_game(nullptr)
+  , m_graphics_device(nullptr)
+  , m_signal_main_to_graphics(0)
+  , m_signal_graphics_to_main(0)
+  , m_time_accum(0.0)
+  , m_time_t(0.0)
+  , m_is_running(false)
+  , m_can_paint_2d(false)
+  , m_viewport_is_focused(false)
+  , m_vsync_enabled(false)
+  , m_debug_physics_rendering(false)
+  , m_recreate_game_texture_requested(false)
+  , m_recreate_swapchain_requested(false)
+  , m_physics_step_enabled(false)
+  , m_show_viewport(true)
+  , m_show_imgui_demo(false)
+  , m_show_implot_demo(false)
+  , m_show_entity_editor(false)
+  , m_renderer(nullptr)
 {
     ASSERT(!get_global_context()->m_engine);
     get_global_context()->m_engine = this;
 
     // Seed the random number generator
-    srand((unsigned int)(GetTickCount64()));
+    srand(static_cast<unsigned int>(GetTickCount64()));
 }
 
 GameEngine::~GameEngine()
 {
 }
 
-void GameEngine::set_game(unique_ptr<AbstractGame>&& gamePtr)
+void GameEngine::set_game(std::unique_ptr<AbstractGame>&& game_ptr)
 {
-    m_Game = std::move(gamePtr);
+    m_game = std::move(game_ptr);
 
     ASSERT(!get_global_context()->m_game);
-    get_global_context()->m_game = m_Game.get();
+    get_global_context()->m_game = m_game.get();
 }
 
-void GameEngine::SetWindowTitle(const string& titleRef)
+void GameEngine::set_window_title(std::string const& title_ref)
 {
-    m_WindowTitle = titleRef;
+    m_window_title = title_ref;
 }
 
-bool GameEngine::Startup()
+bool GameEngine::startup()
 {
     JONO_THREAD("MainThread");
 
-    InitSubSystems();
+    init_sub_systems();
 
-    if (m_Game)
+    if (m_game)
     {
-        ASSERTMSG(m_Game, "No game has been setup! Make sure to first create a game instance before launching the engine!");
-        if (m_Game)
+        ASSERTMSG(m_game, "No game has been setup! Make sure to first create a game instance before launching the engine!");
+        if (m_game)
         {
             MEMORY_TAG(MemoryCategory::Game);
-            m_Game->configure_engine(this->m_EngineCfg);
+            m_game->configure_engine(m_engine_cfg);
         }
     }
 
     // Validate engine settings
-    ASSERTMSG(!(m_EngineCfg.use_d2d && (m_EngineCfg.use_d3d && m_EngineCfg.msaa != MSAAMode::Off)), " Currently the engine does not support rendering D2D with MSAA because DrawText does not respond correctly!");
+    ASSERTMSG(!(m_engine_cfg.use_d2d && (m_engine_cfg.use_d3d && m_engine_cfg.msaa != MSAAMode::Off)), " Currently the engine does not support rendering D2D with MSAA because DrawText does not respond correctly!");
 
-    s_MainThreadID = std::this_thread::get_id();
+    s_main_thread_id = std::this_thread::get_id();
 
     // initialize d2d for WIC
     SUCCEEDED(CoInitializeEx(nullptr, COINITBASE_MULTITHREADED));
 
     // Setup our default overlays
-    m_OverlayManager = std::make_shared<OverlayManager>();
-    m_MetricsOverlay = new MetricsOverlay(true);
+    m_overlay_manager = std::make_shared<OverlayManager>();
+    m_metrics_overlay = new MetricsOverlay(true);
 
-    m_OverlayManager->register_overlay(m_MetricsOverlay);
-    m_OverlayManager->register_overlay(new RTTIDebugOverlay());
-    m_OverlayManager->register_overlay(new ImGuiDemoOverlay());
-    m_OverlayManager->register_overlay(new ImGuiAboutOverlay());
+    m_overlay_manager->register_overlay(m_metrics_overlay);
+    m_overlay_manager->register_overlay(new RTTIDebugOverlay());
+    m_overlay_manager->register_overlay(new ImGuiDemoOverlay());
+    m_overlay_manager->register_overlay(new ImGuiAboutOverlay());
 
     struct InitTask : enki::IPinnedTask
     {
-        InitTask(uint32_t threadNum)
-          : IPinnedTask(threadNum) {}
+        InitTask(u32 thread_num)
+          : IPinnedTask(thread_num) {}
 
         void Execute() override
         {
@@ -174,30 +176,30 @@ bool GameEngine::Startup()
     };
     ::SetThreadDescription(GetCurrentThread(), L"MainThread");
 
-    enki::TaskScheduler* taskScheduler = get_global_context()->m_task_scheduler;
+    enki::TaskScheduler* task_scheduler = get_global_context()->m_task_scheduler;
     std::vector<std::unique_ptr<InitTask>> tasks;
-    for (uint32_t i = 1; i < taskScheduler->GetNumTaskThreads(); ++i)
+    for (u32 i = 1; i < task_scheduler->GetNumTaskThreads(); ++i)
     {
         tasks.push_back(std::make_unique<InitTask>(i));
-        taskScheduler->AddPinnedTask(tasks.back().get());
+        task_scheduler->AddPinnedTask(tasks.back().get());
     }
-    taskScheduler->RunPinnedTasks();
-    taskScheduler->WaitforAll();
+    task_scheduler->RunPinnedTasks();
+    task_scheduler->WaitforAll();
 
     // Initialize the high precision timers
-    m_FrameTimer = make_unique<PrecisionTimer>();
-    m_FrameTimer->reset();
+    m_frame_timer = std::make_unique<PrecisionTimer>();
+    m_frame_timer->reset();
 
-    m_InputManager = make_unique<InputManager>();
-    m_InputManager->init();
+    m_input_manager = std::make_unique<InputManager>();
+    m_input_manager->init();
 
     ASSERT(!get_global_context()->m_input_manager);
-    get_global_context()->m_input_manager = m_InputManager.get();
+    get_global_context()->m_input_manager = m_input_manager.get();
 
     // Sound system
 #if FEATURE_XAUDIO
-    m_AudioSystem = make_unique<XAudioSystem>();
-    m_AudioSystem->init();
+    m_audio_system = std::make_unique<XAudioSystem>();
+    m_audio_system->init();
 #endif
 
 #ifdef _DEBUG
@@ -209,25 +211,25 @@ bool GameEngine::Startup()
 #endif
 
     // Kick-off the graphics thread
-    m_GraphicsThread.execute();
+    m_graphics_thread.execute();
 
-    m_GraphicsDevice = std::make_unique<Graphics::GraphicsDevice>();
-    if (!m_GraphicsDevice->Init())
+    m_graphics_device = std::make_unique<Graphics::GraphicsDevice>();
+    if (!m_graphics_device->init())
     {
         FAILMSG("Failed to initialize the graphics device.");
         return false;
     }
 
-    m_Renderer = SharedPtr(new Graphics::Renderer());
-    m_Renderer->Init(m_GraphicsDevice->GetRenderInterface(), m_EngineCfg, m_GameCfg, m_CommandLine);
+    m_renderer = SharedPtr(new Graphics::Renderer());
+    m_renderer->init(m_graphics_device->get_render_interface(), m_engine_cfg, m_game_cfg, m_command_line);
 
     // Game Initialization
-    if (m_Game)
+    if (m_game)
     {
         MEMORY_TAG(MemoryCategory::Game);
-        m_Game->configure_game(m_GameCfg);
+        m_game->configure_game(m_game_cfg);
     }
-    ApplyGameCfg(m_GameCfg);
+    apply_game_cfg(m_game_cfg);
 
     {
         ImGui::SetAllocatorFunctions(
@@ -245,38 +247,33 @@ bool GameEngine::Startup()
 
     SDL_Init(SDL_INIT_EVERYTHING);
 
-    if (!this->InitWindow())
+    if (!init_window())
     {
         MessageBoxA(NULL, "Open window failed", "error", MB_OK);
         return false;
     }
 
-    m_Renderer->InitForWindow(m_Window->get_native_handle());
+    m_renderer->init_for_window(m_window->get_native_handle());
     Graphics::init();
 
-    m_ViewportWidth = m_Renderer->GetDrawableWidth();
-    m_ViewportHeight = m_Renderer->GetDrawableHeight();
-    m_ViewportPos = { 0.0f, 0.0f };
-
-    // m_DefaultFont = make_shared<Font>("Consolas", 12.0f);
+    m_viewport_width = m_renderer->get_drawable_width();
+    m_viewport_height = m_renderer->get_drawable_height();
+    m_viewport_pos = { 0.0f, 0.0f };
 
     TextureHandle::init_default();
 
     LOG_INFO(System, "Initialising worlds...");
     {
-        m_World = std::make_shared<Framework::World>();
-        m_World->init();
+        m_world = std::make_shared<Framework::World>();
+        m_world->init();
 
-        m_RenderWorld = std::make_shared<RenderWorld>();
-        m_RenderWorld->Init();
+        m_render_world = std::make_shared<RenderWorld>();
+        m_render_world->init();
     }
     LOG_INFO(System, "Finished initialising worlds.");
 
     {
-        // ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-        // ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DpiEnableScaleFonts;
-        // ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DpiEnableScaleViewports;
 
         ImGui::GetIO().FontDefault = nullptr;
         ImGui::GetIO().Fonts->AddFontFromFileTTF("Resources/Fonts/Roboto-Regular.ttf", 16.0f);
@@ -341,7 +338,7 @@ bool GameEngine::Startup()
             colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.35f);
         }
 
-        ImGui_ImplSDL2_InitForD3D(m_Window->get_native_handle());
+        ImGui_ImplSDL2_InitForD3D(m_window->get_native_handle());
 
         // #TODO: Build ImGui on top of the RI abstraction instead
         get_ri()->init_imgui();
@@ -350,39 +347,39 @@ bool GameEngine::Startup()
 #pragma region Box2D
     // Initialize Box2D
     // Define the gravity vector.
-    b2Vec2 gravity((float)m_Gravity.x, (float)m_Gravity.y);
+    b2Vec2 gravity(static_cast<f32>(m_gravity.x), static_cast<f32>(m_gravity.y));
 
     // Construct a world object, which will hold and simulate the rigid bodies.
-    m_Box2DWorld = make_shared<b2World>(gravity);
-    m_Box2DContactFilter = make_shared<b2ContactFilter>();
+    m_box2d_world = std::make_shared<b2World>(gravity);
+    m_box2d_contact_filter = std::make_shared<b2ContactFilter>();
 
-    m_Box2DWorld->SetContactFilter(m_Box2DContactFilter.get());
-    m_Box2DWorld->SetContactListener(this);
+    m_box2d_world->SetContactFilter(m_box2d_contact_filter.get());
+    m_box2d_world->SetContactListener(this);
 
 #if FEATURE_D2D
-    m_Box2DDebugRenderer.SetFlags(b2Draw::e_shapeBit);
-    m_Box2DDebugRenderer.AppendFlags(b2Draw::e_centerOfMassBit);
-    m_Box2DDebugRenderer.AppendFlags(b2Draw::e_jointBit);
-    m_Box2DDebugRenderer.AppendFlags(b2Draw::e_pairBit);
-    m_Box2DWorld->SetDebugDraw(&m_Box2DDebugRenderer);
+    m_box2d_debug_renderer.SetFlags(b2Draw::e_shapeBit);
+    m_box2d_debug_renderer.AppendFlags(b2Draw::e_centerOfMassBit);
+    m_box2d_debug_renderer.AppendFlags(b2Draw::e_jointBit);
+    m_box2d_debug_renderer.AppendFlags(b2Draw::e_pairBit);
+    m_box2d_world->SetDebugDraw(&m_box2d_debug_renderer);
 #endif
 #pragma endregion
 
     // User defined functions for start of the game
-    if (m_Game)
+    if (m_game)
     {
         MEMORY_TAG(MemoryCategory::Game);
-        m_Game->on_startup();
+        m_game->on_startup();
     }
 
     // Ensure world has default setup
     if (!get_render_world()->get_view_camera())
     {
         RenderWorldCameraRef camera = get_render_world()->create_camera();
-        ImVec2 size = GameEngine::instance()->GetViewportSize();
-        const float aspect = (float)size.x / (float)size.y;
-        const float near_plane = 5.0f;
-        const float far_plane = 1000.0f;
+        ImVec2 size = GameEngine::instance()->get_viewport_size();
+        f32 const aspect = static_cast<f32>(size.x) / static_cast<f32>(size.y);
+        f32 const near_plane = 5.0f;
+        f32 const far_plane = 1000.0f;
 
         // Create Cam 1
         RenderWorldCamera::CameraSettings settings{};
@@ -396,26 +393,26 @@ bool GameEngine::Startup()
     }
 
     // Initialize our performance tracking
-    Perf::initialize(m_Renderer->get_raw_device());
+    Perf::initialize(m_renderer->get_raw_device());
 
     // Initialize our GPU timers
-    for (u32 j = 0; j < std::size(m_GpuTimings); ++j)
+    for (u32 j = 0; j < std::size(m_gpu_timings); ++j)
     {
-        m_GpuTimings[j] = Perf::Timer(m_Renderer->get_raw_device());
+        m_gpu_timings[j] = Perf::Timer(m_renderer->get_raw_device());
     }
 
     // Wait until graphics stage is initialized
-    m_GraphicsThread.WaitForStage(GraphicsThread::Stage::Running);
-    m_SignalGraphicsToMain.release();
+    m_graphics_thread.wait_for_stage(GraphicsThread::Stage::Running);
+    m_signal_graphics_to_main.release();
 
-    m_IsRunning = true;
-    m_TimeAccum = 0.0;
-    m_TimeT = 0.0;
+    m_is_running = true;
+    m_time_accum = 0.0;
+    m_time_t = 0.0;
 
     return true;
 }
 
-void GameEngine::Update(f64 dt)
+void GameEngine::update(f64 dt)
 {
     {
         JONO_EVENT("PollInput");
@@ -427,7 +424,7 @@ void GameEngine::Update(f64 dt)
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
-            GameEngine::instance()->ProcessEvent(e);
+            GameEngine::instance()->process_event(e);
         }
 
         MSG msg{};
@@ -438,14 +435,14 @@ void GameEngine::Update(f64 dt)
         }
 
         t.stop();
-        m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::EventHandlingCPU, t.get_time_in_ms());
+        m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::EventHandlingCPU, t.get_time_in_ms());
     }
 
     // Running might have been updated by the windows message loop. Handle this here.
-    if (!m_IsRunning)
+    if (!m_is_running)
     {
-        m_GraphicsThread.terminate();
-        m_SignalMainToGraphics.release();
+        m_graphics_thread.terminate();
+        m_signal_main_to_graphics.release();
         return;
     }
 
@@ -454,65 +451,63 @@ void GameEngine::Update(f64 dt)
         {
             JONO_EVENT("Simulation");
             f64 elapsed = dt;
-            m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::FrameTime, (float)(elapsed * 1000.0f));
+            m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::FrameTime, static_cast<f32>(elapsed * 1000.0));
 
-            m_TimeAccum += elapsed;
-            m_TimeT = 0.0;
+            m_time_accum += elapsed;
+            m_time_t = 0.0;
 
             Timer t{};
             t.start();
-            while (m_TimeAccum >= c_FixedPhysicsTimestep)
+            while (m_time_accum >= c_fixed_physics_timestep)
             {
                 // Call the Game Tick method
-                if (m_Game)
+                if (m_game)
                 {
                     MEMORY_TAG(MemoryCategory::Game);
-                    m_Game->on_update(c_FixedPhysicsTimestep);
+                    m_game->on_update(c_fixed_physics_timestep);
                 }
 
-                int32 velocityIterations = 6;
-                int32 positionIterations = 2;
-                if (m_PhysicsStepEnabled)
+                int32 velocity_iterations = 6;
+                int32 position_iterations = 2;
+                if (m_physics_step_enabled)
                 {
-                    m_Box2DWorld->Step((float)c_FixedPhysicsTimestep, velocityIterations, positionIterations);
+                    m_box2d_world->Step(static_cast<f32>(c_fixed_physics_timestep), velocity_iterations, position_iterations);
                 }
 
                 // Step generates contact lists, pass to Listeners and clear the vector
-                CallListeners();
-                m_TimeAccum -= c_FixedPhysicsTimestep;
-                m_TimeT += c_FixedPhysicsTimestep;
+                call_listeners();
+                m_time_accum -= c_fixed_physics_timestep;
+                m_time_t += c_fixed_physics_timestep;
 
                 // Input manager update takes care of swapping the state
-                m_InputManager->update();
+                m_input_manager->update();
             }
             t.stop();
-            m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::GameUpdateCPU, (float)t.get_time_in_ms());
+            m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::GameUpdateCPU, static_cast<f32>(t.get_time_in_ms()));
         }
 
         // Run 2D rendering on the app thread, merely populates the 2D drawing data
-        if (m_EngineCfg.use_d2d && !m_RecreateSwapchainRequested)
+        if (m_engine_cfg.use_d2d && !m_recreate_swapchain_requested)
         {
-            RenderD2D();
+            render_d2d();
         }
 
         // Recreating the game viewport texture needs to happen before running IMGUI and the actual rendering
         {
             JONO_EVENT("DebugUI");
             ImGui_ImplDX11_NewFrame();
-
-            // ImVec2 displaySize = { (float)m_Renderer->GetDrawableWidth(), (float)m_Renderer->GetDrawableHeight() };
             ImGui_ImplSDL2_NewFrame(nullptr);
 
             ImGui::NewFrame();
 
-            BuildEditorUI();
+            build_editor_ui();
 
-            if (m_Game)
+            if (m_game)
             {
                 MEMORY_TAG(MemoryCategory::Debug);
-                m_Game->on_debug_ui();
+                m_game->on_debug_ui();
             }
-            m_OverlayManager->RenderOverlay();
+            m_overlay_manager->RenderOverlay();
 
             ImGui::EndFrame();
             ImGui::UpdatePlatformWindows();
@@ -523,24 +518,24 @@ void GameEngine::Update(f64 dt)
     ResourceLoader::instance()->update();
 
     // First sync our game update to the RT
-    m_SignalGraphicsToMain.acquire();
-    Sync();
-    m_SignalMainToGraphics.release();
+    m_signal_graphics_to_main.acquire();
+    sync();
+    m_signal_main_to_graphics.release();
 }
 
-void GameEngine::Shutdown()
+void GameEngine::shutdown()
 {
-    m_GraphicsThread.terminate();
-    m_GraphicsThread.WaitForStage(GraphicsThread::Stage::Terminated);
-    m_GraphicsThread.join();
+    m_graphics_thread.terminate();
+    m_graphics_thread.wait_for_stage(GraphicsThread::Stage::Terminated);
+    m_graphics_thread.join();
 
     // User defined code for exiting the game
-    if (m_Game)
+    if (m_game)
     {
         MEMORY_TAG(MemoryCategory::Game);
-        m_Game->on_shutdown();
+        m_game->on_shutdown();
     }
-    m_Game.reset();
+    m_game.reset();
 
     // Make sure all tasks have finished before shutting down
     Tasks::get_scheduler()->WaitforAllAndShutdown();
@@ -555,35 +550,35 @@ void GameEngine::Shutdown()
 
     ImGui::DestroyContext();
 
-    m_Window.reset();
+    m_window.reset();
     SDL_Quit();
 
     // Teardown graphics resources and windows procedures
     {
-        m_DefaultFont.reset();
+        m_default_font.reset();
 
         Graphics::deinit();
-        m_Renderer->DeInit();
-        m_Renderer = nullptr;
+        m_renderer->deinit();
+        m_renderer = nullptr;
 
-        m_GraphicsDevice->Shutdown();
-        m_GraphicsDevice = nullptr;
+        m_graphics_device->shutdown();
+        m_graphics_device = nullptr;
 
         ::CoUninitialize();
     }
 }
 
-bool GameEngine::InitSubSystems()
+bool GameEngine::init_sub_systems()
 {
     // Create the IO first as our logging depends on creating the right folder
     {
-        m_PlatformIO = IO::create();
-        IO::set(m_PlatformIO);
+        m_platform_io = IO::create();
+        IO::set(m_platform_io);
 
         // Now we can start logging information and we mount our resources volume.
-        m_PlatformIO->mount("Resources");
+        m_platform_io->mount("Resources");
 
-        get_global_context()->m_platform_io = m_PlatformIO.get();
+        get_global_context()->m_platform_io = m_platform_io.get();
     }
 
     Logger::create();
@@ -591,146 +586,148 @@ bool GameEngine::InitSubSystems()
 
     // Load the engine config to decide what other sub systems are needed
     {
-        constexpr char const* c_ConfigPath = "res:/Config/Engine.cfg";
-        constexpr char const* c_GameConfigPath = "res:/Config/Game.cfg";
+        constexpr char const* c_config_path = "res:/Config/Engine.cfg";
+        constexpr char const* c_game_config_path = "res:/Config/Game.cfg";
 
-        std::string configPath = m_PlatformIO->resolve_path(c_ConfigPath);
-        if (IO::IFileRef file = m_PlatformIO->open_file(configPath.c_str(), IO::Mode::Read); file)
+        std::string config_path = m_platform_io->resolve_path(c_config_path);
+        if (IO::IFileRef file = m_platform_io->open_file(config_path.c_str(), IO::Mode::Read); file)
         {
-            u32 fileSize = (u32)file->get_size();
-            char* data = new char[fileSize];
+            u32 file_size = static_cast<u32>(file->get_size());
+            char* data = new char[file_size];
 
-            u32 bytesRead = file->read(data, fileSize);
+            u32 bytes_read = file->read(data, file_size);
 
-            SharedPtr<IFileStream> readStream = SharedPtr<IFileStream>(new YamlStream(data, bytesRead));
+            SharedPtr<IFileStream> read_stream = SharedPtr<IFileStream>(new YamlStream(data, bytes_read));
             TypeManager* manager = get_global_context()->m_type_manager;
-            manager->serialize_object("/Types/Core/EngineCfg", &m_EngineCfg, readStream.get());
+            manager->serialize_object("/Types/Core/EngineCfg", &m_engine_cfg, read_stream.get());
         }
 
-        std::string gameConfigPath = m_PlatformIO->resolve_path(c_GameConfigPath);
-        if (IO::IFileRef file = m_PlatformIO->open_file(gameConfigPath.c_str(), IO::Mode::Read); file)
+        std::string game_config_path = m_platform_io->resolve_path(c_game_config_path);
+        if (IO::IFileRef file = m_platform_io->open_file(game_config_path.c_str(), IO::Mode::Read); file)
         {
-            u32 fileSize = (u32)file->get_size();
-            char* data = new char[fileSize];
+            u32 file_size = static_cast<u32>(file->get_size());
+            char* data = new char[file_size];
 
-            u32 bytesRead = file->read(data, fileSize);
+            u32 bytes_read = file->read(data, file_size);
 
-            SharedPtr<IFileStream> readStream = SharedPtr<IFileStream>(new YamlStream(data, bytesRead));
+            SharedPtr<IFileStream> read_stream = SharedPtr<IFileStream>(new YamlStream(data, bytes_read));
             TypeManager* manager = get_global_context()->m_type_manager;
-            manager->serialize_object("/Types/Core/GameCfg", &m_GameCfg, readStream.get());
+            manager->serialize_object("/Types/Core/GameCfg", &m_game_cfg, read_stream.get());
         }
     }
 
     ResourceLoader::create();
 
     // Initialize enkiTS
-    GlobalContext* globalContext = get_global_context();
-    ASSERT(!globalContext->m_task_scheduler);
-    globalContext->m_task_scheduler = Tasks::get_scheduler();
-    globalContext->m_task_scheduler->Initialize();
+    GlobalContext* global_context = get_global_context();
+    ASSERT(!global_context->m_task_scheduler);
+    global_context->m_task_scheduler = Tasks::get_scheduler();
+    global_context->m_task_scheduler->Initialize();
 
     return true;
 }
 
-bool GameEngine::InitWindow()
+bool GameEngine::init_window()
 {
-    m_Window = std::make_unique<EngineWindow>();
-    if (!m_Window->create(m_GameCfg))
+    m_window = std::make_unique<EngineWindow>();
+    if (!m_window->create(m_game_cfg))
     {
         return false;
     }
 
-    m_WindowWidth = m_Window->get_width();
-    m_WindowHeight = m_Window->get_height();
-    m_WindowTitle = m_Window->get_title();
+    m_window_width = m_window->get_width();
+    m_window_height = m_window->get_height();
+    m_window_title = m_window->get_title();
     return true;
 }
 
-void GameEngine::DeInitSubSystems()
+void GameEngine::deinit_sub_systems()
 {
     TypeManager::shutdown();
 }
 
-void GameEngine::Quit()
+void GameEngine::quit()
 {
-    this->m_IsRunning = false;
+    m_is_running = false;
 }
 
-void GameEngine::SetPhysicsDebugRendering(bool isEnabled)
+void GameEngine::set_physics_debug_rendering(bool is_enabled)
 {
-    m_DebugPhysicsRendering = isEnabled;
+    m_debug_physics_rendering = is_enabled;
 }
 
-SDL_Window* GameEngine::GetWindow() const
+SDL_Window* GameEngine::get_window() const
 {
-    return m_Window ? m_Window->get_native_handle() : nullptr;
-}
-string GameEngine::GetWindowTitle() const
-{
-    return m_WindowTitle;
+    return m_window ? m_window->get_native_handle() : nullptr;
 }
 
-ImVec2 GameEngine::GetWindowSize() const
+std::string GameEngine::get_window_title() const
 {
-    return { (float)m_WindowWidth, (float)m_WindowHeight };
+    return m_window_title;
 }
 
-ImVec2 GameEngine::GetViewportSize(int) const
+ImVec2 GameEngine::get_window_size() const
 {
-    return { (float)m_ViewportWidth, (float)m_ViewportHeight };
+    return { static_cast<f32>(m_window_width), static_cast<f32>(m_window_height) };
 }
 
-ImVec2 GameEngine::GetViewportPos(int id /*= 0*/) const
+ImVec2 GameEngine::get_viewport_size(int) const
 {
-    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_Window->get_native_handle());
-    return ImVec2((float)m_ViewportPos.x - rect->x, (float)m_ViewportPos.y - rect->y);
+    return { static_cast<f32>(m_viewport_width), static_cast<f32>(m_viewport_height) };
 }
 
-int GameEngine::GetWindowWidth() const
+ImVec2 GameEngine::get_viewport_pos(int id) const
 {
-    return m_WindowWidth;
+    UNREFERENCED_PARAMETER(id);
+    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_window->get_native_handle());
+    return ImVec2(static_cast<f32>(m_viewport_pos.x) - rect->x, static_cast<f32>(m_viewport_pos.y) - rect->y);
 }
 
-int GameEngine::GetWindowHeight() const
+int GameEngine::get_window_width() const
 {
-    return m_WindowHeight;
+    return m_window_width;
 }
 
-bool GameEngine::WantCaptureMouse() const
+int GameEngine::get_window_height() const
+{
+    return m_window_height;
+}
+
+bool GameEngine::want_capture_mouse() const
 {
     return ImGui::GetIO().WantCaptureMouse;
 }
 
-bool GameEngine::WantCaptureKeyboard() const
+bool GameEngine::want_capture_keyboard() const
 {
     return ImGui::GetIO().WantCaptureKeyboard;
 }
 
-float2 GameEngine::GetMousePosInWindow() const
+float2 GameEngine::get_mouse_pos_in_window() const
 {
-    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_Window->get_native_handle());
-    return float2{ (float)m_InputManager->get_mouse_position().x, (float)m_InputManager->get_mouse_position().y } - float2(rect->x, rect->y);
+    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_window->get_native_handle());
+    return float2{ static_cast<f32>(m_input_manager->get_mouse_position().x), static_cast<f32>(m_input_manager->get_mouse_position().y) } - float2(static_cast<f32>(rect->x), static_cast<f32>(rect->y));
 }
 
-float2 GameEngine::GetMousePosInViewport() const
+float2 GameEngine::get_mouse_pos_in_viewport() const
 {
-    float2 tmp = float2(m_InputManager->get_mouse_position());
-    return float2{ (float)tmp.x, (float)tmp.y } - m_ViewportPos;
+    float2 tmp = float2(m_input_manager->get_mouse_position());
+    return float2{ static_cast<f32>(tmp.x), static_cast<f32>(tmp.y) } - m_viewport_pos;
 }
 
-void GameEngine::SetPhysicsStep(bool bEnabled)
+void GameEngine::set_physics_step(bool enabled)
 {
-    m_PhysicsStepEnabled = bEnabled;
+    m_physics_step_enabled = enabled;
 }
 
-bool GameEngine::IsViewportFocused() const
+bool GameEngine::is_viewport_focused() const
 {
-    return m_ViewportIsFocused;
+    return m_viewport_is_focused;
 }
 
-bool GameEngine::IsInputCaptured() const
+bool GameEngine::is_input_captured() const
 {
-    if (IsViewportFocused())
+    if (is_viewport_focused())
     {
         return false;
     }
@@ -738,56 +735,56 @@ bool GameEngine::IsInputCaptured() const
     return ImGui::GetIO().WantCaptureMouse || ImGui::GetIO().WantCaptureKeyboard;
 }
 
-void GameEngine::ApplyGameCfg(GameCfg& game_settings)
+void GameEngine::apply_game_cfg(GameCfg& game_settings)
 {
-    m_WindowWidth = game_settings.window_width;
-    m_WindowHeight = game_settings.window_height;
-    m_WindowTitle = game_settings.window_title;
-    m_VSyncEnabled = any(game_settings.window_flags & GameCfg::WindowFlags::EnableVSync);
+    m_window_width = game_settings.window_width;
+    m_window_height = game_settings.window_height;
+    m_window_title = game_settings.window_title;
+    m_vsync_enabled = any(game_settings.window_flags & GameCfg::WindowFlags::EnableVSync);
 }
 
-void GameEngine::SetVSyncEnabled(bool vsync)
+void GameEngine::set_vsync_enabled(bool vsync)
 {
-    m_VSyncEnabled = vsync;
+    m_vsync_enabled = vsync;
 }
 
-bool GameEngine::GetVSyncEnabled()
+bool GameEngine::get_vsync_enabled() const
 {
-    return m_VSyncEnabled;
+    return m_vsync_enabled;
 }
 
 std::shared_ptr<OverlayManager> const& GameEngine::get_overlay_manager() const
 {
-    return m_OverlayManager;
+    return m_overlay_manager;
 }
 
 // Input methods
-void GameEngine::ProcessEvent(SDL_Event& e)
+void GameEngine::process_event(SDL_Event& e)
 {
     // Route Windows messages to game engine member functions
     switch (e.type)
     {
         case SDL_WINDOWEVENT:
         {
-            m_Window->refresh_state();
-            m_WindowWidth = m_Window->get_width();
-            m_WindowHeight = m_Window->get_height();
+            m_window->refresh_state();
+            m_window_width = m_window->get_width();
+            m_window_height = m_window->get_height();
 
             if (e.window.event == SDL_WINDOWEVENT_CLOSE)
             {
-                GameEngine::instance()->Quit();
+                GameEngine::instance()->quit();
                 return;
             }
             else if (e.window.event == SDL_WINDOWEVENT_MAXIMIZED)
             {
-                this->m_RecreateSwapchainRequested = true;
+                m_recreate_swapchain_requested = true;
             }
             else if (e.window.event == SDL_WINDOWEVENT_RESIZED)
             {
-                m_Window->refresh_state();
-                m_WindowWidth = m_Window->get_width();
-                m_WindowHeight = m_Window->get_height();
-                this->m_RecreateSwapchainRequested = true;
+                m_window->refresh_state();
+                m_window_width = m_window->get_width();
+                m_window_height = m_window->get_height();
+                m_recreate_swapchain_requested = true;
                 return;
             }
         }
@@ -798,7 +795,7 @@ void GameEngine::ProcessEvent(SDL_Event& e)
         case SDL_KEYUP:
             if ((e.key.keysym.mod & KMOD_CTRL) && e.key.keysym.sym == SDLK_F9)
             {
-                m_OverlayManager->SetVisible(!m_OverlayManager->GetVisible());
+                m_overlay_manager->SetVisible(!m_overlay_manager->GetVisible());
             }
             break;
     }
@@ -807,10 +804,10 @@ void GameEngine::ProcessEvent(SDL_Event& e)
 
     if (ImGui::GetCurrentContext() != nullptr)
     {
-        bool bWantImGuiCapture = ImGui::GetIO().WantCaptureKeyboard ||
-                                 ImGui::GetIO().WantCaptureMouse;
+        bool want_imgui_capture = ImGui::GetIO().WantCaptureKeyboard ||
+                                  ImGui::GetIO().WantCaptureMouse;
 
-        if (bWantImGuiCapture)
+        if (want_imgui_capture)
         {
             ImGui_ImplSDL2_ProcessEvent(&e);
         }
@@ -819,7 +816,7 @@ void GameEngine::ProcessEvent(SDL_Event& e)
     if (!handled)
     {
         // Input manager doesn't consume the inputs
-        handled |= m_InputManager->handle_events(e);
+        handled |= m_input_manager->handle_events(e);
     }
 
     if (handled)
@@ -829,167 +826,177 @@ void GameEngine::ProcessEvent(SDL_Event& e)
 }
 
 // Box2D overloads
-void GameEngine::BeginContact(b2Contact* contactPtr)
+void GameEngine::BeginContact(b2Contact* contact_ptr)
 {
-    b2Fixture* fixAPtr = contactPtr->GetFixtureA();
-    b2Fixture* fixBPtr = contactPtr->GetFixtureB();
+    b2Fixture* fix_a_ptr = contact_ptr->GetFixtureA();
+    b2Fixture* fix_b_ptr = contact_ptr->GetFixtureB();
 
-    ContactData contactData;
+    ContactData contact_data;
     // fixture userdata is ActorPtr
     // body UserData is ContactlistenerPtr to call
 
     // is A a contactlistener?
-    if (fixAPtr->GetBody()->GetUserData().pointer != 0)
+    if (fix_a_ptr->GetBody()->GetUserData().pointer != 0)
     {
         // the object to call
-        contactData.contact_listener_ptr = fixAPtr->GetBody()->GetUserData();
+        contact_data.contact_listener_ptr = fix_a_ptr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.act_this_ptr = fixAPtr->GetUserData();
+        contact_data.act_this_ptr = fix_a_ptr->GetUserData();
         // the other actor that made contact
-        contactData.act_other_ptr = fixBPtr->GetUserData();
+        contact_data.act_other_ptr = fix_b_ptr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
+        if (contact_data.act_this_ptr.pointer && contact_data.act_other_ptr.pointer)
         {
             // store in caller list
-            m_Box2DBeginContactData.push_back(contactData);
+            m_box2d_begin_contact_data.push_back(contact_data);
         }
     }
 
     // is B a contactlistener?
-    if (fixBPtr->GetBody()->GetUserData().pointer)
+    if (fix_b_ptr->GetBody()->GetUserData().pointer)
     {
         // the object to call
-        contactData.contact_listener_ptr = fixBPtr->GetBody()->GetUserData();
+        contact_data.contact_listener_ptr = fix_b_ptr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.act_this_ptr = fixBPtr->GetUserData();
+        contact_data.act_this_ptr = fix_b_ptr->GetUserData();
         // the other actor that made contact
-        contactData.act_other_ptr = fixAPtr->GetUserData();
+        contact_data.act_other_ptr = fix_a_ptr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
+        if (contact_data.act_this_ptr.pointer && contact_data.act_other_ptr.pointer)
         {
             // store in caller list
-            m_Box2DBeginContactData.push_back(contactData);
+            m_box2d_begin_contact_data.push_back(contact_data);
         }
     }
-};
+}
 
-void GameEngine::EndContact(b2Contact* contactPtr)
+void GameEngine::EndContact(b2Contact* contact_ptr)
 {
-    b2Fixture* fixAPtr = contactPtr->GetFixtureA();
-    b2Fixture* fixBPtr = contactPtr->GetFixtureB();
+    b2Fixture* fix_a_ptr = contact_ptr->GetFixtureA();
+    b2Fixture* fix_b_ptr = contact_ptr->GetFixtureB();
 
-    ContactData contactData;
+    ContactData contact_data;
     // fixture userdata is ActorPtr
     // body UserData is ContactlistenerPtr to call
 
     // is A a contactlistener?
-    if (fixAPtr->GetBody()->GetUserData().pointer)
+    if (fix_a_ptr->GetBody()->GetUserData().pointer)
     {
         // the object to call
-        contactData.contact_listener_ptr = fixAPtr->GetBody()->GetUserData();
+        contact_data.contact_listener_ptr = fix_a_ptr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.act_this_ptr = fixAPtr->GetUserData();
+        contact_data.act_this_ptr = fix_a_ptr->GetUserData();
         // the other actor that made contact
-        contactData.act_other_ptr = fixBPtr->GetUserData();
+        contact_data.act_other_ptr = fix_b_ptr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
+        if (contact_data.act_this_ptr.pointer && contact_data.act_other_ptr.pointer)
         {
             // store in caller list
-            m_Box2DEndContactData.push_back(contactData);
+            m_box2d_end_contact_data.push_back(contact_data);
         }
     }
 
     // is B a contactlistener?
-    if (fixBPtr->GetBody()->GetUserData().pointer)
+    if (fix_b_ptr->GetBody()->GetUserData().pointer)
     {
         // the object to call
-        contactData.contact_listener_ptr = fixBPtr->GetBody()->GetUserData();
+        contact_data.contact_listener_ptr = fix_b_ptr->GetBody()->GetUserData();
         // the actor of this contactlistener
-        contactData.act_this_ptr = fixBPtr->GetUserData();
+        contact_data.act_this_ptr = fix_b_ptr->GetUserData();
         // the other actor that made contact
-        contactData.act_other_ptr = fixAPtr->GetUserData();
+        contact_data.act_other_ptr = fix_a_ptr->GetUserData();
         // check for removed actors, this method can be called from within the PhysicsActor destructor
         // when one of two overlapping actors is deleted
-        if (contactData.act_this_ptr.pointer && contactData.act_other_ptr.pointer)
+        if (contact_data.act_this_ptr.pointer && contact_data.act_other_ptr.pointer)
         {
             // store in caller list
-            m_Box2DEndContactData.push_back(contactData);
+            m_box2d_end_contact_data.push_back(contact_data);
         }
     }
-};
+}
 
-void GameEngine::PreSolve(b2Contact*, const b2Manifold*)
+void GameEngine::PreSolve(b2Contact*, b2Manifold const*)
 {
 }
 
-void GameEngine::PostSolve(b2Contact* contactPtr, const b2ContactImpulse* impulsePtr)
+void GameEngine::PostSolve(b2Contact* contact_ptr, b2ContactImpulse const* impulse_ptr)
 {
-    b2Fixture* fixAPtr = contactPtr->GetFixtureA();
-    b2Fixture* fixBPtr = contactPtr->GetFixtureB();
+    b2Fixture* fix_a_ptr = contact_ptr->GetFixtureA();
+    b2Fixture* fix_b_ptr = contact_ptr->GetFixtureB();
 
-    ImpulseData impulseData;
-    impulseData.contact_listener_a_ptr = fixAPtr->GetBody()->GetUserData();
-    impulseData.contact_listener_b_ptr = fixBPtr->GetBody()->GetUserData();
-    impulseData.act_a_ptr = (void*)fixAPtr->GetUserData().pointer;
-    impulseData.act_b_ptr = (void*)fixBPtr->GetUserData().pointer;
+    ImpulseData impulse_data;
+    impulse_data.contact_listener_a_ptr = fix_a_ptr->GetBody()->GetUserData();
+    impulse_data.contact_listener_b_ptr = fix_b_ptr->GetBody()->GetUserData();
+    impulse_data.act_a_ptr = reinterpret_cast<void*>(fix_a_ptr->GetUserData().pointer);
+    impulse_data.act_b_ptr = reinterpret_cast<void*>(fix_b_ptr->GetUserData().pointer);
 
     // normalImpulses[1] seems to be always 0, add them up
-    if (impulsePtr->count > 0)
-        impulseData.impulse_a = impulsePtr->normalImpulses[0];
-    if (impulsePtr->count > 1)
-        impulseData.impulse_b = impulsePtr->normalImpulses[1];
+    if (impulse_ptr->count > 0)
+    {
+        impulse_data.impulse_a = impulse_ptr->normalImpulses[0];
+    }
+    if (impulse_ptr->count > 1)
+    {
+        impulse_data.impulse_b = impulse_ptr->normalImpulses[1];
+    }
 
-    double sum = impulseData.impulse_a + impulseData.impulse_b;
-    impulseData.impulse_a = impulseData.impulse_b = sum;
+    f64 sum = impulse_data.impulse_a + impulse_data.impulse_b;
+    impulse_data.impulse_a = impulse_data.impulse_b = sum;
 
     if (sum > 0.00001)
-        m_Box2DImpulseData.push_back(impulseData);
+    {
+        m_box2d_impulse_data.push_back(impulse_data);
+    }
 }
 
-void GameEngine::CallListeners()
+void GameEngine::call_listeners()
 {
     // begin contact
-    for (size_t i = 0; i < m_Box2DBeginContactData.size(); i++)
+    for (size_t i = 0; i < m_box2d_begin_contact_data.size(); i++)
     {
-        ContactListener* contactListenerPtr = reinterpret_cast<ContactListener*>(m_Box2DBeginContactData[i].contact_listener_ptr.pointer);
-        contactListenerPtr->BeginContact(
-            reinterpret_cast<PhysicsActor*>(m_Box2DBeginContactData[i].act_this_ptr.pointer),
-            reinterpret_cast<PhysicsActor*>(m_Box2DBeginContactData[i].act_other_ptr.pointer));
+        ContactListener* contact_listener_ptr = reinterpret_cast<ContactListener*>(m_box2d_begin_contact_data[i].contact_listener_ptr.pointer);
+        contact_listener_ptr->BeginContact(
+            reinterpret_cast<PhysicsActor*>(m_box2d_begin_contact_data[i].act_this_ptr.pointer),
+            reinterpret_cast<PhysicsActor*>(m_box2d_begin_contact_data[i].act_other_ptr.pointer));
     }
-    m_Box2DBeginContactData.clear();
+    m_box2d_begin_contact_data.clear();
 
     // end contact
-    for (size_t i = 0; i < m_Box2DEndContactData.size(); i++)
+    for (size_t i = 0; i < m_box2d_end_contact_data.size(); i++)
     {
-        ContactListener* contactListenerPtr = reinterpret_cast<ContactListener*>(m_Box2DEndContactData[i].contact_listener_ptr.pointer);
-        contactListenerPtr->EndContact(
-            reinterpret_cast<PhysicsActor*>(m_Box2DEndContactData[i].act_this_ptr.pointer),
-            reinterpret_cast<PhysicsActor*>(m_Box2DEndContactData[i].act_other_ptr.pointer));
+        ContactListener* contact_listener_ptr = reinterpret_cast<ContactListener*>(m_box2d_end_contact_data[i].contact_listener_ptr.pointer);
+        contact_listener_ptr->EndContact(
+            reinterpret_cast<PhysicsActor*>(m_box2d_end_contact_data[i].act_this_ptr.pointer),
+            reinterpret_cast<PhysicsActor*>(m_box2d_end_contact_data[i].act_other_ptr.pointer));
     }
-    m_Box2DEndContactData.clear();
+    m_box2d_end_contact_data.clear();
 
     // impulses
-    for (size_t i = 0; i < m_Box2DImpulseData.size(); i++)
+    for (size_t i = 0; i < m_box2d_impulse_data.size(); i++)
     {
-        ContactListener* contactListenerAPtr = reinterpret_cast<ContactListener*>(m_Box2DImpulseData[i].contact_listener_a_ptr.pointer);
-        ContactListener* contactListenerBPtr = reinterpret_cast<ContactListener*>(m_Box2DImpulseData[i].contact_listener_b_ptr.pointer);
-        if (contactListenerAPtr != nullptr)
-            contactListenerAPtr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_Box2DImpulseData[i].act_a_ptr), m_Box2DImpulseData[i].impulse_a);
-        if (contactListenerBPtr != nullptr)
-            contactListenerBPtr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_Box2DImpulseData[i].act_b_ptr), m_Box2DImpulseData[i].impulse_b);
+        ContactListener* contact_listener_a_ptr = reinterpret_cast<ContactListener*>(m_box2d_impulse_data[i].contact_listener_a_ptr.pointer);
+        ContactListener* contact_listener_b_ptr = reinterpret_cast<ContactListener*>(m_box2d_impulse_data[i].contact_listener_b_ptr.pointer);
+        if (contact_listener_a_ptr != nullptr)
+        {
+            contact_listener_a_ptr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_a_ptr), m_box2d_impulse_data[i].impulse_a);
+        }
+        if (contact_listener_b_ptr != nullptr)
+        {
+            contact_listener_b_ptr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_b_ptr), m_box2d_impulse_data[i].impulse_b);
+        }
     }
-    m_Box2DImpulseData.clear();
+    m_box2d_impulse_data.clear();
 }
 
-void GameEngine::Sync()
+void GameEngine::sync()
 {
-    m_GraphicsThread.Sync();
+    m_graphics_thread.sync();
 
     // Update the old app thread parameters
-    m_RecreateSwapchainRequested = false;
+    m_recreate_swapchain_requested = false;
 }
 
 // String helpers for hlsl types
@@ -1027,23 +1034,22 @@ struct fmt::formatter<float4x4> : formatter<string_view>
     }
 };
 
-void GameEngine::BuildEditorUI()
+void GameEngine::build_editor_ui()
 {
     MEMORY_TAG(MemoryCategory::Debug);
 
-    static ImGuiID s_ViewportDockID;
-    static ImGuiID s_PropertyDockID;
-    static ImGuiID s_DebugLogDockID;
-    static bool s_DockInitialized = false;
-    static ImGuiID dockSpaceID = ImGui::GetID("Dockspace##Root");
+    static ImGuiID s_viewport_dock_id;
+    static ImGuiID s_property_dock_id;
+    static ImGuiID s_debug_log_dock_id;
+    static ImGuiID s_dock_space_id = ImGui::GetID("Dockspace##Root");
 
     ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking;
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     {
         ImGui::SetNextWindowPos(viewport->WorkPos);
 
-        ImVec2 workSize = ImVec2(viewport->WorkSize.x, viewport->WorkSize.y);
-        ImGui::SetNextWindowSize(workSize);
+        ImVec2 work_size = ImVec2(viewport->WorkSize.x, viewport->WorkSize.y);
+        ImGui::SetNextWindowSize(work_size);
         ImGui::SetNextWindowViewport(viewport->ID);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -1052,61 +1058,61 @@ void GameEngine::BuildEditorUI()
         window_flags |= ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
     }
 
-    ImGui::Begin(s_RootImguiID, nullptr, window_flags);
+    ImGui::Begin(c_root_imgui_id, nullptr, window_flags);
     ImGui::PopStyleVar(3);
 
-    if (ImGui::DockBuilderGetNode(dockSpaceID) == nullptr)
+    if (ImGui::DockBuilderGetNode(s_dock_space_id) == nullptr)
     {
-        ImGui::DockBuilderRemoveNode(dockSpaceID);
-        ImGui::DockBuilderAddNode(dockSpaceID, (u32)ImGuiDockNodeFlags_DockSpace | (u32)ImGuiDockNodeFlags_PassthruCentralNode);
-        ImGui::DockBuilderSetNodeSize(dockSpaceID, viewport->Size);
+        ImGui::DockBuilderRemoveNode(s_dock_space_id);
+        ImGui::DockBuilderAddNode(s_dock_space_id, static_cast<u32>(ImGuiDockNodeFlags_DockSpace) | static_cast<u32>(ImGuiDockNodeFlags_PassthruCentralNode));
+        ImGui::DockBuilderSetNodeSize(s_dock_space_id, viewport->Size);
 
-        ImGuiID dockMain = dockSpaceID;
-        s_DebugLogDockID = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Down, 0.25f, nullptr, &dockMain);
-        s_PropertyDockID = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Right, 0.25f, nullptr, &dockMain);
-        s_ViewportDockID = dockMain;
+        ImGuiID dock_main = s_dock_space_id;
+        s_debug_log_dock_id = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Down, 0.25f, nullptr, &dock_main);
+        s_property_dock_id = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Right, 0.25f, nullptr, &dock_main);
+        s_viewport_dock_id = dock_main;
 
-        m_PropertyDockID = s_PropertyDockID;
+        m_property_dock_id = s_property_dock_id;
 
-        ImGui::DockBuilderFinish(dockMain);
+        ImGui::DockBuilderFinish(dock_main);
     }
-    ImGui::DockSpace(dockSpaceID);
+    ImGui::DockSpace(s_dock_space_id);
 
-    BuildMenuBarUI();
-    BuildViewportUI(&s_ViewportDockID);
-    BuildDebugLogUI(&s_DebugLogDockID);
-    BuildContentBrowserUI(&s_DebugLogDockID);
+    build_menu_bar_ui();
+    build_viewport_ui(&s_viewport_dock_id);
+    build_debug_log_ui(&s_debug_log_dock_id);
+    build_content_browser_ui(&s_debug_log_dock_id);
 
-    if (m_ShowImplotDemo)
+    if (m_show_implot_demo)
     {
-        ImPlot::ShowDemoWindow(&m_ShowImplotDemo);
+        ImPlot::ShowDemoWindow(&m_show_implot_demo);
     }
 
     ImGui::End();
 }
 
-void GameEngine::BuildDebugLogUI(ImGuiID* dockID)
+void GameEngine::build_debug_log_ui(ImGuiID* dock_id)
 {
     if (!DebugLog::s_Show)
     {
         return;
     }
 
-    DebugLog::Build(dockID);
+    DebugLog::Build(dock_id);
 }
 
-void GameEngine::BuildViewportUI(ImGuiID* dockID)
+void GameEngine::build_viewport_ui(ImGuiID* dock_id)
 {
-    if (!m_ShowViewport)
+    if (!m_show_viewport)
     {
         return;
     }
 
-    if (dockID && (*dockID != 0))
+    if (dock_id && (*dock_id != 0))
     {
-        ImGui::SetNextWindowDockID(*dockID, ImGuiCond_Once);
+        ImGui::SetNextWindowDockID(*dock_id, ImGuiCond_Once);
     }
-    if (ImGui::Begin("Viewport##GameViewport", &m_ShowViewport))
+    if (ImGui::Begin("Viewport##GameViewport", &m_show_viewport))
     {
         ImGui::SetCursorPos(ImVec2(0, 0));
 
@@ -1114,114 +1120,59 @@ void GameEngine::BuildViewportUI(ImGuiID* dockID)
         static ImVec2 s_vp_pos = ImGui::GetWindowContentRegionMin();
         ImVec2 current_size = ImGui::GetContentRegionAvail();
 
-        ImVec2 vMin = ImGui::GetWindowContentRegionMin();
-        ImVec2 vMax = ImGui::GetWindowContentRegionMax();
+        ImVec2 v_min = ImGui::GetWindowContentRegionMin();
 
-        ImVec2 window_pos = ImGui::GetWindowPos();
+        m_viewport_is_focused = ImGui::IsWindowHovered();
 
-        m_ViewportIsFocused = ImGui::IsWindowHovered();
-
-// Enable this to draw a debug rect around the viewport
-#if 0
-		{
-			auto min = vMin;
-			auto max = vMax;
-			min.x += ImGui::GetWindowPos().x;
-			min.y += ImGui::GetWindowPos().y;
-			max.x += ImGui::GetWindowPos().x;
-			max.y += ImGui::GetWindowPos().y;
-
-			m_ViewportPos.x = min.x;
-			m_ViewportPos.y = min.y;
-			ImGui::GetWindowDrawList()->AddRect(min, max, IM_COL32(255, 255, 0, 255));
-		}
-#endif
-
-        if (s_vp_size.x != current_size.x || s_vp_size.y != current_size.y || s_vp_pos.x != vMin.x || s_vp_pos.y != vMin.y)
+        if (s_vp_size.x != current_size.x || s_vp_size.y != current_size.y || s_vp_pos.x != v_min.x || s_vp_pos.y != v_min.y)
         {
             LOG_VERBOSE(Graphics, "Viewport resize detected! From {}x{} to {}x{}", current_size.x, current_size.y, s_vp_size.x, s_vp_size.y);
 
             // Update the viewport sizes
             s_vp_size = current_size;
-            s_vp_pos = vMin;
-            m_ViewportWidth = (u32)s_vp_size.x;
-            m_ViewportHeight = (u32)s_vp_size.y;
-            m_ViewportPos = float2(s_vp_pos.x, s_vp_pos.y);
+            s_vp_pos = v_min;
+            m_viewport_width = static_cast<u32>(s_vp_size.x);
+            m_viewport_height = static_cast<u32>(s_vp_size.y);
+            m_viewport_pos = float2(s_vp_pos.x, s_vp_pos.y);
 
-            m_Renderer->UpdateViewport(static_cast<u32>(vMin.x), static_cast<u32>(vMin.y), static_cast<u32>(s_vp_size.x), static_cast<u32>(s_vp_size.y));
+            m_renderer->update_viewport(static_cast<u32>(v_min.x), static_cast<u32>(v_min.y), static_cast<u32>(s_vp_size.x), static_cast<u32>(s_vp_size.y));
         }
 
         // Draw the actual scene image
         ImVec2 max_uv = {};
-        max_uv.x = s_vp_size.x / m_Renderer->GetDrawableWidth();
-        max_uv.y = s_vp_size.y / m_Renderer->GetDrawableHeight();
+        max_uv.x = s_vp_size.x / m_renderer->get_drawable_width();
+        max_uv.y = s_vp_size.y / m_renderer->get_drawable_height();
 
-        m_ViewportPos = float2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y);
-        ImGui::Image(get_ri()->get_raw_srv(m_Renderer->get_raw_output_non_msaa_srv()), s_vp_size, ImVec2(0, 0), max_uv);
-
-        // ImGuizmo::SetDrawlist();
-        // ImGuizmo::SetRect(_viewport_pos.x, _viewport_pos.y, float1(_viewport_width), float1(_viewport_height));
+        m_viewport_pos = float2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y);
+        ImGui::Image(get_ri()->get_raw_srv(m_renderer->get_raw_output_non_msaa_srv()), s_vp_size, ImVec2(0, 0), max_uv);
 
         get_overlay_manager()->RenderViewport();
-
-// Draw any gizmos
-#if 0
-
-		constexpr f32 l = 0.f;
-		auto camera = _render_world->get_camera(0);
-		float4x4 view_mtx = camera->get_view();
-		float4x4 proj_mtx = camera->get_proj();
-		float view[16];
-		float proj[16];
-		hlslpp::store(view_mtx, view);
-		hlslpp::store(proj_mtx, proj);
-
-		// #TODO: Render gizmos for the selected entity
-		static float4x4 matrix = float4x4::identity();
-		ImGuizmo::Manipulate(view, proj, ImGuizmo::OPERATION::TRANSLATE, ImGuizmo::MODE::WORLD, (float*)&matrix);
-#endif
     }
     ImGui::End();
 }
 
-void GameEngine::BuildContentBrowserUI(ImGuiID* dockID /*= nullptr*/)
+void GameEngine::build_content_browser_ui(ImGuiID* dock_id)
 {
     if (ContentBrowser::s_Show)
     {
-        ContentBrowser::Build(dockID);
+        ContentBrowser::Build(dock_id);
     }
 }
 
-void GameEngine::BuildMenuBarUI()
+void GameEngine::build_menu_bar_ui()
 {
     if (ImGui::BeginMenuBar())
     {
-        if (_build_menu)
+        if (m_build_menu)
         {
-            _build_menu(BuildMenuOrder::First);
+            m_build_menu(BuildMenuOrder::First);
         }
-
-#if 0
-		if (ImGui::BeginMenu("Simulation"))
-		{
-			static bool s_should_simulate = true;
-			if (ImGui::MenuItem(s_should_simulate ? "Stop" : "Start", "", nullptr))
-			{
-				s_should_simulate = !s_should_simulate;
-				fmt::printf("Toggling Simulation %s.\n", s_should_simulate ? "On" : "Off");
-
-				this->set_sleep(!s_should_simulate);
-			}
-
-			ImGui::EndMenu();
-		}
-#endif
 
         if (ImGui::BeginMenu("Windows"))
         {
             if (ImGui::MenuItem("[DEMO] ImPlot"))
             {
-                m_ShowImplotDemo = !m_ShowImplotDemo;
+                m_show_implot_demo = !m_show_implot_demo;
             }
 
             if (ImGui::MenuItem("Debug Log"))
@@ -1235,14 +1186,14 @@ void GameEngine::BuildMenuBarUI()
             }
             if (ImGui::MenuItem("Viewport"))
             {
-                m_ShowViewport = !m_ShowViewport;
+                m_show_viewport = !m_show_viewport;
             }
             if (ImGui::MenuItem("Entity Editor"))
             {
-                m_ShowEntityEditor = !m_ShowEntityEditor;
+                m_show_entity_editor = !m_show_entity_editor;
                 if (auto editor = get_overlay_manager()->get_overlay("EntityEditor"))
                 {
-                    get_overlay_manager()->get_overlay("EntityDebugOverlay")->SetVisible(m_ShowEntityEditor);
+                    get_overlay_manager()->get_overlay("EntityDebugOverlay")->SetVisible(m_show_entity_editor);
                 }
             }
 
@@ -1273,97 +1224,98 @@ void GameEngine::BuildMenuBarUI()
             ImGui::EndMenu();
         }
 
-        if (_build_menu)
+        if (m_build_menu)
         {
-            _build_menu(BuildMenuOrder::Last);
+            m_build_menu(BuildMenuOrder::Last);
         }
 
         ImGui::EndMenuBar();
     }
 }
 
-int GameEngine::Run(HINSTANCE hInstance, Cli::CommandLine const& cmdLine, int iCmdShow, unique_ptr<AbstractGame>&& game)
+int GameEngine::run(HINSTANCE h_instance, Cli::CommandLine const& cmd_line, int cmd_show, std::unique_ptr<AbstractGame>&& game)
 {
+    UNREFERENCED_PARAMETER(h_instance);
+    UNREFERENCED_PARAMETER(cmd_show);
+
 #if defined(DEBUG) | defined(_DEBUG)
     // notify user if heap is corrupt
     HeapSetInformation(nullptr, HeapEnableTerminationOnCorruption, nullptr, 0);
 
     // Enable run-time memory leak check for debug builds.
-    typedef HRESULT(__stdcall * fPtr)(const IID&, void**);
+    typedef HRESULT(__stdcall * f_ptr)(IID const&, void**);
     HMODULE dxgidebug = LoadLibraryEx(L"dxgidebug.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    IDXGIDebug* pDXGIDebug = nullptr;
+    IDXGIDebug* p_dxgi_debug = nullptr;
     if (dxgidebug)
     {
-        fPtr const dxgi_get_debug_interface = reinterpret_cast<fPtr>(GetProcAddress(dxgidebug, "DXGIGetDebugInterface"));
+        f_ptr const dxgi_get_debug_interface = reinterpret_cast<f_ptr>(GetProcAddress(dxgidebug, "DXGIGetDebugInterface"));
         assert(dxgi_get_debug_interface);
 
-        dxgi_get_debug_interface(__uuidof(IDXGIDebug), reinterpret_cast<void**>(&pDXGIDebug));
+        dxgi_get_debug_interface(__uuidof(IDXGIDebug), reinterpret_cast<void**>(&p_dxgi_debug));
     }
 #endif
 
     int result = 0;
 
     EngineLoop loop = EngineLoop(game->get_type()->m_path);
-    result = loop.run(cmdLine);
+    result = loop.run(cmd_line);
 
 #if defined(DEBUG) | defined(_DEBUG)
-    if (pDXGIDebug)
+    if (p_dxgi_debug)
     {
-        pDXGIDebug->ReportLiveObjects(DXGI_DEBUG_ALL, DXGI_DEBUG_RLO_DETAIL);
+        p_dxgi_debug->ReportLiveObjects(DXGI_DEBUG_ALL, DXGI_DEBUG_RLO_DETAIL);
     }
-    Helpers::safe_release(pDXGIDebug);
+    Helpers::safe_release(p_dxgi_debug);
 #endif
     return result;
 }
 
-void GameEngine::RenderD2D()
+void GameEngine::render_d2d()
 {
 #if FEATURE_2D
-    // #TODO: Revisit thread safety here. Remove engine->m_DefaultFont
+    // #TODO: Revisit thread safety here. Remove engine->m_default_font
 
     GameEngine* engine = this;
-    Graphics::Renderer* renderer = engine->m_Renderer.get();
+    Graphics::Renderer* renderer = engine->m_renderer.get();
 
     // Plan to modernize the 2D and deprecate Direct2D
     // 1. Collect all the draw commands in buffers and capture the required data
     // 2. during end_paint 'flush' draw commands and create required vertex buffers
     // 3. Execute each draw command binding the right buffers and views
-    if (!m_D2DRenderContext.is_valid())
+    if (!m_d2d_render_context.is_valid())
     {
-        m_D2DRenderContext = SharedPtr(new Graphics::D2DRenderContext());
+        m_d2d_render_context = SharedPtr(new Graphics::D2DRenderContext());
     }
 
-    Graphics::D2DRenderContext& context = *m_D2DRenderContext;
-    context.begin_paint(renderer, renderer->get_raw_d2d_factory(), renderer->get_2d_draw_ctx(), renderer->get_2d_color_brush(), engine->m_DefaultFont.get());
+    Graphics::D2DRenderContext& context = *m_d2d_render_context;
+    context.begin_paint(renderer, renderer->get_raw_d2d_factory(), renderer->get_2d_draw_ctx(), renderer->get_2d_color_brush(), engine->m_default_font.get());
 
-    uint2 size = uint2(GetViewportSize().x, GetViewportSize().y);
-
-    // make sure tvp.Heighthe view matrix is taken in account
+    // make sure the view matrix is taken in account
     context.set_world_matrix(float4x4::identity());
 
     {
-        if (engine->m_Game)
+        if (engine->m_game)
         {
             MEMORY_TAG(MemoryCategory::Game);
-            engine->m_Game->on_paint_2d(context);
+            engine->m_game->on_paint_2d(context);
         }
     }
 
     // draw Box2D debug rendering
     // http://www.iforce2d.net/b2dtut/debug-draw
-    if (m_DebugPhysicsRendering)
+    if (m_debug_physics_rendering)
     {
         // dimming rect in screenspace
         context.set_world_matrix(float4x4::identity());
-        float4x4 matView = context.get_view_matrix();
+        float4x4 mat_view = context.get_view_matrix();
         context.set_view_matrix(float4x4::identity());
         context.set_color(MK_COLOR(0, 0, 0, 127));
-        context.fill_rect(0, 0, (int)GetWindowSize().x, (int)GetWindowSize().y);
-        context.set_view_matrix(matView);
+        context.fill_rect(0, 0, static_cast<int>(get_window_size().x), static_cast<int>(get_window_size().y));
+        context.set_view_matrix(mat_view);
 
-        engine->m_Box2DDebugRenderer.set_draw_ctx(&context);
-        engine->m_Box2DWorld->DebugDraw();
-        engine->m_Box2DDebugRenderer.set_draw_ctx(nullptr);
+        engine->m_box2d_debug_renderer.set_draw_ctx(&context);
+        engine->m_box2d_world->DebugDraw();
+        engine->m_box2d_debug_renderer.set_draw_ctx(nullptr);
     }
 
     bool result = context.end_paint();
@@ -1372,18 +1324,20 @@ void GameEngine::RenderD2D()
     if (!result)
     {
         FAILMSG("Something went wrong drawing D2D elements. Crashing the game...");
-        // this->Terminate();
-        engine->m_IsRunning = false;
+        engine->m_is_running = false;
     }
 #endif
 }
 
 #ifdef ENGINE_DLL
 BOOL WINAPI DllMain(
-    HINSTANCE hInstDLL,
+    HINSTANCE h_inst_dll,
     DWORD reason,
-    LPVOID lpReserved)
+    LPVOID lp_reserved)
 {
+    UNREFERENCED_PARAMETER(h_inst_dll);
+    UNREFERENCED_PARAMETER(lp_reserved);
+
     switch (reason)
     {
         case DLL_PROCESS_ATTACH:

@@ -159,10 +159,10 @@ void CameraComponent::update(f32 dt)
     // Ignore any input if ImGui is focused
     InputManager* input = get_global_context()->m_input_manager;
 
-    bool skip = GameEngine::instance()->WantCaptureMouse() || GameEngine::instance()->WantCaptureKeyboard();
-    if (skip || !GameEngine::instance()->IsViewportFocused() || !input->is_mouse_button_down(VK_LBUTTON))
+    bool skip = GameEngine::instance()->want_capture_mouse() || GameEngine::instance()->want_capture_keyboard();
+    if (skip || !GameEngine::instance()->is_viewport_focused() || !input->is_mouse_button_down(VK_LBUTTON))
     {
-        m_prev_position = GameEngine::instance()->GetMousePosInViewport();
+        m_prev_position = GameEngine::instance()->get_mouse_pos_in_viewport();
         return;
     }
 
@@ -228,7 +228,7 @@ void CameraComponent::update(f32 dt)
 
     // Handle rotation
     {
-        float2 current = GameEngine::instance()->GetMousePosInViewport();
+        float2 current = GameEngine::instance()->get_mouse_pos_in_viewport();
         double x = current.x - m_prev_position.x;
         double y = current.y - m_prev_position.y;
         m_prev_position = current;

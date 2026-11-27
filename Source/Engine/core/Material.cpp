@@ -228,7 +228,7 @@ std::unique_ptr<Material> Material::load(std::string const& path)
 
 GraphicsResourceHandle Material::get_input_layout() const
 {
-    return m_vertex_shader->GetInputLayout();
+    return m_vertex_shader->get_input_layout();
 }
 
 void Material::get_texture_views(std::vector<GraphicsResourceHandle>& views) const
@@ -270,27 +270,27 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, V
 {
     if (is_double_sided())
     {
-        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullNone));
+        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
     }
     else
     {
-        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullBack));
+        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
     }
 
     Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
     Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
     Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
-    if (!vertex_shader->IsValid())
+    if (!vertex_shader->is_valid())
     {
         vertex_shader = Graphics::get_error_shader_vx();
     }
 
-    if (!pixel_shader->IsValid())
+    if (!pixel_shader->is_valid())
     {
         pixel_shader = Graphics::get_error_shader_px();
     }
 
-    if (!debug_shader->IsValid())
+    if (!debug_shader->is_valid())
     {
         debug_shader = Graphics::get_error_shader_px();
     }
@@ -302,8 +302,8 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, V
     // In opaque pass, bind the pixel shader and relevant shader resources from the material
     if (params.pass == Graphics::RenderPass::Opaque)
     {
-        extern int g_DebugMode;
-        if (g_DebugMode)
+        extern int g_debug_mode;
+        if (g_debug_mode)
         {
             ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
         }
@@ -350,32 +350,32 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertex_l
 {
     if (is_double_sided())
     {
-        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullNone));
+        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
     }
     else
     {
-        ctx.set_rasterizer_state(Graphics::GetRasterizerState(RasterizerState::CullBack));
+        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
     }
 
     Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
     Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
     Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
-    if (!vertex_shader->IsValid())
+    if (!vertex_shader->is_valid())
     {
         vertex_shader = Graphics::get_error_shader_vx();
     }
 
-    if (!pixel_shader->IsValid())
+    if (!pixel_shader->is_valid())
     {
         pixel_shader = Graphics::get_error_shader_px();
     }
 
-    if (!debug_shader->IsValid())
+    if (!debug_shader->is_valid())
     {
         debug_shader = Graphics::get_error_shader_px();
     }
 
-    VertexLayoutFlags shader_flags = vertex_shader->GetUsageFlags();
+    VertexLayoutFlags shader_flags = vertex_shader->get_usage_flags();
     bool elements_match = is_vertex_layout_compatible(flags, shader_flags);
     if (!elements_match)
     {
@@ -390,8 +390,8 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertex_l
     // In opaque pass, bind the pixel shader and relevant shader resources from the material
     if (params.pass == Graphics::RenderPass::Opaque)
     {
-        extern int g_DebugMode;
-        if (g_DebugMode)
+        extern int g_debug_mode;
+        if (g_debug_mode)
         {
             ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
         }

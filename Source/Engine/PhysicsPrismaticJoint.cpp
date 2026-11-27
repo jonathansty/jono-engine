@@ -15,12 +15,12 @@ PhysicsPrismaticJoint::PhysicsPrismaticJoint(PhysicsActor* act_a_ptr, float2 anc
     prismatic_joint_def.collideConnected = collide;
     prismatic_joint_def.referenceAngle = (float)0;
     prismatic_joint_def.localAxisA.Set((float)joint_axis.x, (float)joint_axis.y);
-    m_prismatic_joint_ptr = reinterpret_cast<b2PrismaticJoint*>((GameEngine::instance())->GetBox2DWorld()->CreateJoint(&prismatic_joint_def));
+    m_prismatic_joint_ptr = reinterpret_cast<b2PrismaticJoint*>((GameEngine::instance())->get_box2d_world()->CreateJoint(&prismatic_joint_def));
 }
 
 PhysicsPrismaticJoint::~PhysicsPrismaticJoint()
 {
-    (GameEngine::instance())->GetBox2DWorld()->DestroyJoint(m_prismatic_joint_ptr);
+    (GameEngine::instance())->get_box2d_world()->DestroyJoint(m_prismatic_joint_ptr);
 }
 
 void PhysicsPrismaticJoint::EnableJointLimits(bool enable_limits, double lower_translation, double upper_translation)

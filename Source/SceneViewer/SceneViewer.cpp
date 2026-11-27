@@ -242,7 +242,7 @@ void SceneViewer::open_scene(const char* path)
     Yaml::Document doc = Yaml::Document(resolved_path.c_str());
 
     auto render_world = GameEngine::instance()->get_render_world();
-    render_world->Clear();
+    render_world->clear();
 
     Yaml::Node& node = doc.get_root();
     auto data = node["Models"][0]["name"].As<std::string>();
@@ -372,7 +372,7 @@ void SceneViewer::on_update(f64 delta_time)
         }
     }
 
-    bool has_viewport_focus = get_game_engine()->IsViewportFocused();
+    bool has_viewport_focus = get_game_engine()->is_viewport_focused();
     if (has_viewport_focus)
     {
         // rotate light
@@ -403,7 +403,7 @@ void SceneViewer::on_debug_ui()
 {
     static bool s_open = true;
 
-    ImGuiID property_dock_id = get_global_context()->m_engine->GetPropertyDockID();
+    ImGuiID property_dock_id = get_global_context()->m_engine->get_property_dock_id();
     if (property_dock_id)
     {
         ImGui::SetNextWindowDockID(property_dock_id, ImGuiCond_Once);
@@ -433,14 +433,14 @@ void SceneViewer::on_debug_ui()
         "ForwardPlusDebug" // 10
     };
 
-    extern int g_DebugMode;
-    ImGui::Combo("Debug Mode", &g_DebugMode, items, static_cast<int>(std::size(items)));
+    extern int g_debug_mode;
+    ImGui::Combo("Debug Mode", &g_debug_mode, items, static_cast<int>(std::size(items)));
 
     if (ImGui::CollapsingHeader("Model Info"))
     {
         if (m_current_model)
         {
-            MaterialInstance* inst = m_current_model->GetMaterialInstance(0);
+            MaterialInstance* inst = m_current_model->get_material_instance(0);
             if (inst)
             {
                 static float col[3] = { 1.0f, 1.0f, 1.0f };
@@ -520,7 +520,7 @@ static const char* s_world_path = "Scenes/test_world.scene";
 void SceneViewer::open_file()
 {
     LOG_VERBOSE(UI, "Opening file...");
-    std::string file = show_file_dialog(GameEngine::instance()->GetWindow());
+    std::string file = show_file_dialog(GameEngine::instance()->get_window());
     if (!file.empty())
     {
         this->open_scene(file.c_str());
@@ -663,7 +663,7 @@ void SceneViewer::swap_model(const char* path)
 
 void SceneViewer::create_camera(std::shared_ptr<RenderWorld> render_world)
 {
-    ImVec2 size = GameEngine::instance()->GetViewportSize();
+    ImVec2 size = GameEngine::instance()->get_viewport_size();
     const float aspect = (float)size.x / (float)size.y;
     const float near_plane = 0.5f;
     const float far_plane = 250.0f;

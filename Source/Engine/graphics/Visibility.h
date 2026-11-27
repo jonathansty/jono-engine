@@ -3,40 +3,41 @@
 
 class RenderWorldInstance;
 
-enum VisibilityFrustum
+enum class VisibilityFrustum : u32
 {
-    VisiblityFrustum_Main,
-    VisiblityFrustum_CSM0,
-    VisiblityFrustum_CSM1,
-    VisiblityFrustum_CSM2,
-    VisiblityFrustum_CSM3,
-    VisibilityFrustum_Count
+    Main,
+    CSM0,
+    CSM1,
+    CSM2,
+    CSM3,
+    Count
 };
+ENUM_UNDERLYING_TYPE(VisibilityFrustum);
 
 struct VisibilityParams
 {
-    std::array<Math::Frustum, VisibilityFrustum_Count> frustum;
+    std::array<Math::Frustum, *VisibilityFrustum::Count> frustum;
 };
 
-class VisibilityManager
+class VisibilityManager final
 {
 public:
-    VisibilityManager() {}
-    ~VisibilityManager() {}
+    VisibilityManager() = default;
+    ~VisibilityManager() = default;
 
     VisibilityManager(VisibilityManager const&) = delete;
     VisibilityManager& operator=(VisibilityManager const&) = delete;
 
     void reset();
     void add_instance(RenderWorldInstance* inst);
-    void run(VisibilityParams const&);
+    void run(VisibilityParams const& params);
 
-    std::vector<RenderWorldInstance*> const& get_visible_instances(VisibilityFrustum frustum = VisiblityFrustum_Main) const { return _visible_instances[frustum]; }
+    std::vector<RenderWorldInstance*> const& get_visible_instances(VisibilityFrustum frustum = VisibilityFrustum::Main) const { return m_visible_instances[*frustum]; }
 
 private:
     // All instances in the world
-    std::vector<RenderWorldInstance*> _all_instances;
+    std::vector<RenderWorldInstance*> m_all_instances;
 
     // Visible instances in the main opaque pass
-    std::array<std::vector<RenderWorldInstance*>, VisibilityFrustum_Count> _visible_instances;
+    std::array<std::vector<RenderWorldInstance*>, *VisibilityFrustum::Count> m_visible_instances;
 };

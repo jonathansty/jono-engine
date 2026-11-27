@@ -208,11 +208,11 @@ void PathFindingGame::on_update(f64 delta_time)
 {
     JONO_EVENT();
 
-    if (!GameEngine::instance()->IsInputCaptured())
+    if (!GameEngine::instance()->is_input_captured())
     {
         InputManager* input = get_global_context()->m_input_manager;
 
-        float2 pos = GameEngine::instance()->GetMousePosInViewport();
+        float2 pos = GameEngine::instance()->get_mouse_pos_in_viewport();
         float4x4 view = hlslpp::mul(float4x4::translation(-m_view_translation), float4x4::scale(m_zoom));
 
         pos = hlslpp::mul(hlslpp::inverse(view), float4(pos, 0.4f, 1.0f)).xy;

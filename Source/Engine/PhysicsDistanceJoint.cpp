@@ -16,12 +16,12 @@ PhysicsDistanceJoint::PhysicsDistanceJoint(PhysicsActor* act_a_ptr, float2 ancho
     // #TODO: Add stiffness
     distance_joint_def.damping = (float)damping_ratio;
 
-    m_distance_joint_ptr = reinterpret_cast<b2DistanceJoint*>((GameEngine::instance())->GetBox2DWorld()->CreateJoint(&distance_joint_def));
+    m_distance_joint_ptr = reinterpret_cast<b2DistanceJoint*>((GameEngine::instance())->get_box2d_world()->CreateJoint(&distance_joint_def));
 }
 
 PhysicsDistanceJoint::~PhysicsDistanceJoint()
 {
-    (GameEngine::instance())->GetBox2DWorld()->DestroyJoint(m_distance_joint_ptr);
+    (GameEngine::instance())->get_box2d_world()->DestroyJoint(m_distance_joint_ptr);
 }
 
 double PhysicsDistanceJoint::GetLength() const

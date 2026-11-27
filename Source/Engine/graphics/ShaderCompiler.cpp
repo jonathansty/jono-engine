@@ -1,13 +1,13 @@
 #include "engine.pch.h"
 #include "ShaderCompiler.h"
 
-#include "Logging.h"
-#include "PlatformIO.h"
+#include "core/Logging.h"
+#include "core/PlatformIO.h"
 
 namespace ShaderCompiler
 {
 
-bool compile(const char* shader, CompileParameters const& parameters, std::vector<u8>& bytecode)
+bool compile(char const* shader, CompileParameters const& parameters, std::vector<u8>& out_bytecode)
 {
     LOG_VERBOSE(Graphics, "[SHDRCMP] {}", shader);
 
@@ -18,14 +18,14 @@ bool compile(const char* shader, CompileParameters const& parameters, std::vecto
         u64 file_size = file->tell();
         file->seek(0, IO::SeekMode::FromBeginning);
 
-        char* data = (char*)malloc(file_size + 1);
+        char* data = static_cast<char*>(malloc(file_size + 1));
         memset(data, 0, file_size + 1);
-        u32 bytes_read = file->read(data, (u32)file_size);
+        u32 bytes_read = file->read(data, static_cast<u32>(file_size));
 
         std::vector<D3D_SHADER_MACRO> defines = {};
 
-        ID3DBlob* shadercode_result;
-        ID3DBlob* errors;
+        ID3DBlob* shadercode_result = nullptr;
+        ID3DBlob* errors = nullptr;
 
         std::vector<D3D_SHADER_MACRO> macros;
         std::transform(parameters.defines.begin(), parameters.defines.end(), std::back_inserter(macros),
@@ -61,15 +61,15 @@ bool compile(const char* shader, CompileParameters const& parameters, std::vecto
         std::string entry_point = parameters.entry_point;
         std::string target = get_target(parameters.stage);
 
-        ComPtr<ID3DBlob> preprocessedData;
-        ComPtr<ID3DBlob> errorData;
-        HRESULT result = D3DPreprocess(data, bytes_read, shader, macros.data(), D3D_COMPILE_STANDARD_FILE_INCLUDE, preprocessedData.ReleaseAndGetAddressOf(), errorData.ReleaseAndGetAddressOf());
+        ComPtr<ID3DBlob> preprocessed_data;
+        ComPtr<ID3DBlob> error_data;
+        HRESULT result = D3DPreprocess(data, bytes_read, shader, macros.data(), D3D_COMPILE_STANDARD_FILE_INCLUDE, preprocessed_data.ReleaseAndGetAddressOf(), error_data.ReleaseAndGetAddressOf());
         if (FAILED(result))
         {
             std::string messages{};
-            if (errorData)
+            if (error_data)
             {
-                messages = { (char*)errorData->GetBufferPointer() };
+                messages = { static_cast<char const*>(error_data->GetBufferPointer()) };
             }
 
             LOG_ERROR(Graphics, "Shader preprocess failed with the following message: {}", messages);
@@ -81,25 +81,25 @@ bool compile(const char* shader, CompileParameters const& parameters, std::vecto
         // auto f = io->open(preprocessed_fn.c_str(), IO::Mode::Write, false);
         // if(f)
         //{
-        //	f->write(preprocessedData->GetBufferPointer(), static_cast<u32>(preprocessedData->GetBufferSize()));
+        //	f->write(preprocessed_data->GetBufferPointer(), static_cast<u32>(preprocessed_data->GetBufferSize()));
         // }
 
-        result = D3DCompile(preprocessedData->GetBufferPointer(), preprocessedData->GetBufferSize(), shader, nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE, entry_point.c_str(), target.c_str(), static_cast<u32>(parameters.flags), static_cast<u32>(parameters.effect_flags), &shadercode_result, &errors);
+        result = D3DCompile(preprocessed_data->GetBufferPointer(), preprocessed_data->GetBufferSize(), shader, nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE, entry_point.c_str(), target.c_str(), static_cast<u32>(parameters.flags), static_cast<u32>(parameters.effect_flags), &shadercode_result, &errors);
         free(data);
 
         if (FAILED(result))
         {
-            std::string messages{ (char*)errors->GetBufferPointer() };
+            std::string messages{ static_cast<char const*>(errors->GetBufferPointer()) };
             LOG_ERROR(Graphics, "Shader compile failed with the following message: {}", messages);
             return false;
         }
 
-        // Copy the byte code resut to the output buffer
+        // Copy the byte code result to the output buffer
         u8* d = static_cast<u8*>(shadercode_result->GetBufferPointer());
         u32 s = static_cast<u32>(shadercode_result->GetBufferSize());
 
-        bytecode.resize(s);
-        memcpy(bytecode.data(), d, s);
+        out_bytecode.resize(s);
+        memcpy(out_bytecode.data(), d, s);
         return true;
     }
 
