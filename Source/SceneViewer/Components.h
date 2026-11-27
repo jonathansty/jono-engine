@@ -25,13 +25,13 @@ public:
     void OnAttach(framework::Entity* ent) override;
     void Update(float dt) override;
 
-    void set_speed(float speed) { _speed = speed; }
+    void set_speed(float speed) { m_speed = speed; }
 
-    void reset() { _speed = 0.0; }
+    void reset() { m_speed = 0.0; }
 
-    float4 _offset;
-    float _elapsed = 0.0;
-    float _speed;
+    float4 m_offset;
+    float m_elapsed = 0.0;
+    float m_speed;
 };
 
 class SimpleMovement3D final : public framework::Component
@@ -45,21 +45,21 @@ public:
 
     void Update(float dt) override
     {
-        _elapsed += dt * _speed;
+        m_elapsed += dt * m_speed;
         framework::Entity* ent = GetEntity();
         float3 up{ 0.0f, 1.0f, 0.0f };
 
         quaternion rot = ent->GetRotation();
-        quaternion added = quaternion::rotation_axis(up, hlslpp::radians(hlslpp::float1(dt * _speed)));
+        quaternion added = quaternion::rotation_axis(up, hlslpp::radians(hlslpp::float1(dt * m_speed)));
         rot = hlslpp::mul(rot, added);
         ent->SetRotation(rot);
-        // ent->SetLocalPosition(_offset.x + cos(_elapsed) * 100.0, _offset.y + sin(_elapsed) * 100.0);
+        // ent->SetLocalPosition(m_offset.x + cos(m_elapsed) * 100.0, m_offset.y + sin(m_elapsed) * 100.0);
     }
 
-    void set_speed(float speed) { _speed = speed; }
+    void set_speed(float speed) { m_speed = speed; }
 
-    float _elapsed = 0.0f;
-    float _speed = 0.0f;
+    float m_elapsed = 0.0f;
+    float m_speed = 0.0f;
 };
 
 #if FEATURE_D2D
@@ -76,7 +76,7 @@ public:
     BitmapComponent(std::string const& path)
       : framework::Component()
     {
-        _bmp = Bitmap::load(path);
+        m_bmp = Bitmap::load(path);
     }
     ~BitmapComponent()
     {
@@ -84,10 +84,10 @@ public:
 
     void Render() override
     {
-        // GameEngine::instance()->_d2d_ctx->draw_bitmap(_bmp.get(), (int)(-_bmp->get_width() / 2.0), (int)(-_bmp->get_height() / 2.0));
+        // GameEngine::instance()->_d2d_ctx->draw_bitmap(m_bmp.get(), (int)(-m_bmp->get_width() / 2.0), (int)(-m_bmp->get_height() / 2.0));
     }
 
-    unique_ptr<Bitmap> _bmp;
+    std::unique_ptr<Bitmap> m_bmp;
 };
 #endif
 
@@ -110,9 +110,9 @@ public:
     std::string const& get_model_path();
 
 private:
-    std::string _model_path;
+    std::string m_model_path;
 
-    RenderWorldInstanceRef _instance;
+    RenderWorldInstanceRef m_instance;
 };
 
 class LightComponent final : public framework::Component
@@ -124,18 +124,18 @@ public:
     using Entity = framework::Entity;
 
     LightComponent()
-      : _color({ float3(0.0, 0.0, 0.0) })
-      , _intensity(0.0)
+      : m_color({ float3(0.0, 0.0, 0.0) })
+      , m_intensity(0.0)
     {
     }
 
     virtual ~LightComponent() {}
 
-    hlslpp::float3 get_color() { return _color; }
+    hlslpp::float3 get_color() { return m_color; }
 
 private:
-    Helpers::WrapperFloat3 _color;
-    float _intensity;
+    Helpers::WrapperFloat3 m_color;
+    float m_intensity;
 };
 
 class CameraComponent final : public framework::Component
@@ -155,32 +155,32 @@ public:
 
     void look_at(float3 eye, float3 target, float3 up = { 0.0, 0.0f, 1.0f });
 
-    float get_fov() const { return _fov; }
-    float get_near_plane() const { return _near_plane; }
-    float get_far_plane() const { return _far_plane; }
+    float get_fov() const { return m_fov; }
+    float get_near_plane() const { return m_near_plane; }
+    float get_far_plane() const { return m_far_plane; }
 
     float set_fov(float fov)
     {
         assert(fov > 0.01f && fov < 180.0f);
-        _fov = fov;
+        m_fov = fov;
     }
 
     float set_planes(float n, float f)
     {
-        _near_plane = n;
-        _far_plane = f;
+        m_near_plane = n;
+        m_far_plane = f;
     }
 
-    static const float DEFAULT_FOV;
+    static const float c_default_fov;
 
 private:
-    float _fly_speed;
-    float _fov;
-    float _near_plane;
-    float _far_plane;
+    float m_fly_speed;
+    float m_fov;
+    float m_near_plane;
+    float m_far_plane;
 
-    float _x_angle;
-    float _y_angle;
+    float m_x_angle;
+    float m_y_angle;
 
-    hlslpp::float2 _prev_position;
+    hlslpp::float2 m_prev_position;
 };

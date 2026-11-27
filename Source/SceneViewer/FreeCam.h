@@ -3,18 +3,18 @@
 class FreeCam
 {
 public:
-    FreeCam(shared_ptr<RenderWorld> const& world);
+    FreeCam(std::shared_ptr<RenderWorld> const& world);
 
     ~FreeCam();
 
-    void tick(double deltaTime);
+    void tick(double delta_time);
 
 private:
-    shared_ptr<RenderWorld> _world;
+    std::shared_ptr<RenderWorld> m_world;
 
-    float3 _position;
+    float3 m_position;
 
-    f32 _x_rotation;
-    f32 _y_rotation;
-    quaternion _rotation;
+    f32 m_x_rotation;
+    f32 m_y_rotation;
+    quaternion m_rotation;
 };

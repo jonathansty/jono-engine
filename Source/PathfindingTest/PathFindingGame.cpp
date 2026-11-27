@@ -1,7 +1,7 @@
 #include "PathFindingTest.pch.h"
 #include "PathFindingGame.h"
 #include "InputManager.h"
-#include "Graphics/ShaderCache.h"
+#include "graphics/ShaderCache.h"
 
 #include <queue>
 
@@ -15,14 +15,14 @@ NavPathGrid construct_grid_from_pos(NavGrid& grid, u32 x0, u32 y0)
 {
     JONO_EVENT();
     NavPathGrid temp = NavPathGrid::from(grid);
-    u32 width = grid._width;
+    u32 width = grid.width;
     u32 idx = x0 + y0 * width;
 
     // Add start to frontier
     std::queue<NavCell*> frontier;
     std::set<NavCell*> reached;
-    frontier.push(&temp._cells[idx]);
-    reached.insert(&temp._cells[idx]);
+    frontier.push(&temp.m_cells[idx]);
+    reached.insert(&temp.m_cells[idx]);
 
     while (!frontier.empty())
     {
@@ -65,44 +65,44 @@ void PathFindingGame::ConfigureGame(GameCfg& settings)
 void PathFindingGame::OnStartup(void)
 {
     // Setup the navigation grid
-    m_Grid._cell_size = 50.0f;
-    m_Grid._width = 10;
-    m_Grid._height = 10;
-    m_Grid._cells.resize(m_Grid._width * m_Grid._height);
-    for (u32 i = 0; i < u32(m_Grid._cells.size()); ++i)
+    m_grid.cell_size = 50.0f;
+    m_grid.width = 10;
+    m_grid.height = 10;
+    m_grid.cells.resize(m_grid.width * m_grid.height);
+    for (u32 i = 0; i < u32(m_grid.cells.size()); ++i)
     {
-        int x = i % m_Grid._width;
-        int y = i / m_Grid._height;
+        int x = i % m_grid.width;
+        int y = i / m_grid.height;
 
-        m_Grid._cells[i].idx = i;
-        m_Grid._cells[i].centre = (m_Grid._cell_size / 2.0f) + float2{ x * m_Grid._cell_size, y * m_Grid._cell_size };
+        m_grid.cells[i].idx = i;
+        m_grid.cells[i].centre = (m_grid.cell_size / 2.0f) + float2{ x * m_grid.cell_size, y * m_grid.cell_size };
     }
 
     // Setup the grid
-    get_cell(m_Grid, 0, 3)->passable = false;
-    get_cell(m_Grid, 1, 3)->passable = false;
-    get_cell(m_Grid, 2, 3)->passable = false;
-    get_cell(m_Grid, 3, 3)->passable = false;
-    get_cell(m_Grid, 4, 3)->passable = false;
-    get_cell(m_Grid, 5, 3)->passable = false;
-    get_cell(m_Grid, 6, 3)->passable = false;
+    get_cell(m_grid, 0, 3)->passable = false;
+    get_cell(m_grid, 1, 3)->passable = false;
+    get_cell(m_grid, 2, 3)->passable = false;
+    get_cell(m_grid, 3, 3)->passable = false;
+    get_cell(m_grid, 4, 3)->passable = false;
+    get_cell(m_grid, 5, 3)->passable = false;
+    get_cell(m_grid, 6, 3)->passable = false;
 
-    get_cell(m_Grid, 3, 6)->passable = false;
-    get_cell(m_Grid, 4, 6)->passable = false;
-    get_cell(m_Grid, 5, 6)->passable = false;
-    get_cell(m_Grid, 6, 6)->passable = false;
-    get_cell(m_Grid, 8, 6)->passable = false;
-    get_cell(m_Grid, 7, 6)->passable = false;
-    get_cell(m_Grid, 9, 6)->passable = false;
+    get_cell(m_grid, 3, 6)->passable = false;
+    get_cell(m_grid, 4, 6)->passable = false;
+    get_cell(m_grid, 5, 6)->passable = false;
+    get_cell(m_grid, 6, 6)->passable = false;
+    get_cell(m_grid, 8, 6)->passable = false;
+    get_cell(m_grid, 7, 6)->passable = false;
+    get_cell(m_grid, 9, 6)->passable = false;
 
-    m_NavGrid = construct_grid_from_pos(m_Grid, m_Start.x, m_Start.y);
+    m_nav_grid = construct_grid_from_pos(m_grid, m_start.x, m_start.y);
 
-    m_Start = float2(0.0);
-    m_End = float2(9, 9);
+    m_start = float2(0.0);
+    m_end = float2(9, 9);
 
-    m_ViewTranslation = float3(0.0, 0.0, 0.0);
+    m_view_translation = float3(0.0, 0.0, 0.0);
 
-    m_Bitmap = Bitmap::load("res:/Bitmaps/Player/player_tilesheet.png");
+    m_bitmap = Bitmap::load("res:/Bitmaps/Player/player_tilesheet.png");
 }
 
 void PathFindingGame::OnShutdown(void)
@@ -113,54 +113,54 @@ void PathFindingGame::OnPaint2D(Graphics::D2DRenderContext& ctx)
 {
     JONO_EVENT();
 
-    float4x4 zoom = float4x4::scale(m_Zoom);
+    float4x4 zoom = float4x4::scale(m_zoom);
     auto engine = GameEngine::Instance();
-    float4x4 view = hlslpp::mul(float4x4::translation(-m_ViewTranslation), zoom);
+    float4x4 view = hlslpp::mul(float4x4::translation(-m_view_translation), zoom);
     ctx.set_view_matrix(view);
     ctx.draw_background(MK_COLOR(33, 33, 33, 255));
 
     ctx.set_color(MK_COLOR(0, 255, 0, 255));
 
-    for (size_t i = 0; i < m_Grid._cells.size(); ++i)
+    for (size_t i = 0; i < m_grid.cells.size(); ++i)
     {
-        NavGridCell const& cell = m_Grid._cells[i];
-        NavCell const& nav_cell = m_NavGrid._cells[i];
+        NavGridCell const& cell = m_grid.cells[i];
+        NavCell const& nav_cell = m_nav_grid.m_cells[i];
 
         ctx.fill_ellipse(cell.centre, 1.0, 1.0);
         if (cell.passable)
         {
-            ctx.draw_rect(cell.centre - float2(m_Grid._cell_size * 0.5f), cell.centre + float2(m_Grid._cell_size * 0.5f));
+            ctx.draw_rect(cell.centre - float2(m_grid.cell_size * 0.5f), cell.centre + float2(m_grid.cell_size * 0.5f));
         }
         else
         {
-            ctx.fill_rect(cell.centre - float2(m_Grid._cell_size * 0.5f), cell.centre + float2(m_Grid._cell_size * 0.5f));
+            ctx.fill_rect(cell.centre - float2(m_grid.cell_size * 0.5f), cell.centre + float2(m_grid.cell_size * 0.5f));
         }
 
         if (nav_cell.previous != nullptr)
         {
             // Point at the previous cell
-            constexpr f32 line_length = 25.0f;
+            constexpr f32 c_line_length = 25.0f;
 
-            u32 previous_index = m_NavGrid.get_cell_idx(nav_cell.previous);
-            float2 direction = m_Grid._cells[previous_index].centre - cell.centre;
+            u32 previous_index = m_nav_grid.get_cell_idx(nav_cell.previous);
+            float2 direction = m_grid.cells[previous_index].centre - cell.centre;
             direction = hlslpp::normalize(direction);
-            ctx.draw_line(cell.centre, cell.centre + line_length * direction, 1.0f);
+            ctx.draw_line(cell.centre, cell.centre + c_line_length * direction, 1.0f);
         }
     }
 
     ctx.set_color(MK_COLOR(255, 255, 0, 125));
 
-    NavCell* result = m_NavGrid.find_path(m_End.x, m_End.y);
+    NavCell* result = m_nav_grid.find_path(m_end.x, m_end.y);
     while (result)
     {
-        u32 idx = m_NavGrid.get_cell_idx(result);
-        NavGridCell const& cell = m_Grid._cells[idx];
+        u32 idx = m_nav_grid.get_cell_idx(result);
+        NavGridCell const& cell = m_grid.cells[idx];
 
         // Draw line
         if (result->previous)
         {
-            u32 prev_idx = m_NavGrid.get_cell_idx(result->previous);
-            NavGridCell const& prev_cell = m_Grid._cells[prev_idx];
+            u32 prev_idx = m_nav_grid.get_cell_idx(result->previous);
+            NavGridCell const& prev_cell = m_grid.cells[prev_idx];
             ctx.draw_line(cell.centre, prev_cell.centre, 1.0f);
         }
 
@@ -168,29 +168,29 @@ void PathFindingGame::OnPaint2D(Graphics::D2DRenderContext& ctx)
     }
 
     ctx.set_color(MK_COLOR(255, 0, 0, 255));
-    if (NavGridCell* cell = get_cell(m_Grid, m_Start.x, m_Start.y); cell)
+    if (NavGridCell* cell = get_cell(m_grid, m_start.x, m_start.y); cell)
     {
         ctx.fill_ellipse(cell->centre, 1.0, 1.0);
-        ctx.draw_ellipse(cell->centre, m_Grid._cell_size * 0.5f, m_Grid._cell_size * 0.5f);
+        ctx.draw_ellipse(cell->centre, m_grid.cell_size * 0.5f, m_grid.cell_size * 0.5f);
     }
 
     ctx.set_color(MK_COLOR(0, 0, 255, 125));
 
-    if (NavGridCell* cell = get_cell(m_Grid, m_Start.x, m_Start.y); cell)
+    if (NavGridCell* cell = get_cell(m_grid, m_start.x, m_start.y); cell)
     {
         ctx.fill_ellipse(cell->centre, 1.0, 1.0);
-        ctx.draw_ellipse(cell->centre, m_Grid._cell_size * 0.5f, m_Grid._cell_size * 0.5f);
+        ctx.draw_ellipse(cell->centre, m_grid.cell_size * 0.5f, m_grid.cell_size * 0.5f);
     }
 
-    constexpr u32 s_frame_height = 61;
-    constexpr f32 s_frame_width = 50.667;
+    constexpr u32 c_frame_height = 61;
+    constexpr f32 c_frame_width = 50.667f;
     D2D1_RECT_F re;
     re.top = 0;
-    re.bottom = s_frame_height;
+    re.bottom = c_frame_height;
 
-    // re.left = (s_counter)*s_frame_width;
-    // re.right = (s_counter + 1) * s_frame_width;
-    // ctx.draw_bitmap(m_Bitmap.get(), { 0, 0 }, re);
+    // re.left = (s_counter)*c_frame_width;
+    // re.right = (s_counter + 1) * c_frame_width;
+    // ctx.draw_bitmap(m_bitmap.get(), { 0, 0 }, re);
 
     ctx.set_color(MK_COLOR(255, 0, 0, 255));
     ctx.draw_ellipse(0, 0, 50, 50);
@@ -204,7 +204,7 @@ void rebuild_shaders()
     ShaderCache::Instance()->reload_all();
 }
 
-void PathFindingGame::OnUpdate(double deltaTime)
+void PathFindingGame::OnUpdate(double delta_time)
 {
     JONO_EVENT();
 
@@ -213,57 +213,57 @@ void PathFindingGame::OnUpdate(double deltaTime)
         InputManager* input = GetGlobalContext()->m_InputManager;
 
         float2 pos = GameEngine::Instance()->GetMousePosInViewport();
-        float4x4 view = hlslpp::mul(float4x4::translation(-m_ViewTranslation), float4x4::scale(m_Zoom));
+        float4x4 view = hlslpp::mul(float4x4::translation(-m_view_translation), float4x4::scale(m_zoom));
 
         pos = hlslpp::mul(hlslpp::inverse(view), float4(pos, 0.4f, 1.0f)).xy;
 
-        float2 world_pos = m_ViewTranslation.xy + pos;
-        float2 grid_pos = world_pos / m_Grid._cell_size;
-        grid_pos = hlslpp::clamp(grid_pos, float2(0, 0), float2(m_Grid._width, m_Grid._height));
+        float2 world_pos = m_view_translation.xy + pos;
+        float2 grid_pos = world_pos / m_grid.cell_size;
+        grid_pos = hlslpp::clamp(grid_pos, float2(0, 0), float2(m_grid.width, m_grid.height));
 
         if (input->IsKeyDown(KeyCode::LShift) && input->IsMouseButtonPressed(SDL_BUTTON_LEFT))
         {
-            m_Start = uint2(u32(grid_pos.x), u32(grid_pos.y));
-            m_NavGrid = construct_grid_from_pos(m_Grid, m_Start.x, m_Start.y);
+            m_start = uint2(u32(grid_pos.x), u32(grid_pos.y));
+            m_nav_grid = construct_grid_from_pos(m_grid, m_start.x, m_start.y);
         }
         else if (input->IsKeyDown(KeyCode::LControl) && input->IsMouseButtonPressed(SDL_BUTTON_LEFT))
         {
-            m_End = uint2(u32(grid_pos.x), u32(grid_pos.y));
+            m_end = uint2(u32(grid_pos.x), u32(grid_pos.y));
         }
         else if (input->IsKeyDown(KeyCode::LAlt) && input->IsMouseButtonPressed(SDL_BUTTON_LEFT))
         {
-            if (auto cell = get_cell(m_Grid, u32(grid_pos.x), u32(grid_pos.y)); cell)
+            if (auto cell = get_cell(m_grid, u32(grid_pos.x), u32(grid_pos.y)); cell)
             {
                 cell->passable = !cell->passable;
             }
-            m_NavGrid = construct_grid_from_pos(m_Grid, m_Start.x, m_Start.y);
+            m_nav_grid = construct_grid_from_pos(m_grid, m_start.x, m_start.y);
         }
         else if (input->IsMouseButtonDown(SDL_BUTTON_LEFT))
         {
             int2 delta = input->GetMouseDelta();
-            m_ViewTranslation -= float3(delta, 0.0f);
+            m_view_translation -= float3(delta, 0.0f);
         }
 
         if (f32 scroll = input->GetScrollDelta(); scroll != 0.0f)
         {
-            m_Zoom += scroll * 0.05f;
+            m_zoom += scroll * 0.05f;
         }
 
         if (input->IsKeyDown(KeyCode::Right))
         {
-            m_ViewTranslation.x += 10.0f;
+            m_view_translation.x += 10.0f;
         }
         if (input->IsKeyDown(KeyCode::Left))
         {
-            m_ViewTranslation.x -= 10.0f;
+            m_view_translation.x -= 10.0f;
         }
         if (input->IsKeyDown(KeyCode::Up))
         {
-            m_ViewTranslation.y -= 10.0f;
+            m_view_translation.y -= 10.0f;
         }
         if (input->IsKeyDown(KeyCode::Down))
         {
-            m_ViewTranslation.y += 10.0f;
+            m_view_translation.y += 10.0f;
         }
 
         if (input->IsKeyPressed(KeyCode::R) && input->IsKeyDown(KeyCode::LControl))
@@ -272,7 +272,7 @@ void PathFindingGame::OnUpdate(double deltaTime)
         }
     }
 
-    s_time -= (f32)deltaTime;
+    s_time -= (f32)delta_time;
     if (s_time < 0.0f)
     {
         s_counter = (s_counter + 1) % 2;
@@ -284,17 +284,17 @@ void PathFindingGame::OnDebugUI()
 {
     ImGui::Begin("PathFindingGame");
 
-    u32 tmp[2] = { m_Start.x, m_Start.y };
+    u32 tmp[2] = { m_start.x, m_start.y };
     if (ImGui::InputScalarN("Start", ImGuiDataType_U32, &tmp, 2))
     {
-        m_Start = { tmp[0], tmp[1] };
+        m_start = { tmp[0], tmp[1] };
     }
 
-    tmp[0] = m_End.x;
-    tmp[1] = m_End.y;
+    tmp[0] = m_end.x;
+    tmp[1] = m_end.y;
     if (ImGui::InputScalarN("End", ImGuiDataType_U32, &tmp, 2))
     {
-        m_End = { tmp[0], tmp[1] };
+        m_end = { tmp[0], tmp[1] };
     }
 
     ImGui::End();

@@ -2,19 +2,19 @@
 #if FEATURE_D2D
 
 #include "AbstractGame.h"
-#include "Framework/World.h"
+#include "framework/World.h"
 
 using framework::EntityHandle;
 using framework::World;
 
-class GameTest2D : public AbstractGame
+class GameTest2D final : public AbstractGame
 {
 public:
     GameTest2D() = default;
-    virtual ~GameTest2D() = default;
+    ~GameTest2D() override = default;
 
-    void ConfigureEngine(EngineCfg& engineSettings);
-    void ConfigureGame(GameCfg& gameSettings) {}
+    void ConfigureEngine(EngineCfg& engine_settings) override;
+    void ConfigureGame(GameCfg& game_settings) override {}
 
     void OnStartup() override;
 
@@ -22,15 +22,15 @@ public:
 
     void OnPaint2D(Graphics::D2DRenderContext& ctx) override;
 
-    void OnUpdate(double deltaTime) override;
+    void OnUpdate(double delta_time) override;
 
 private:
     struct DrawElement
     {
         float4x4 matrix;
-        unique_ptr<Bitmap> bmp;
+        std::unique_ptr<Bitmap> bmp;
     };
-    vector<DrawElement> _bitmaps;
+    std::vector<DrawElement> m_bitmaps;
 };
 
 #endif

@@ -16,8 +16,8 @@
 //
 //	registration::class_<SimpleMovement3D>("SimpleMovement3D")(Versioning::version(2))
 //		.constructor()(rttr::policy::ctor::as_raw_ptr)
-//		.property("Speed", &SimpleMovement3D::_speed)
-//		.property("Elapsed", &SimpleMovement3D::_elapsed)
+//		.property("Speed", &SimpleMovement3D::m_speed)
+//		.property("Elapsed", &SimpleMovement3D::m_elapsed)
 //		;
 //
 //	#if FEATURE_D2D
@@ -27,12 +27,12 @@
 //
 //	registration::class_<CameraComponent>("CameraComponent")(Versioning::version(2))
 //		.constructor()(rttr::policy::ctor::as_raw_ptr)
-//		.property("FoV", &CameraComponent::_fov);
+//		.property("FoV", &CameraComponent::m_fov);
 //
 //	registration::class_<LightComponent>("LightComponent")(Versioning::version(2))
 //		.constructor()(rttr::policy::ctor::as_raw_ptr)
-//		.property("Intensity", &LightComponent::_intensity)
-//		.property("Color", &LightComponent::_color);
+//		.property("Intensity", &LightComponent::m_intensity)
+//		.property("Color", &LightComponent::m_color);
 //
 //	registration::class_<ModelComponent>("SimpleMeshComponent")(Versioning::version(2))
 //		.constructor()(rttr::policy::ctor::as_raw_ptr)
@@ -41,17 +41,17 @@
 
 SimpleMovement2D::SimpleMovement2D(float2 pos, float speed)
   : Component()
-  , _speed(speed)
-  , _elapsed(0.0)
-  , _offset(float4{ pos.x, pos.y, 0.0f, 1.0f })
+  , m_speed(speed)
+  , m_elapsed(0.0)
+  , m_offset(float4{ pos.x, pos.y, 0.0f, 1.0f })
 {
 }
 
 SimpleMovement2D::SimpleMovement2D()
   : Component()
-  , _speed(0.0)
-  , _elapsed(0.0)
-  , _offset(float4{ 0.0f, 0.0f, 0.0f, 1.0f })
+  , m_speed(0.0)
+  , m_elapsed(0.0)
+  , m_offset(float4{ 0.0f, 0.0f, 0.0f, 1.0f })
 {
 }
 
@@ -63,21 +63,21 @@ void SimpleMovement2D::OnAttach(framework::Entity* ent)
 {
     __super::OnAttach(ent);
 
-    _offset = ent->GetLocalPosition();
+    m_offset = ent->GetLocalPosition();
 }
 
 void SimpleMovement2D::Update(float dt)
 {
-    _elapsed += dt * _speed;
+    m_elapsed += dt * m_speed;
     framework::Entity* ent = GetEntity();
     float3 up{ 0.0f, 0.0f, 1.0f };
 
     quaternion rot = ent->GetRotation();
-    quaternion added = quaternion::rotation_axis(up, hlslpp::radians(hlslpp::float1(dt * _speed)));
+    quaternion added = quaternion::rotation_axis(up, hlslpp::radians(hlslpp::float1(dt * m_speed)));
     // rot = hlslpp::mul(rot, added);
     rot = hlslpp::mul(rot, added);
     ent->SetRotation(rot);
-    // ent->SetLocalPosition(_offset.x + cos(_elapsed) * 100.0, _offset.y + sin(_elapsed) * 100.0);
+    // ent->SetLocalPosition(m_offset.x + cos(m_elapsed) * 100.0, m_offset.y + sin(m_elapsed) * 100.0);
 }
 
 ModelComponent::ModelComponent()
@@ -92,44 +92,44 @@ void ModelComponent::OnAttach(Entity* ent)
 {
     __super::OnAttach(ent);
 
-    RenderWorldRef _render_world = GameEngine::Instance()->get_render_world();
-    _instance = _render_world->create_instance(ent->GetWorldTransform(), get_model_path());
+    RenderWorldRef render_world = GameEngine::Instance()->get_render_world();
+    m_instance = render_world->create_instance(ent->GetWorldTransform(), get_model_path());
 }
 
 void ModelComponent::OnDetach(Entity* ent)
 {
     __super::OnDetach(ent);
 
-    RenderWorldRef _render_world = GameEngine::Instance()->get_render_world();
-    _render_world->remove_instance(_instance);
+    RenderWorldRef render_world = GameEngine::Instance()->get_render_world();
+    render_world->remove_instance(m_instance);
 }
 
 bool ModelComponent::is_loaded() const
 {
-    return _instance->is_ready();
+    return m_instance->is_ready();
 }
 
 void ModelComponent::set_model_path(std::string const& mesh)
 {
-    _model_path = mesh;
+    m_model_path = mesh;
 }
 
 std::string const& ModelComponent::get_model_path()
 {
-    return _model_path;
+    return m_model_path;
 }
 
-const float CameraComponent::DEFAULT_FOV = 45.0f;
+const float CameraComponent::c_default_fov = 45.0f;
 
 CameraComponent::CameraComponent()
   : framework::Component()
-  , _fov(DEFAULT_FOV)
-  , _near_plane(0.5f)
-  , _far_plane(1200.0f)
-  , _prev_position(float2{ 0.0, 0.0 })
-  , _x_angle(0.0f)
-  , _y_angle(0.0f)
-  , _fly_speed(16.0f)
+  , m_fov(c_default_fov)
+  , m_near_plane(0.5f)
+  , m_far_plane(1200.0f)
+  , m_prev_position(float2{ 0.0, 0.0 })
+  , m_x_angle(0.0f)
+  , m_y_angle(0.0f)
+  , m_fly_speed(16.0f)
 {
 }
 
@@ -159,10 +159,10 @@ void CameraComponent::Update(float dt)
     // Ignore any input if ImGui is focused
     InputManager* input = GetGlobalContext()->m_InputManager;
 
-    bool bSkip = GameEngine::Instance()->WantCaptureMouse() || GameEngine::Instance()->WantCaptureKeyboard();
-    if (bSkip || !GameEngine::Instance()->IsViewportFocused() || !input->IsMouseButtonDown(VK_LBUTTON))
+    bool skip = GameEngine::Instance()->WantCaptureMouse() || GameEngine::Instance()->WantCaptureKeyboard();
+    if (skip || !GameEngine::Instance()->IsViewportFocused() || !input->IsMouseButtonDown(VK_LBUTTON))
     {
-        _prev_position = GameEngine::Instance()->GetMousePosInViewport();
+        m_prev_position = GameEngine::Instance()->GetMousePosInViewport();
         return;
     }
 
@@ -185,7 +185,7 @@ void CameraComponent::Update(float dt)
 
     Entity* ent = GetEntity();
     float4 movement = float4(0.0f);
-    float fly_speed = _fly_speed;
+    float fly_speed = m_fly_speed;
 
     if (input->IsKeyDown(KeyCode::LShift))
     {
@@ -229,16 +229,16 @@ void CameraComponent::Update(float dt)
     // Handle rotation
     {
         float2 current = GameEngine::Instance()->GetMousePosInViewport();
-        double x = current.x - _prev_position.x;
-        double y = current.y - _prev_position.y;
-        _prev_position = current;
+        double x = current.x - m_prev_position.x;
+        double y = current.y - m_prev_position.y;
+        m_prev_position = current;
 
-        _x_angle -= (float)x;
-        _y_angle -= (float)y;
+        m_x_angle -= (float)x;
+        m_y_angle -= (float)y;
         // Do stuff
 
-        float x_angle = hlslpp::radians(hlslpp::float1(4.9f)) * dt * _x_angle;
-        float y_angle = hlslpp::radians(hlslpp::float1(4.9f)) * dt * _y_angle;
+        float x_angle = hlslpp::radians(hlslpp::float1(4.9f)) * dt * m_x_angle;
+        float y_angle = hlslpp::radians(hlslpp::float1(4.9f)) * dt * m_y_angle;
 
         quaternion x_quat = quaternion::rotation_axis(up.xyz, x_angle);
 

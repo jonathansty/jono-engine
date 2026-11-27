@@ -1,4 +1,4 @@
-#include "sceneviewer.pch.h"
+#include "SceneViewer.pch.h"
 
 #include "SceneViewer.h"
 
@@ -46,20 +46,20 @@ REGISTER_TYPE("/Types/Games/SceneViewer", SceneViewer);
 SERIALIZE_FN(SceneViewer) {}
 
 SceneViewer::SceneViewer(std::string const& path)
-  : m_ScenePath(path)
-  , m_LightT(0.0f)
-  , m_OrbitCamera(nullptr)
-  , m_FreeCamera(nullptr)
-  , m_EntityOverlay(nullptr)
+  : m_scene_path(path)
+  , m_light_t(0.0f)
+  , m_orbit_camera(nullptr)
+  , m_free_camera(nullptr)
+  , m_entity_overlay(nullptr)
 {
 }
 
 SceneViewer::SceneViewer()
-  : m_ScenePath("")
-  , m_LightT(0.0f)
-  , m_OrbitCamera(nullptr)
-  , m_FreeCamera(nullptr)
-  , m_EntityOverlay(nullptr)
+  : m_scene_path("")
+  , m_light_t(0.0f)
+  , m_orbit_camera(nullptr)
+  , m_free_camera(nullptr)
+  , m_entity_overlay(nullptr)
 {
 }
 
@@ -67,24 +67,24 @@ SceneViewer::~SceneViewer()
 {
 }
 
-void SceneViewer::ConfigureEngine(EngineCfg& engineSettings)
+void SceneViewer::ConfigureEngine(EngineCfg& engine_settings)
 {
-    Super::ConfigureEngine(engineSettings);
+    AbstractGame::ConfigureEngine(engine_settings);
 }
 
-void SceneViewer::ConfigureGame(GameCfg& gameSettings)
+void SceneViewer::ConfigureGame(GameCfg& game_settings)
 {
-    Super::ConfigureGame(gameSettings);
+    AbstractGame::ConfigureGame(game_settings);
 
-    gameSettings.m_FullscreenMode = GameCfg::FullScreenMode::Windowed;
-    gameSettings.m_WindowWidth = 1920;
-    gameSettings.m_WindowHeight = 1080;
+    game_settings.m_FullscreenMode = GameCfg::FullScreenMode::Windowed;
+    game_settings.m_WindowWidth = 1920;
+    game_settings.m_WindowHeight = 1080;
 }
 
-std::string ShowFileDialog(SDL_Window* owner)
+std::string show_file_dialog(SDL_Window* owner)
 {
     OPENFILENAMEA ofn;
-    char szFileName[MAX_PATH] = "";
+    char sz_file_name[MAX_PATH] = "";
 
     ZeroMemory(&ofn, sizeof(ofn));
 
@@ -92,14 +92,14 @@ std::string ShowFileDialog(SDL_Window* owner)
     ofn.hwndOwner = nullptr;
     // ofn.lpstrFilter = "Model Files (*.glb;*.gltf)\0*.glb;*.gltf\0All Files (*.*)\0*.*\0\0";
     ofn.lpstrFilter = "Scene File (*.scene)\0*.scene\0\0";
-    ofn.lpstrFile = szFileName;
+    ofn.lpstrFile = sz_file_name;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ALLOWMULTISELECT | OFN_NOCHANGEDIR;
     ofn.lpstrDefExt = nullptr;
 
-    char workingDirectory[MAX_PATH + 1];
-    ::GetCurrentDirectoryA(MAX_PATH, workingDirectory);
-    ofn.lpstrInitialDir = workingDirectory;
+    char working_directory[MAX_PATH + 1];
+    ::GetCurrentDirectoryA(MAX_PATH, working_directory);
+    ofn.lpstrInitialDir = working_directory;
 
     if (GetOpenFileNameA(&ofn))
     {
@@ -113,7 +113,7 @@ void SceneViewer::OnStartup()
 {
     using namespace framework;
 
-    Super::OnStartup();
+    AbstractGame::OnStartup();
 
     GameEngine* ge = GetGameEngine();
     InputManager* im = GetInputManager();
@@ -126,12 +126,12 @@ void SceneViewer::OnStartup()
 			{
                 if (ImGui::MenuItem("Open", "Ctrl+O"))
 				{
-					OpenFile();
+					open_file();
 				}
 
                 if (ImGui::MenuItem("Reload", "Ctrl+P"))
                 {
-                    OpenScene(m_ScenePath.c_str());
+                    open_scene(m_scene_path.c_str());
                 }
 
 
@@ -139,7 +139,7 @@ void SceneViewer::OnStartup()
 				{
 					LOG_INFO(Graphics, "Rebuilding all shaders.");
 
-					this->RebuildAllShaders();
+					this->rebuild_all_shaders();
 				}
 				ImGui::EndMenu();
 			}
@@ -147,18 +147,18 @@ void SceneViewer::OnStartup()
 
     im->SetCursorVisible(false);
 
-    m_World = ge->get_world();
+    m_world = ge->get_world();
 
-    CreateCamera(ge->get_render_world());
+    create_camera(ge->get_render_world());
 
     const char* path = "res:/Scenes/default.scene";
     if (GetPlatformIO()->Exists(path))
     {
-        OpenScene(path);
+        open_scene(path);
     }
 
     // Disabled for now as this app is not using the entity system
-    // framework::EntityDebugOverlay* overlay = new framework::EntityDebugOverlay(_world.get());
+    // framework::EntityDebugOverlay* overlay = new framework::EntityDebugOverlay(m_world.get());
     // GameEngine::instance()->get_overlay_manager()->register_overlay(overlay);
 
 #if 0 
@@ -185,17 +185,17 @@ void SceneViewer::OnStartup()
 	}
 
 	f32 world_size = c_grid_size * c_grid_spacing;
-	u32 nLightsY = 8;
-	u32 nLightsX = 8; 
-	for(u32 y = 0; y < nLightsX; ++y)
+	u32 n_lights_y = 8;
+	u32 n_lights_x = 8; 
+	for(u32 y = 0; y < n_lights_x; ++y)
 	{
-		for(u32 x = 0; x < nLightsY; ++x)
+		for(u32 x = 0; x < n_lights_y; ++x)
 		{
-			f32 spacing_x = world_size / nLightsY;
-			f32 spacing_y = world_size / nLightsX;
+			f32 spacing_x = world_size / n_lights_y;
+			f32 spacing_y = world_size / n_lights_x;
 			float3 pos = float3(10.0f + x * spacing_x, 1.0f, y * spacing_y);
-			f32 x_dt = (float)x / nLightsY;
-			f32 y_dt = (float)y / nLightsX;
+			f32 x_dt = (float)x / n_lights_y;
+			f32 y_dt = (float)y / n_lights_x;
 
 			RenderWorldLightRef light = render_world->create_light(RenderWorldLight::LightType::Spot);
 			RenderWorldCamera::CameraSettings light_proj_settings{};
@@ -219,7 +219,7 @@ void SceneViewer::OnStartup()
 
 #if 0
 	RenderWorldInstanceRef inst = render_world->create_instance(float4x4::translation(0.0f,0.0f,2.0f), "res:/Models/sphere.glb");
-	_model = inst;
+	m_current_model = inst;
 
 	Model const* model = inst->_model->get();
 	auto mat_inst = std::make_unique<MaterialInstance>();
@@ -229,17 +229,17 @@ void SceneViewer::OnStartup()
 	inst->set_dynamic_material(0, std::move(mat_inst));
 
 
-	//world->create_instance(float4x4::scale(2.0f) * float4x4::translation(float3(-5.0f,0.5f,0.0f)), "Resources/Models/gltf-models/2.0/FlightHelmet/glTF/FlightHelmet.gltf");
+	//m_world->create_instance(float4x4::scale(2.0f) * float4x4::translation(float3(-5.0f,0.5f,0.0f)), "Resources/Models/gltf-models/2.0/FlightHelmet/glTF/FlightHelmet.gltf");
 	render_world->create_instance(float4x4::translation(float3(0.0f, 0.0f, 0.0f)), "Resources/Models/plane_big.glb");
 #endif
 }
 
-void SceneViewer::OpenScene(const char* path)
+void SceneViewer::open_scene(const char* path)
 {
-    m_ScenePath = path;
+    m_scene_path = path;
 
-    std::string resolvedPath = GetPlatformIO()->ResolvePath(path);
-    yaml::Document doc = yaml::Document(resolvedPath.c_str());
+    std::string resolved_path = GetPlatformIO()->ResolvePath(path);
+    yaml::Document doc = yaml::Document(resolved_path.c_str());
 
     auto render_world = GameEngine::Instance()->get_render_world();
     render_world->Clear();
@@ -252,7 +252,7 @@ void SceneViewer::OpenScene(const char* path)
         std::string name = (*it).second["name"].As<std::string>();
         std::string type = (*it).second["type"].As<std::string>();
         std::string position = (*it).second["position"].As<std::string>();
-        std::string scaleT = (*it).second["scale"].As<std::string>();
+        std::string scale_t = (*it).second["scale"].As<std::string>();
         std::string rotation = (*it).second["rotation"].As<std::string>();
         std::string mesh = (*it).second["mesh"].As<std::string>();
 
@@ -272,7 +272,7 @@ void SceneViewer::OpenScene(const char* path)
         pos[1] = (float)atof(result[1].data());
         pos[2] = (float)atof(result[2].data());
 
-        Helpers::split_string(scaleT, ",", result);
+        Helpers::split_string(scale_t, ",", result);
         scale[0] = (float)atof(result[0].data());
         scale[1] = (float)atof(result[1].data());
         scale[2] = (float)atof(result[2].data());
@@ -289,7 +289,7 @@ void SceneViewer::OpenScene(const char* path)
         render_world->create_instance(transform, mesh);
     }
 
-    CreateCamera(render_world);
+    create_camera(render_world);
 
     auto l = render_world->create_light(RenderWorldLight::LightType::Directional);
     RenderWorldCamera::CameraSettings settings{};
@@ -305,70 +305,70 @@ void SceneViewer::OpenScene(const char* path)
     l->set_colour({ 1.0f * c_scale, 1.0f * c_scale, 1.0f * c_scale });
     l->set_casts_shadow(true);
     l->set_view(float4x4::look_at({ 10.0, 10.0f, 0.0f }, float3(0.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f)));
-    m_SunLight = l;
+    m_sun_light = l;
 }
 
 void SceneViewer::OnShutdown()
 {
-    Super::OnShutdown();
+    AbstractGame::OnShutdown();
 
-    delete m_OrbitCamera;
-    m_OrbitCamera = nullptr;
+    delete m_orbit_camera;
+    m_orbit_camera = nullptr;
 
-    delete m_FreeCamera;
-    m_FreeCamera = nullptr;
+    delete m_free_camera;
+    m_free_camera = nullptr;
 }
 
 #if FEATURE_D2D
 void SceneViewer::OnPaint2D(Graphics::D2DRenderContext& ctx)
 {
-    Super::OnPaint2D(ctx);
+    AbstractGame::OnPaint2D(ctx);
 }
 #endif
 
 int* s_data = nullptr;
 
-void SceneViewer::OnUpdate(double deltaTime)
+void SceneViewer::OnUpdate(double delta_time)
 {
-    Super::OnUpdate(deltaTime);
+    AbstractGame::OnUpdate(delta_time);
 
-    f32 f32_dt = (f32)deltaTime;
-    InputManager* inputManager = GetGlobalContext()->m_InputManager;
+    f32 f32_dt = (f32)delta_time;
+    InputManager* input_manager = GetGlobalContext()->m_InputManager;
 
-    float2 mouse_delta = float2(inputManager->GetMouseDelta());
+    float2 mouse_delta = float2(input_manager->GetMouseDelta());
 
-    if (inputManager->IsKeyPressed(KeyCode::Up))
+    if (input_manager->IsKeyPressed(KeyCode::Up))
     {
-        m_LightT += 0.5f;
+        m_light_t += 0.5f;
     }
-    if (inputManager->IsKeyPressed(KeyCode::Down))
+    if (input_manager->IsKeyPressed(KeyCode::Down))
     {
-        m_LightT -= 0.5f;
-    }
-
-    if (inputManager->IsKeyPressed(KeyCode::R) && inputManager->IsKeyDown(KeyCode::LControl))
-    {
-        RebuildAllShaders();
+        m_light_t -= 0.5f;
     }
 
-    if (inputManager->IsKeyPressed(KeyCode::O) && inputManager->IsKeyDown(KeyCode::LControl))
+    if (input_manager->IsKeyPressed(KeyCode::R) && input_manager->IsKeyDown(KeyCode::LControl))
     {
-        OpenFile();
-    }
-    if (inputManager->IsKeyPressed(KeyCode::P) && inputManager->IsKeyDown(KeyCode::LControl))
-    {
-        OpenScene(m_ScenePath.c_str());
+        rebuild_all_shaders();
     }
 
-    if (m_OrbitCamera)
+    if (input_manager->IsKeyPressed(KeyCode::O) && input_manager->IsKeyDown(KeyCode::LControl))
     {
-        if (m_CameraType == 0)
+        open_file();
+    }
+    if (input_manager->IsKeyPressed(KeyCode::P) && input_manager->IsKeyDown(KeyCode::LControl))
+    {
+        open_scene(m_scene_path.c_str());
+    }
+
+    if (m_orbit_camera)
+    {
+        if (m_camera_type == 0)
         {
-            m_OrbitCamera->Tick(deltaTime);
+            m_orbit_camera->tick(delta_time);
         }
         else
         {
-            m_FreeCamera->tick(deltaTime);
+            m_free_camera->tick(delta_time);
         }
     }
 
@@ -376,26 +376,26 @@ void SceneViewer::OnUpdate(double deltaTime)
     if (has_viewport_focus)
     {
         // rotate light
-        if (inputManager->IsMouseButtonDown(2))
+        if (input_manager->IsMouseButtonDown(2))
         {
-            m_LightT -= mouse_delta.x * f32_dt * 0.5f;
+            m_light_t -= mouse_delta.x * f32_dt * 0.5f;
         }
     }
 
-    RenderWorldRef world = GetGameEngine()->get_render_world();
+    std::shared_ptr<RenderWorld> world = GetGameEngine()->get_render_world();
     auto camera = world->get_view_camera();
 
-    if (m_SunLight)
+    if (m_sun_light)
     {
         constexpr float radius = 10.0f;
 
-        float4x4 m = float4x4::look_at(float3{ radius * sin(m_LightT), 5.0f, radius * cos(m_LightT) }, { 0.0f, 0.0f, 0.0f }, Math::c_up);
-        m_SunLight->set_view(m);
+        float4x4 m = float4x4::look_at(float3{ radius * sin(m_light_t), 5.0f, radius * cos(m_light_t) }, { 0.0f, 0.0f, 0.0f }, Math::c_up);
+        m_sun_light->set_view(m);
     }
 
-    if (m_World)
+    if (m_world)
     {
-        m_World->Update((float)deltaTime);
+        m_world->Update((float)delta_time);
     }
 }
 
@@ -403,10 +403,10 @@ void SceneViewer::OnDebugUI()
 {
     static bool s_open = true;
 
-    ImGuiID propertyDockID = GetGlobalContext()->m_Engine->GetPropertyDockID();
-    if (propertyDockID)
+    ImGuiID property_dock_id = GetGlobalContext()->m_Engine->GetPropertyDockID();
+    if (property_dock_id)
     {
-        ImGui::SetNextWindowDockID(propertyDockID, ImGuiCond_Once);
+        ImGui::SetNextWindowDockID(property_dock_id, ImGuiCond_Once);
     }
 
     ImGui::Begin("Viewer", &s_open);
@@ -415,9 +415,9 @@ void SceneViewer::OnDebugUI()
         "Orbit",
         "Free"
     };
-    ImGui::Combo("Camera", &m_CameraType, cameras, int(std::size(cameras)));
+    ImGui::Combo("Camera", &m_camera_type, cameras, int(std::size(cameras)));
 
-    ImGui::Text("Light: %.2f", m_LightT);
+    ImGui::Text("Light: %.2f", m_light_t);
 
     const char* items[] = {
         "Default",
@@ -438,9 +438,9 @@ void SceneViewer::OnDebugUI()
 
     if (ImGui::CollapsingHeader("Model Info"))
     {
-        if (m_CurrentModel)
+        if (m_current_model)
         {
-            MaterialInstance* inst = m_CurrentModel->GetMaterialInstance(0);
+            MaterialInstance* inst = m_current_model->GetMaterialInstance(0);
             if (inst)
             {
                 static float col[3] = { 1.0f, 1.0f, 1.0f };
@@ -466,25 +466,25 @@ void SceneViewer::OnDebugUI()
 
     if (ImGui::CollapsingHeader("Lighting"))
     {
-        if (m_SunLight)
+        if (m_sun_light)
         {
             {
-                static float s_Intensity = 1.0f;
+                static float s_intensity = 1.0f;
                 static float col[3] = { 1.0f, 1.0f, 1.0f };
-                bool bRefresh = false;
-                bRefresh |= ImGui::SliderFloat("Intensity", &s_Intensity, 0.0f, 10.0f);
-                bRefresh |= ImGui::ColorPicker3("Color", col);
+                bool refresh = false;
+                refresh |= ImGui::SliderFloat("Intensity", &s_intensity, 0.0f, 10.0f);
+                refresh |= ImGui::ColorPicker3("Color", col);
 
-                if (bRefresh)
+                if (refresh)
                 {
                     // Is not thread safe :(
-                    m_SunLight->set_colour(float3(col[0] * s_Intensity, col[1] * s_Intensity, col[2] * s_Intensity));
+                    m_sun_light->set_colour(float3(col[0] * s_intensity, col[1] * s_intensity, col[2] * s_intensity));
                 }
             }
         }
     }
 
-    // std::shared_ptr<ModelResource> res = _model->_model;
+    // std::shared_ptr<ModelResource> res = m_current_model->_model;
     // Model const* model = res->get();
     // for(u32 i = 0; i < model->get_material_count(); ++i)
     //{
@@ -507,8 +507,8 @@ void SceneViewer::OnDebugUI()
     // if (ImGui::Button("Load")) {
     //	std::string p = "Scenes/";
     //	p += buff;
-
-    //	_world->clear();
+    //
+    //	m_world->clear();
     //	load_world(p.c_str());
     //}
 
@@ -517,20 +517,20 @@ void SceneViewer::OnDebugUI()
 
 static const char* s_world_path = "Scenes/test_world.scene";
 
-void SceneViewer::OpenFile()
+void SceneViewer::open_file()
 {
     LOG_VERBOSE(UI, "Opening file...");
-    std::string file = ShowFileDialog(GameEngine::Instance()->GetWindow());
+    std::string file = show_file_dialog(GameEngine::Instance()->GetWindow());
     if (!file.empty())
     {
-        this->OpenScene(file.c_str());
+        this->open_scene(file.c_str());
     }
 }
 
-void SceneViewer::RebuildAllShaders()
+void SceneViewer::rebuild_all_shaders()
 {
     using namespace Graphics;
-    auto world = GameEngine::Instance()->get_render_world();
+    std::shared_ptr<RenderWorld> world = GameEngine::Instance()->get_render_world();
 
     ShaderCache::Instance()->clear();
 
@@ -546,7 +546,7 @@ void SceneViewer::RebuildAllShaders()
     }
 }
 
-bool SceneViewer::LoadWorld(const char* path)
+bool SceneViewer::load_world(const char* path)
 {
     // auto io = IO::get();
     // if (io->exists(path)) {
@@ -568,7 +568,7 @@ bool SceneViewer::LoadWorld(const char* path)
     //		Identifier64 id = serialization::read<Identifier64>(file);
     //		Identifier64 parent_id = serialization::read<Identifier64>(file);
 
-    //		framework::EntityHandle ent = _world->CreateEntity(id);
+    //		framework::EntityHandle ent = m_world->CreateEntity(id);
     //		rttr::instance obj = rttr::instance(ent.get());
 
     //		serialization::serialize_instance<IO::Mode::Read>(file, obj);
@@ -585,7 +585,7 @@ bool SceneViewer::LoadWorld(const char* path)
     //			serialization::serialize_instance<IO::Mode::Read>(file, inst);
 
     //			Component* comp = inst.get_value<Component*>();
-    //			_world->AttachTo(ent, inst.get_value<Component*>());
+    //			m_world->AttachTo(ent, inst.get_value<Component*>());
     //		}
 
     //		// Store for resolving later
@@ -595,17 +595,17 @@ bool SceneViewer::LoadWorld(const char* path)
     //	// Phase 2: Fixup the parent IDs
     //	std::for_each(handles.begin(), handles.end(), [&](ReadData const& h) {
 
-    //		framework::EntityHandle parent = _world->FindById(h.parent_id);
+    //		framework::EntityHandle parent = m_world->FindById(h.parent_id);
     //		if (!parent.IsValid()) {
-    //			parent = _world->GetRoot();
+    //			parent = m_world->GetRoot();
     //		}
-    //		_world->AttachTo(parent, h.ent);
+    //		m_world->AttachTo(parent, h.ent);
     //	});
     //}
     return true;
 }
 
-void SceneViewer::SaveWorld(const char* path)
+void SceneViewer::save_world(const char* path)
 {
     // using namespace serialization;
 
@@ -613,9 +613,9 @@ void SceneViewer::SaveWorld(const char* path)
     // std::shared_ptr<IO::IFile> file = io->open(path, IO::Mode::Write, true);
     // assert(file);
 
-    // std::vector<Entity*> all_entities = _world->GetEntities();
+    // std::vector<Entity*> all_entities = m_world->GetEntities();
 
-    // u32 number_of_entities = static_cast<u32>(_world->GetNumberOfEntities());
+    // u32 number_of_entities = static_cast<u32>(m_world->GetNumberOfEntities());
     // serialization::write<u32>(file, number_of_entities);
 
     //// Skip the root entity
@@ -634,7 +634,7 @@ void SceneViewer::SaveWorld(const char* path)
 
     //	// Serialize parent id
     //	Identifier64 parent_id;
-    //	if (ent->get_parent() && ent->get_parent() != _world->GetRoot())
+    //	if (ent->get_parent() && ent->get_parent() != m_world->GetRoot())
     //	{
     //		parent_id = ent->get_parent()->get_id();
     //	}
@@ -653,15 +653,15 @@ void SceneViewer::SaveWorld(const char* path)
     //}
 }
 
-void SceneViewer::SwapModel(const char* path)
+void SceneViewer::swap_model(const char* path)
 {
-    GameEngine::Instance()->get_render_world()->remove_instance(m_CurrentModel);
+    GameEngine::Instance()->get_render_world()->remove_instance(m_current_model);
 
-    m_CurrentModel = GameEngine::Instance()->get_render_world()->create_instance(float4x4::identity(), path);
-    m_CurrentModel->set_dynamic_material(0, std::make_unique<MaterialInstance>());
+    m_current_model = GameEngine::Instance()->get_render_world()->create_instance(float4x4::identity(), path);
+    m_current_model->set_dynamic_material(0, std::make_unique<MaterialInstance>());
 }
 
-void SceneViewer::CreateCamera(std::shared_ptr<RenderWorld> render_world)
+void SceneViewer::create_camera(std::shared_ptr<RenderWorld> render_world)
 {
     ImVec2 size = GameEngine::Instance()->GetViewportSize();
     const float aspect = (float)size.x / (float)size.y;
@@ -684,7 +684,7 @@ void SceneViewer::CreateCamera(std::shared_ptr<RenderWorld> render_world)
     settings.far_clip = 500.0f;
     new_cam->set_settings(settings);
 
-    m_CameraType = 0;
-    m_OrbitCamera = JONO_NEW(OrbitCamera, render_world);
-    m_FreeCamera = JONO_NEW(FreeCam, render_world);
+    m_camera_type = 0;
+    m_orbit_camera = JONO_NEW(OrbitCamera, render_world);
+    m_free_camera = JONO_NEW(FreeCam, render_world);
 }

@@ -1,4 +1,4 @@
-#include "sceneviewer.pch.h"
+#include "SceneViewer.pch.h"
 
 // Different Games
 #include "GameTest2D.h"
@@ -13,8 +13,8 @@
 int main(int argcs, char** argvs)
 {
 #ifdef USE_ENGINE_LOOP
-    const char* s_GameType = "/Types/Games/SceneViewer";
-    EngineLoop engine(s_GameType);
+    const char* c_game_type = "/Types/Games/SceneViewer";
+    EngineLoop engine(c_game_type);
 
     cli::CommandLine cmd = cli::parse(argvs, argcs);
     return engine.Run(cmd);
@@ -26,7 +26,7 @@ int main(int argcs, char** argvs)
     cli::CommandLine cmd = cli::parse(argvs, argcs);
 
     // Allows booting different game classes compiled into the executable
-    unique_ptr<AbstractGame> game_ptr;
+    std::unique_ptr<AbstractGame> game_ptr;
 
     if (cli::has_arg(cmd, "game"))
     {
@@ -36,7 +36,7 @@ int main(int argcs, char** argvs)
 #if FEATURE_D2D
         if (game.compare("2DTest"))
         {
-            game_ptr = make_unique<GameTest2D>();
+            game_ptr = std::make_unique<GameTest2D>();
         }
 #endif
     }
@@ -47,7 +47,7 @@ int main(int argcs, char** argvs)
         std::string scene;
         cli::get_string(cmd, "scene", scene);
 
-        game_ptr = make_unique<SceneViewer>(scene);
+        game_ptr = std::make_unique<SceneViewer>(scene);
     }
 
     int result = GameEngine::Run(NULL, cmd, 1, std::move(game_ptr));

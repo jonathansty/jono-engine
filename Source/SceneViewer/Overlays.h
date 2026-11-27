@@ -18,13 +18,13 @@ public:
     void render_object(rttr::instance& obj);
 #endif
 
-    virtual void RenderOverlay() override;
+    void RenderOverlay() override;
 
-    virtual void RenderViewport() override;
+    void RenderViewport() override;
 
 private:
-    framework::EntityHandle _selected;
-    framework::World* _world;
+    framework::EntityHandle m_selected;
+    framework::World* m_world;
 };
 
 } // namespace framework

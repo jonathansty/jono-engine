@@ -1,8 +1,8 @@
 #pragma once
 
 #include "AbstractGame.h"
-#include "Framework/World.h"
-#include "Graphics/Graphics.h"
+#include "framework/World.h"
+#include "graphics/Graphics.h"
 
 class OrbitCamera;
 class FreeCam;
@@ -12,51 +12,49 @@ class SceneViewer final : public AbstractGame
     CLASS(SceneViewer, AbstractGame);
 
 public:
-    using Super = AbstractGame;
-
     SceneViewer();
     SceneViewer(std::string const& path);
-    virtual ~SceneViewer();
+    ~SceneViewer();
 
-    virtual void ConfigureEngine(EngineCfg& engineSettings) override;
-    virtual void ConfigureGame(GameCfg& gameSettings);
-    virtual void OnStartup() override;
+    void ConfigureEngine(EngineCfg& engine_settings) override;
+    void ConfigureGame(GameCfg& game_settings) override;
+    void OnStartup() override;
 
-    void OpenScene(const char* path);
+    void open_scene(const char* path);
 
-    virtual void OnShutdown() override;
+    void OnShutdown() override;
 
 #if FEATURE_D2D
-    virtual void OnPaint2D(Graphics::D2DRenderContext& ctx) override;
+    void OnPaint2D(Graphics::D2DRenderContext& ctx) override;
 #endif
-    virtual void OnUpdate(double deltaTime) override;
-    virtual void OnDebugUI() override;
+    void OnUpdate(double delta_time) override;
+    void OnDebugUI() override;
 
 private:
-    void OpenFile();
-    void RebuildAllShaders();
+    void open_file();
+    void rebuild_all_shaders();
 
-    bool LoadWorld(const char* path);
-    void SaveWorld(const char* path);
+    bool load_world(const char* path);
+    void save_world(const char* path);
 
-    void SwapModel(const char* path);
+    void swap_model(const char* path);
 
     // Initial scene path to view
-    std::string m_ScenePath;
+    std::string m_scene_path;
 
     // World to store our scene data in
-    std::shared_ptr<framework::World> m_World;
-    shared_ptr<RenderWorldLight> m_SunLight;
-    shared_ptr<RenderWorldInstance> m_CurrentModel;
+    std::shared_ptr<framework::World> m_world;
+    std::shared_ptr<RenderWorldLight> m_sun_light;
+    std::shared_ptr<RenderWorldInstance> m_current_model;
 
     // Orbit camera behaviour
-    s32 m_CameraType = 0;
-    OrbitCamera* m_OrbitCamera;
-    FreeCam* m_FreeCamera;
+    s32 m_camera_type = 0;
+    OrbitCamera* m_orbit_camera = nullptr;
+    FreeCam* m_free_camera = nullptr;
 
-    framework::EntityDebugOverlay* m_EntityOverlay;
+    framework::EntityDebugOverlay* m_entity_overlay = nullptr;
 
-    float m_LightT;
+    float m_light_t = 0.0f;
 
-    void CreateCamera(std::shared_ptr<RenderWorld> render_world);
+    void create_camera(std::shared_ptr<RenderWorld> render_world);
 };

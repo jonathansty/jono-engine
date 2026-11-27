@@ -7,14 +7,14 @@ namespace framework
 {
 EntityDebugOverlay::EntityDebugOverlay(framework::World* world)
   : DebugOverlay(false, "EntityDebugOverlay")
-  , _world(world)
-  , _selected()
+  , m_world(world)
+  , m_selected()
 {
 }
 
 void EntityDebugOverlay::render_tree(framework::EntityHandle ent)
 {
-    ImGuiTreeNodeFlags flags = (_selected == ent ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanFullWidth;
+    ImGuiTreeNodeFlags flags = (m_selected == ent ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanFullWidth;
 
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
     if (ent->m_Children.size() == 0)
@@ -24,7 +24,7 @@ void EntityDebugOverlay::render_tree(framework::EntityHandle ent)
     {
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
         {
-            _selected = ent;
+            m_selected = ent;
         }
 
         for (framework::EntityHandle child : ent->m_Children)
@@ -39,13 +39,13 @@ void EntityDebugOverlay::render_tree(framework::EntityHandle ent)
     {
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
         {
-            _selected = ent;
+            m_selected = ent;
         }
     }
 
-    if (_selected && _selected.Get() != _world->m_Root && ImGui::IsKeyPressed(ImGui::GetKeyIndex(ImGuiKey_Delete)))
+    if (m_selected && m_selected.Get() != m_world->m_Root && ImGui::IsKeyPressed(ImGui::GetKeyIndex(ImGuiKey_Delete)))
     {
-        _world->RemoveEntity(_selected);
+        m_world->RemoveEntity(m_selected);
     }
 }
 
@@ -156,7 +156,7 @@ void EntityDebugOverlay::RenderOverlay()
     static int s_current = 0;
     if (ImGui::Begin("Scene Outliner", &m_IsOpen))
     {
-        ImGui::Text("Number Of Entities: %d", _world->m_Entities.size());
+        ImGui::Text("Number Of Entities: %d", m_world->m_Entities.size());
 
         static char tmp[255]{};
         ImGui::PushID("#EntityName");
@@ -165,18 +165,18 @@ void EntityDebugOverlay::RenderOverlay()
         ImGui::SameLine();
         if (ImGui::Button("Create"))
         {
-            auto handle = _world->CreateEntity();
+            auto handle = m_world->CreateEntity();
             handle->set_name(tmp);
 
-            if (_selected)
+            if (m_selected)
             {
-                _world->AttachTo(_selected, handle);
+                m_world->AttachTo(m_selected, handle);
             }
         }
 
         std::vector<const char*> names{};
         std::vector<framework::Entity*> entities{};
-        for (framework::Entity* ent : _world->m_Entities)
+        for (framework::Entity* ent : m_world->m_Entities)
         {
             if (ent)
             {
@@ -185,23 +185,23 @@ void EntityDebugOverlay::RenderOverlay()
             }
         }
 
-        render_tree(_world->m_Root);
+        render_tree(m_world->m_Root);
     }
     ImGui::End();
 
-    bool open = _selected;
+    bool open = m_selected;
     if (ImGui::Begin("Entity Properties", &open))
     {
         // Display type
-        if (_selected)
+        if (m_selected)
         {
             ImGui::Separator();
-            framework::Entity* rot = _selected;
+            framework::Entity* rot = m_selected;
             rttr::type const& i = rttr::type::get(*rot);
 
             ImGui::LabelText("Entity", rot->GetName());
-            ImGui::LabelText("Id", "%d", _selected.id);
-            ImGui::LabelText("Generation", "%d", _selected.generation);
+            ImGui::LabelText("Id", "%d", m_selected.id);
+            ImGui::LabelText("Generation", "%d", m_selected.generation);
             rttr::instance ent_inst = *rot;
             render_object(ent_inst);
 
@@ -256,7 +256,7 @@ void EntityDebugOverlay::RenderViewport()
 	if (GameEngine::instance()->is_key_pressed('R'))
 		op = ImGuizmo::OPERATION::SCALE;
 
-	if (_selected)
+	if (m_selected)
 	{
 		auto world = GameEngine::instance()->get_render_world();
 		auto camera = world->get_view_camera();
@@ -266,7 +266,7 @@ void EntityDebugOverlay::RenderViewport()
 		hlslpp::store(camera->get_proj(), proj);
 
 		f32 matrix[16];
-		hlslpp::store(_selected->GetLocalTransform(), matrix);
+		hlslpp::store(m_selected->GetLocalTransform(), matrix);
 
 		ImGuizmo::Manipulate(view, proj, op, ImGuizmo::MODE::WORLD, matrix);
 
@@ -275,7 +275,7 @@ void EntityDebugOverlay::RenderViewport()
 
 		float3 t;
 		hlslpp::load(t, translation);
-		_selected->SetLocalPosition(t);
+		m_selected->SetLocalPosition(t);
 	}
 #endif
 }
