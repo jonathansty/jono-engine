@@ -2,7 +2,6 @@
 #include "Core/GlobalContext.h"
 #include "RenderInterface.h"
 
-
 REGISTER_TYPE("/Types/Dx11RenderInterface", Dx11RenderInterface);
 SERIALIZE_FN(Dx11RenderInterface) {}
 
@@ -77,18 +76,17 @@ void Dx11RenderInterface::Init()
                 }
 
 #if 1 // Filter the warnings out
-                 D3D11_INFO_QUEUE_FILTER f{};
-                 f.DenyList.NumSeverities = 1;
-                 D3D11_MESSAGE_SEVERITY severities[1] = {
-                	D3D11_MESSAGE_SEVERITY_WARNING
-                 };
-                 f.DenyList.pSeverityList = severities;
-                 info_queue->AddStorageFilterEntries(&f);
+                D3D11_INFO_QUEUE_FILTER f{};
+                f.DenyList.NumSeverities = 1;
+                D3D11_MESSAGE_SEVERITY severities[1] = {
+                    D3D11_MESSAGE_SEVERITY_WARNING
+                };
+                f.DenyList.pSeverityList = severities;
+                info_queue->AddStorageFilterEntries(&f);
 #endif
             }
         }
     }
-
 
     HRESULT hr;
     if (!m_WicFactory)
@@ -113,14 +111,14 @@ void Dx11RenderInterface::Shutdown()
 GraphicsResourceHandle Dx11RenderInterface::CreateBuffer(BufferDesc const& desc, SubresourceData const* initialData, std::string_view debugName)
 {
     ComPtr<ID3D11Buffer> buffer;
-    if(initialData && initialData->pSysMem)
+    if (initialData && initialData->pSysMem)
     {
-		D3D11_SUBRESOURCE_DATA subresourceData = *initialData;
-		ENSURE_HR(m_Device->CreateBuffer(&desc, &subresourceData, buffer.GetAddressOf()));
+        D3D11_SUBRESOURCE_DATA subresourceData = *initialData;
+        ENSURE_HR(m_Device->CreateBuffer(&desc, &subresourceData, buffer.GetAddressOf()));
     }
     else
     {
-		ENSURE_HR(m_Device->CreateBuffer(&desc, nullptr, buffer.GetAddressOf()));
+        ENSURE_HR(m_Device->CreateBuffer(&desc, nullptr, buffer.GetAddressOf()));
     }
 
     Helpers::SetDebugObjectName(buffer.Get(), debugName);
@@ -143,7 +141,6 @@ GraphicsResourceHandle Dx11RenderInterface::CreateShaderResourceView(GraphicsRes
 
     GraphicsResourceHandle handle = GraphicsResourceHandle(GRT_ShaderResourceView, h.gen, h.id);
     return handle;
-
 }
 
 GraphicsResourceHandle Dx11RenderInterface::CreateShaderResourceView(GraphicsResourceHandle srcBuffer, std::string_view debugName /*= ""*/)
@@ -255,7 +252,7 @@ GraphicsResourceHandle Dx11RenderInterface::CreateDepthStencilState(DepthStencil
 GraphicsResourceHandle Dx11RenderInterface::CreateTexture(Texture1DDesc const& desc, void* initialData, std::string_view name)
 {
     ComPtr<ID3D11Texture1D> res;
-    if(initialData != nullptr)
+    if (initialData != nullptr)
     {
         D3D11_SUBRESOURCE_DATA data{};
         data.pSysMem = initialData;
@@ -397,7 +394,7 @@ GraphicsResourceHandle Dx11RenderInterface::GetSwapchainBuffer(SwapchainHandle h
 
 void Dx11RenderInterface::ReleaseResource(GraphicsResourceHandle& h)
 {
-    if(!h.IsValid())
+    if (!h.IsValid())
         return;
 
     auto slotHandle = SlotHandle{
@@ -443,31 +440,29 @@ void Dx11RenderContext::Unmap(GraphicsResourceHandle buffer)
     m_Context->Unmap(b, 0);
 }
 
-
 void Dx11RenderContext::ClearTargets(GraphicsResourceHandle rtv, GraphicsResourceHandle dsv, float4 color, uint32_t clearFlags, float depth, uint8_t stencil)
 {
     float col[4] = { color.x, color.y, color.z, color.w };
     m_Context->ClearRenderTargetView(owner->GetRawResourceAs<ID3D11RenderTargetView>(rtv), col);
     m_Context->ClearDepthStencilView(owner->GetRawResourceAs<ID3D11DepthStencilView>(dsv), clearFlags, depth, stencil);
-
 }
 
 void Dx11RenderContext::SetTarget(GraphicsResourceHandle rtv, GraphicsResourceHandle dsv)
 {
     ID3D11RenderTargetView* dx11Rtv = nullptr;
     UINT numViews = 0;
-    if(rtv)
+    if (rtv)
     {
         dx11Rtv = owner->GetRawResourceAs<ID3D11RenderTargetView>(rtv);
         numViews = 1;
     }
 
     ID3D11DepthStencilView* dx11Dsv = nullptr;
-    if(dsv)
+    if (dsv)
     {
         dx11Dsv = owner->GetRawResourceAs<ID3D11DepthStencilView>(dsv);
     }
-    if(numViews != 0)
+    if (numViews != 0)
     {
         m_Context->OMSetRenderTargets(numViews, &dx11Rtv, dx11Dsv);
     }
@@ -584,23 +579,23 @@ void Dx11RenderContext::Flush()
 
 void Dx11RenderContext::ExecuteComputeItems(Span<ComputeItem> const& items)
 {
-    for(ComputeItem const& item : items)
+    for (ComputeItem const& item : items)
     {
         std::array<ID3D11ShaderResourceView*, 128> srvs = {};
         std::array<ID3D11UnorderedAccessView*, 128> uavs = {};
         std::array<ID3D11Buffer*, 128> cbs = {};
 
-        for(size_t i = 0; i < item.srvs.size(); ++i)
+        for (size_t i = 0; i < item.srvs.size(); ++i)
         {
             srvs[i] = owner->GetRawSRV(item.srvs[i]);
         }
 
-        for(size_t i = 0; i < item.uavs.size(); ++i)
+        for (size_t i = 0; i < item.uavs.size(); ++i)
         {
             uavs[i] = owner->GetRawUAV(item.uavs[i]);
         }
 
-        for(size_t i = 0; i < item.cbs.size(); ++i)
+        for (size_t i = 0; i < item.cbs.size(); ++i)
         {
             cbs[i] = owner->GetRawBuffer(item.cbs[i]);
         }

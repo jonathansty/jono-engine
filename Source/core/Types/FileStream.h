@@ -5,87 +5,82 @@
 
 struct IniSectionInfo
 {
-	std::string_view m_Name;
-	std::string_view m_Type;
-	std::string_view m_Data;
+    std::string_view m_Name;
+    std::string_view m_Type;
+    std::string_view m_Data;
 
-	std::unordered_map<std::string_view, std::string_view> m_Attributes;
+    std::unordered_map<std::string_view, std::string_view> m_Attributes;
 };
-
-
 
 class YamlStream : public IFileStream
 {
-	public: 
-		YamlStream(const char* data, u32 size);
+public:
+    YamlStream(const char* data, u32 size);
 
-		virtual ~YamlStream();
+    virtual ~YamlStream();
 
-		bool ReadObject(const char* propertyName, TypeMetaData const* meta, void* obj);
+    bool ReadObject(const char* propertyName, TypeMetaData const* meta, void* obj);
 
-		bool ReadStringProperty(const char* propertyName, std::string& outValue) { return ReadInternal<std::string>(propertyName, outValue); }
-		bool ReadIntProperty(const char* propertyName, int& outValue) { return ReadInternal<int>(propertyName, outValue); }
-		bool ReadUIntProperty(const char* propertyName, unsigned int& outValue) { return ReadInternal<unsigned int>(propertyName, outValue); }
-		bool ReadFloatProperty(const char* propertyName, float& outValue) { return ReadInternal<float>(propertyName, outValue); }
-		bool ReadDoubleProperty(const char* propertyName, double& outValue) { return ReadInternal<double>(propertyName, outValue); }
-		bool ReadBoolProperty(const char* propertyName, bool& outValue) { return ReadInternal<bool>(propertyName, outValue); }
+    bool ReadStringProperty(const char* propertyName, std::string& outValue) { return ReadInternal<std::string>(propertyName, outValue); }
+    bool ReadIntProperty(const char* propertyName, int& outValue) { return ReadInternal<int>(propertyName, outValue); }
+    bool ReadUIntProperty(const char* propertyName, unsigned int& outValue) { return ReadInternal<unsigned int>(propertyName, outValue); }
+    bool ReadFloatProperty(const char* propertyName, float& outValue) { return ReadInternal<float>(propertyName, outValue); }
+    bool ReadDoubleProperty(const char* propertyName, double& outValue) { return ReadInternal<double>(propertyName, outValue); }
+    bool ReadBoolProperty(const char* propertyName, bool& outValue) { return ReadInternal<bool>(propertyName, outValue); }
 
-		template <typename T>
-		bool ReadContainer(const char* propertyName, std::vector<T>& outContainer)
-		{
-			Yaml::Node n = m_Current[propertyName];
-			if(!n.IsSequence())
-			{
-				return false;
-			}
+    template <typename T>
+    bool ReadContainer(const char* propertyName, std::vector<T>& outContainer)
+    {
+        Yaml::Node n = m_Current[propertyName];
+        if (!n.IsSequence())
+        {
+            return false;
+        }
 
-			for(auto it = n.Begin(); it != n.End(); it++)
-			{
-				Yaml::Node node = (*it).second;
-				T value = node.As<T>();
-				outContainer.push_back(std::move(value));
-			}
-			return true;
-		}
+        for (auto it = n.Begin(); it != n.End(); it++)
+        {
+            Yaml::Node node = (*it).second;
+            T value = node.As<T>();
+            outContainer.push_back(std::move(value));
+        }
+        return true;
+    }
 
+private:
+    struct ScopedRead
+    {
+        ScopedRead(Yaml::Node& n, const char* propertyName)
+          : m_Parent(n)
+          , m_TargetNode(&n)
+        {
+            *m_TargetNode = m_Parent[propertyName];
+        }
 
-	private:
-		struct ScopedRead 
-		{
-			ScopedRead(Yaml::Node& n, const char* propertyName)
-					: m_Parent(n)
-					, m_TargetNode(&n)
-			{
-				*m_TargetNode = m_Parent[propertyName];
-			}
+        ~ScopedRead()
+        {
+            *m_TargetNode = m_Parent;
+        }
 
-			~ScopedRead() 
-			{
-				*m_TargetNode = m_Parent;
-			}
+        Yaml::Node* m_TargetNode;
+        Yaml::Node m_Parent;
+    };
 
-			Yaml::Node* m_TargetNode;
-			Yaml::Node m_Parent;
-		
-		};
+    template <typename T>
+    bool ReadInternal(const char* propertyName, T& outValue)
+    {
+        Yaml::Node n = m_Current[propertyName];
+        if (!n.IsNone())
+        {
+            outValue = n.As<T>();
+            return true;
+        }
+        return false;
+    }
 
-		template<typename T>
-		bool ReadInternal(const char* propertyName, T& outValue)
-		{
-			Yaml::Node n = m_Current[propertyName];
-			if(!n.IsNone())
-			{
-				outValue = n.As<T>();
-				return true;
-			}
-			return false;
-		}
+    bool m_IsValid;
+    Yaml::Node m_Document;
 
-		bool m_IsValid;
-		Yaml::Node m_Document;
-
-		Yaml::Node m_Current;
-
+    Yaml::Node m_Current;
 };
 
 #if 0

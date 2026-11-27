@@ -154,11 +154,9 @@ void SceneViewer::OnStartup()
     const char* path = "res:/Scenes/default.scene";
     if (GetPlatformIO()->Exists(path))
     {
-		OpenScene(path);
+        OpenScene(path);
     }
 
-
-   
     // Disabled for now as this app is not using the entity system
     // framework::EntityDebugOverlay* overlay = new framework::EntityDebugOverlay(_world.get());
     // GameEngine::instance()->get_overlay_manager()->register_overlay(overlay);
@@ -293,7 +291,6 @@ void SceneViewer::OpenScene(const char* path)
 
     CreateCamera(render_world);
 
-
     auto l = render_world->create_light(RenderWorldLight::LightType::Directional);
     RenderWorldCamera::CameraSettings settings{};
     settings.aspect = 1.0f;
@@ -398,7 +395,7 @@ void SceneViewer::OnUpdate(double deltaTime)
 
     if (m_World)
     {
-        m_World->update((float)deltaTime);
+        m_World->Update((float)deltaTime);
     }
 }
 
@@ -478,15 +475,14 @@ void SceneViewer::OnDebugUI()
                 bRefresh |= ImGui::SliderFloat("Intensity", &s_Intensity, 0.0f, 10.0f);
                 bRefresh |= ImGui::ColorPicker3("Color", col);
 
-                if(bRefresh)
+                if (bRefresh)
                 {
                     // Is not thread safe :(
-                    m_SunLight->set_colour(float3(col[0] * s_Intensity, col[1]* s_Intensity, col[2] * s_Intensity));
+                    m_SunLight->set_colour(float3(col[0] * s_Intensity, col[1] * s_Intensity, col[2] * s_Intensity));
                 }
             }
         }
     }
-
 
     // std::shared_ptr<ModelResource> res = _model->_model;
     // Model const* model = res->get();
@@ -541,7 +537,7 @@ void SceneViewer::RebuildAllShaders()
     for (auto const& res : MaterialHandle::s_Resources)
     {
         res->SetStatus(ResourceStatus::Loading);
-        if(!res->load(nullptr))
+        if (!res->load(nullptr))
         {
             res->SetStatus(ResourceStatus::Error);
             continue;
@@ -572,7 +568,7 @@ bool SceneViewer::LoadWorld(const char* path)
     //		Identifier64 id = serialization::read<Identifier64>(file);
     //		Identifier64 parent_id = serialization::read<Identifier64>(file);
 
-    //		framework::EntityHandle ent = _world->create_entity(id);
+    //		framework::EntityHandle ent = _world->CreateEntity(id);
     //		rttr::instance obj = rttr::instance(ent.get());
 
     //		serialization::serialize_instance<IO::Mode::Read>(file, obj);
@@ -589,7 +585,7 @@ bool SceneViewer::LoadWorld(const char* path)
     //			serialization::serialize_instance<IO::Mode::Read>(file, inst);
 
     //			Component* comp = inst.get_value<Component*>();
-    //			_world->attach_to(ent, inst.get_value<Component*>());
+    //			_world->AttachTo(ent, inst.get_value<Component*>());
     //		}
 
     //		// Store for resolving later
@@ -599,11 +595,11 @@ bool SceneViewer::LoadWorld(const char* path)
     //	// Phase 2: Fixup the parent IDs
     //	std::for_each(handles.begin(), handles.end(), [&](ReadData const& h) {
 
-    //		framework::EntityHandle parent = _world->find_by_id(h.parent_id);
-    //		if (!parent.is_valid()) {
-    //			parent = _world->get_root();
+    //		framework::EntityHandle parent = _world->FindById(h.parent_id);
+    //		if (!parent.IsValid()) {
+    //			parent = _world->GetRoot();
     //		}
-    //		_world->attach_to(parent, h.ent);
+    //		_world->AttachTo(parent, h.ent);
     //	});
     //}
     return true;
@@ -617,9 +613,9 @@ void SceneViewer::SaveWorld(const char* path)
     // std::shared_ptr<IO::IFile> file = io->open(path, IO::Mode::Write, true);
     // assert(file);
 
-    // std::vector<Entity*> all_entities = _world->get_entities();
+    // std::vector<Entity*> all_entities = _world->GetEntities();
 
-    // u32 number_of_entities = static_cast<u32>(_world->get_number_of_entities());
+    // u32 number_of_entities = static_cast<u32>(_world->GetNumberOfEntities());
     // serialization::write<u32>(file, number_of_entities);
 
     //// Skip the root entity
@@ -638,7 +634,7 @@ void SceneViewer::SaveWorld(const char* path)
 
     //	// Serialize parent id
     //	Identifier64 parent_id;
-    //	if (ent->get_parent() && ent->get_parent() != _world->get_root())
+    //	if (ent->get_parent() && ent->get_parent() != _world->GetRoot())
     //	{
     //		parent_id = ent->get_parent()->get_id();
     //	}
@@ -647,9 +643,9 @@ void SceneViewer::SaveWorld(const char* path)
     //	serialization::serialize_instance<IO::Mode::Write>(file, obj);
 
     //	// Write components manually
-    //	u32 n_components = static_cast<u32>(all_entities[i]->get_components().size());
+    //	u32 n_components = static_cast<u32>(all_entities[i]->GetComponents().size());
     //	write<u32>(file, n_components);
-    //	for (Component* comp : all_entities[i]->get_components())
+    //	for (Component* comp : all_entities[i]->GetComponents())
     //	{
     //		rttr::instance inst = comp;
     //		serialization::serialize_instance<IO::Mode::Write>(file, inst);

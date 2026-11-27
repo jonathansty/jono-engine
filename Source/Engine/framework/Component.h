@@ -5,41 +5,39 @@
 
 namespace framework
 {
-	class Entity;
+class Entity;
 
-	class ENGINE_API Component
-	{
-		friend class World;
+class ENGINE_API Component
+{
+    friend class World;
 
 #ifdef ENABLE_RTTR
-		RTTR_REGISTRATION_FRIEND
-		RTTR_ENABLE()
+    RTTR_REGISTRATION_FRIEND
+    RTTR_ENABLE()
 #endif
 
-	public:
-		Component();
+public:
+    Component();
 
-		virtual ~Component();
+    virtual ~Component();
 
-		virtual void on_attach(Entity* _ent) { _parent = _ent; }
-		virtual void on_detach(Entity* _ent) { _parent = nullptr; }
+    virtual void OnAttach(Entity* ent) { m_Parent = ent; }
+    virtual void OnDetach(Entity* ent) { m_Parent = nullptr; }
 
-		virtual void update(float dt) {}
-		virtual void render() {}
+    virtual void Update(float dt) {}
+    virtual void Render() {}
 
-		bool is_active() const { return _active; }
-		Entity* get_entity() const
-		{
-			return _parent;
-		}
+    bool IsActive() const { return m_Active; }
+    Entity* GetEntity() const
+    {
+        return m_Parent;
+    }
 
-	private:
-		bool _active;
-		Entity* _parent;
+private:
+    bool m_Active;
+    Entity* m_Parent;
 
+    friend class EntityDebugOverlay;
+};
 
-		friend class EntityDebugOverlay;
-
-	};
-
-}
+} // namespace framework

@@ -16,7 +16,7 @@ int EngineLoop::Run(cli::CommandLine cmdLine)
     MemoryTracker::init();
 
     // Create global singletons
-    // #TODO: Get rid of GameEngine instance 
+    // #TODO: Get rid of GameEngine instance
     GameEngine::Create();
     m_Engine = GameEngine::Instance();
 
@@ -24,7 +24,7 @@ int EngineLoop::Run(cli::CommandLine cmdLine)
     GlobalContext* ctx = GetGlobalContext();
     ctx->m_TypeManager = TypeManager::Instance();
 
-    // Construct the game from type 
+    // Construct the game from type
     AbstractGame* rawGame = ctx->m_TypeManager->CreateObject<AbstractGame>(m_GameType);
     m_Engine->m_Game = std::unique_ptr<AbstractGame>(rawGame);
     m_Engine->m_CommandLine = cmdLine;

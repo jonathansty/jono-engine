@@ -3,35 +3,39 @@
 
 class RTTIDebugOverlay : public DebugOverlay
 {
-
 public:
-	RTTIDebugOverlay() : DebugOverlay(false, "RTTIOverlay") {}
-	~RTTIDebugOverlay() {}
+    RTTIDebugOverlay()
+      : DebugOverlay(false, "RTTIOverlay") {}
+    ~RTTIDebugOverlay() {}
 
-	virtual void RenderOverlay() override
-	{
-		#ifdef ENABLE_RTTR
-		if (m_IsOpen)
-		{
-			ImGui::Begin("Types", &m_IsOpen);
+    virtual void RenderOverlay() override
+    {
+#ifdef ENABLE_RTTR
+        if (m_IsOpen)
+        {
+            ImGui::Begin("Types", &m_IsOpen);
 
-			using namespace rttr;
-			ImGui::Columns(5);
-			ImGui::Text("Key");
-			ImGui::NextColumn();
+            using namespace rttr;
+            ImGui::Columns(5);
+            ImGui::Text("Key");
+            ImGui::NextColumn();
 
-			ImGui::Text("Name");
-			ImGui::NextColumn();
+            ImGui::Text("Name");
+            ImGui::NextColumn();
 
-			ImGui::Text("Size");
-			ImGui::NextColumn();
+            ImGui::Text("Size");
+            ImGui::NextColumn();
 
-			ImGui::Text("IsClass"); ImGui::NextColumn(); ImGui::Text("IsArithmic"); ImGui::NextColumn();
+            ImGui::Text("IsClass");
+            ImGui::NextColumn();
+            ImGui::Text("IsArithmic");
+            ImGui::NextColumn();
 
-			ImGui::Separator();
+            ImGui::Separator();
 
-			// Loop over each type
-			std::for_each(rttr::type::get_types().begin(), rttr::type::get_types().end(), [](rttr::type const& info) {
+            // Loop over each type
+            std::for_each(rttr::type::get_types().begin(), rttr::type::get_types().end(), [](rttr::type const& info)
+                {
 				ImGui::Text("%u", (unsigned int)(info.get_id()));
 				ImGui::NextColumn();
 
@@ -47,10 +51,9 @@ public:
 
 				bool is_arithmetic = info.is_arithmetic();
 				ImGui::Checkbox("##is_arithmetic", &is_arithmetic);
-				ImGui::NextColumn();
-			});
-			ImGui::End();
-		}
-		#endif
-	}
+				ImGui::NextColumn(); });
+            ImGui::End();
+        }
+#endif
+    }
 };

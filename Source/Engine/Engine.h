@@ -1,6 +1,6 @@
 #pragma once
 
-#include "CLI/CLI.h" 
+#include "CLI/CLI.h"
 #include "Core/Core.h"
 
 #ifdef WIN64
@@ -20,7 +20,7 @@
 
 #include <wrl.h>
 using Microsoft::WRL::ComPtr;
-//using namespace D2D1;
+// using namespace D2D1;
 
 // libs used for Direct2D
 #pragma comment(lib, "dxgi.lib")
@@ -32,7 +32,7 @@ using Microsoft::WRL::ComPtr;
 
 #include <optick.h>
 
-//#pragma GCC diagnostic ignored "-Wpragma-pack"
+// #pragma GCC diagnostic ignored "-Wpragma-pack"
 
 #include <assimp/GltfMaterial.h>
 #include <assimp/material.h>

@@ -51,7 +51,7 @@ void PathFindingGame::ConfigureEngine(EngineCfg& settings)
 {
     settings.m_UseD2D = true;
     settings.m_UseD2DAA = true;
-    settings.m_MSAA = MSAAMode::MSAA_4x; 
+    settings.m_MSAA = MSAAMode::MSAA_4x;
     settings.m_UseD3D = false;
 }
 
@@ -188,9 +188,9 @@ void PathFindingGame::OnPaint2D(Graphics::D2DRenderContext& ctx)
     re.top = 0;
     re.bottom = s_frame_height;
 
-    //re.left = (s_counter)*s_frame_width;
-    //re.right = (s_counter + 1) * s_frame_width;
-    //ctx.draw_bitmap(m_Bitmap.get(), { 0, 0 }, re);
+    // re.left = (s_counter)*s_frame_width;
+    // re.right = (s_counter + 1) * s_frame_width;
+    // ctx.draw_bitmap(m_Bitmap.get(), { 0, 0 }, re);
 
     ctx.set_color(MK_COLOR(255, 0, 0, 255));
     ctx.draw_ellipse(0, 0, 50, 50);
@@ -211,7 +211,6 @@ void PathFindingGame::OnUpdate(double deltaTime)
     if (!GameEngine::Instance()->IsInputCaptured())
     {
         InputManager* input = GetGlobalContext()->m_InputManager;
-
 
         float2 pos = GameEngine::Instance()->GetMousePosInViewport();
         float4x4 view = hlslpp::mul(float4x4::translation(-m_ViewTranslation), float4x4::scale(m_Zoom));

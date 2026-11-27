@@ -4,7 +4,6 @@
 
 #include <shellapi.h>
 
-
 bool ContentBrowser::s_Show = true;
 
 std::string s_CurrentDirectory;
@@ -31,7 +30,6 @@ bool HasChildren(std::string dir)
             if (!(findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
                 continue;
 
-
             return true;
         } while (FindNextFileA(findHandle, &findData) != 0);
         FindClose(findHandle);
@@ -54,14 +52,14 @@ void BuildFileTree(std::string dir)
             if ((strcmp(findData.cFileName, ".") == 0) || (strcmp(findData.cFileName, "..") == 0))
                 continue;
 
-            if((findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) )
+            if ((findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
             {
                 bool bHasChildren = HasChildren(dir + "\\" + std::string(findData.cFileName));
                 bool bOpen = ImGui::TreeNodeEx(findData.cFileName, !bHasChildren ? ImGuiTreeNodeFlags_Leaf : ImGuiTreeNodeFlags_OpenOnDoubleClick);
 
                 std::string d = fmt::format("{}\\{}", dir, findData.cFileName);
                 s_dir = d;
-                if(ImGui::IsItemClicked())
+                if (ImGui::IsItemClicked())
                 {
                     LOG_INFO(Unknown, findData.cFileName);
                     s_CurrentDirectory = s_dir;
@@ -83,26 +81,20 @@ void BuildFileTree(std::string dir)
                     ImGui::EndPopup();
                 }
 
-
                 if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
                 {
                     ImGui::OpenPopup("dir_menu");
                 }
 
-                if(bOpen)
+                if (bOpen)
                 {
                     BuildFileTree(dir + "\\" + std::string(findData.cFileName));
                     ImGui::TreePop();
                 }
-
-
-
-
             }
         } while (FindNextFileA(findHandle, &findData) != 0);
         FindClose(findHandle);
     }
-
 }
 
 void ContentBrowser::Build(ImGuiID* dockID)
@@ -118,7 +110,6 @@ void ContentBrowser::Build(ImGuiID* dockID)
 
         std::vector<const char*> files;
 
-
         char cwd[MAX_PATH];
         GetCurrentDirectoryA(MAX_PATH, cwd);
         std::string root = std::string(cwd) + "\\Resources";
@@ -130,21 +121,17 @@ void ContentBrowser::Build(ImGuiID* dockID)
                 BuildFileTree(root);
                 ImGui::TreePop();
             }
-
-
         }
-
 
         ImGui::EndChild();
         ImGui::SameLine();
 
-        if(ImGui::BeginChild("Assets", ImVec2(800,0), false, ImGuiWindowFlags_AlwaysVerticalScrollbar))
+        if (ImGui::BeginChild("Assets", ImVec2(800, 0), false, ImGuiWindowFlags_AlwaysVerticalScrollbar))
         {
             ImGui::Text("DIR: %s", s_CurrentDirectory.c_str());
             ImGui::Spacing();
-            if(!s_CurrentDirectory.empty())
+            if (!s_CurrentDirectory.empty())
             {
-
                 char dir[MAX_PATH];
                 sprintf_s(dir, "%s\\*", s_CurrentDirectory.c_str());
                 WIN32_FIND_DATAA findData;
@@ -159,25 +146,25 @@ void ContentBrowser::Build(ImGuiID* dockID)
                             sprintf_s(tmp, "%s\\%s", s_CurrentDirectory.c_str(), findData.cFileName);
 
                             bool selected = false;
-                            if(strcmp(tmp, s_SelectedFile.c_str()) == 0)
+                            if (strcmp(tmp, s_SelectedFile.c_str()) == 0)
                             {
                                 selected = true;
                             }
 
-                            if(ImGui::Selectable(findData.cFileName, &selected))
+                            if (ImGui::Selectable(findData.cFileName, &selected))
                             {
                                 selected = true;
                                 s_SelectedFile = tmp;
                             }
 
-                            if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
                             {
                                 STARTUPINFOA startupInfo{};
                                 PROCESS_INFORMATION info{};
                                 ShellExecuteA(0, 0, tmp, 0, 0, SW_SHOW);
                             }
 
-                            if(ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+                            if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
                             {
                                 ImGui::OpenPopup("file_menu");
                                 s_SelectedFile = tmp;
@@ -192,14 +179,14 @@ void ContentBrowser::Build(ImGuiID* dockID)
         {
             ImGui::Text("File");
             ImGui::Separator();
-            if(ImGui::Selectable("Open"))
+            if (ImGui::Selectable("Open"))
             {
                 STARTUPINFOA startupInfo{};
                 PROCESS_INFORMATION info{};
                 ShellExecuteA(0, 0, s_SelectedFile.c_str(), 0, 0, SW_SHOW);
             }
 
-            if(ImGui::Selectable("Explore"))
+            if (ImGui::Selectable("Explore"))
             {
                 std::filesystem::path tmp = s_SelectedFile;
 
@@ -212,10 +199,9 @@ void ContentBrowser::Build(ImGuiID* dockID)
         ImGui::EndChild();
         ImGui::SameLine();
 
-
-        if(ImGui::BeginChild("File", ImVec2(200, 0), false, 0))
+        if (ImGui::BeginChild("File", ImVec2(200, 0), false, 0))
         {
-            if(!s_SelectedFile.empty())
+            if (!s_SelectedFile.empty())
             {
                 WIN32_FIND_DATAA findData;
                 HANDLE hFileHandle = FindFirstFileA(s_SelectedFile.c_str(), &findData);
@@ -225,13 +211,8 @@ void ContentBrowser::Build(ImGuiID* dockID)
                     ImGui::LabelText("Size", "%d (bytes)", fileSize);
                 }
             }
-
         }
         ImGui::EndChild();
-
     }
     ImGui::End();
-
-
-
 }

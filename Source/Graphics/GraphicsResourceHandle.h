@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-enum GraphicsResourceType : uint8_t 
+enum GraphicsResourceType : uint8_t
 {
     GRT_Texture,
     GRT_Buffer,
@@ -15,7 +15,7 @@ enum GraphicsResourceType : uint8_t
     GRT_RasterizerState,
     GRT_BlendState,
     GRT_DepthStencilState,
-    GRT_Max 
+    GRT_Max
 };
 static_assert(GraphicsResourceType::GRT_Max < 16);
 
@@ -108,6 +108,3 @@ struct SwapchainHandle : public GraphicsResourceHandle
         } data;
     };
 };
-
-
-

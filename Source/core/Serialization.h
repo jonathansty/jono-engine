@@ -10,58 +10,58 @@ namespace serialization
 template <typename T>
 inline void write(IO::IFileRef const& f, T const& obj)
 {
-	f->write((void*)&obj, sizeof(T));
+    f->write((void*)&obj, sizeof(T));
 }
 
 template <typename T>
 inline void write(IO::IFileRef const& f, Identifier<T> const& obj)
 {
-	T v = obj.get_hash();
-	f->write(&v, sizeof(T));
+    T v = obj.get_hash();
+    f->write(&v, sizeof(T));
 }
 
 template <typename T>
 inline void write(IO::IFileRef const& f, std::vector<T> const& obj)
 {
-	uint32_t size = obj.size();
-	f->write(&size, sizeof(uint32_t));
-	f->write((void*)obj.data(), sizeof(T));
+    uint32_t size = obj.size();
+    f->write(&size, sizeof(uint32_t));
+    f->write((void*)obj.data(), sizeof(T));
 }
 
 template <>
 inline void write(IO::IFileRef const& f, std::string const& obj)
 {
-	uint32_t size = static_cast<uint32_t>(obj.size());
-	f->write(&size, sizeof(uint32_t));
-	f->write((void*)obj.data(), sizeof(char) * size);
+    uint32_t size = static_cast<uint32_t>(obj.size());
+    f->write(&size, sizeof(uint32_t));
+    f->write((void*)obj.data(), sizeof(char) * size);
 }
 
 template <typename T>
 inline T read(IO::IFileRef const& f)
 {
-	T el{};
-	f->read((void*)&el, sizeof(T));
-	return el;
+    T el{};
+    f->read((void*)&el, sizeof(T));
+    return el;
 }
 
 inline Identifier64 read(IO::IFileRef const& f)
 {
-	u64 val;
-	f->read(&val, sizeof(u64));
-	return Identifier64(val);
+    u64 val;
+    f->read(&val, sizeof(u64));
+    return Identifier64(val);
 }
 
 template <>
 inline std::string read(IO::IFileRef const& f)
 {
-	uint32_t size;
-	f->read(&size, sizeof(uint32_t));
+    uint32_t size;
+    f->read(&size, sizeof(uint32_t));
 
-	char tmp[512];
-	memset(tmp, 0, sizeof(char) * 512);
-	assert(size < 512);
-	f->read((void*)tmp, sizeof(char) * size);
-	return tmp;
+    char tmp[512];
+    memset(tmp, 0, sizeof(char) * 512);
+    assert(size < 512);
+    f->read((void*)tmp, sizeof(char) * size);
+    return tmp;
 }
 
 // Writing of atomic types to binary
@@ -93,15 +93,15 @@ bool read_associative_container(IO::IFileRef const& file, rttr::instance obj);
 template <typename T, IO::Mode Enum>
 void serialize(IO::IFileRef const& file, T& obj)
 {
-	assert(file->is_binary());
-	if constexpr (Enum == IO::Mode::Read)
-	{
-		obj = read<T>(file);
-	}
-	else
-	{
-		write<T>(file, obj);
-	}
+    assert(file->is_binary());
+    if constexpr (Enum == IO::Mode::Read)
+    {
+        obj = read<T>(file);
+    }
+    else
+    {
+        write<T>(file, obj);
+    }
 }
 
 /// <summary>
@@ -114,90 +114,89 @@ void serialize(IO::IFileRef const& file, T& obj)
 template <IO::Mode Mode>
 bool serialize_instance(IO::IFileRef const& file, rttr::instance instance)
 {
-	assert(file->is_binary() && Mode == file->get_mode());
+    assert(file->is_binary() && Mode == file->get_mode());
 
-	// Read type hash of the instance
-	rttr::instance obj = instance.get_type().get_raw_type().is_wrapper() ? instance.get_wrapped_instance() : instance;
-	rttr::type t = obj.get_derived_type().get_raw_type();
+    // Read type hash of the instance
+    rttr::instance obj = instance.get_type().get_raw_type().is_wrapper() ? instance.get_wrapped_instance() : instance;
+    rttr::type t = obj.get_derived_type().get_raw_type();
 
-	u64 type_hash = Identifier64(t.get_name().begin()).get_hash();
-	serialize<u64, Mode>(file, type_hash);
+    u64 type_hash = Identifier64(t.get_name().begin()).get_hash();
+    serialize<u64, Mode>(file, type_hash);
 
-	u32 n_properties = static_cast<u32>(t.get_properties().size());
-	serialize<u32, Mode>(file, n_properties);
+    u32 n_properties = static_cast<u32>(t.get_properties().size());
+    serialize<u32, Mode>(file, n_properties);
 
-	// Make sure that the ID matches
-	Identifier64 id = Identifier64(t.get_name().begin());
-	assert(type_hash == id.get_hash());
+    // Make sure that the ID matches
+    Identifier64 id = Identifier64(t.get_name().begin());
+    assert(type_hash == id.get_hash());
 
-	bool handled_all_props = true;
+    bool handled_all_props = true;
 
-	auto it_prop = t.get_properties().begin();
-	for (u32 i = 0; i < n_properties; ++i)
-	{
-		// First use the property retrieved from the type. If we are
-		// writing we want to write the correct property, when
-		// reading this will get overriden with the right property from the file.
-		std::string name = it_prop->get_name().begin();
-		serialize<std::string, Mode>(file, name);
+    auto it_prop = t.get_properties().begin();
+    for (u32 i = 0; i < n_properties; ++i)
+    {
+        // First use the property retrieved from the type. If we are
+        // writing we want to write the correct property, when
+        // reading this will get overriden with the right property from the file.
+        std::string name = it_prop->get_name().begin();
+        serialize<std::string, Mode>(file, name);
 
-		// Check that our runtime type contains the property
-		rttr::property prop = t.get_property(name);
-		if (!prop.is_valid())
-		{
-			continue;
-		}
+        // Check that our runtime type contains the property
+        rttr::property prop = t.get_property(name);
+        if (!prop.is_valid())
+        {
+            continue;
+        }
 
-		// todo(jonathan): refactor this code to possibly not have constexprs in this function
-		rttr::type const& t_prop = prop.get_type();
+        // todo(jonathan): refactor this code to possibly not have constexprs in this function
+        rttr::type const& t_prop = prop.get_type();
 
-		// Deal with reading
-		if constexpr (Mode == IO::Mode::Read)
-		{
-			rttr::variant value = prop.get_value(obj);
+        // Deal with reading
+        if constexpr (Mode == IO::Mode::Read)
+        {
+            rttr::variant value = prop.get_value(obj);
 
-			if (read_atomic_types(file, value))
-			{
-			}
-			else if (read_container(file, value))
-			{
-			}
-			else if (read_instance(file, value))
-			{
-			}
+            if (read_atomic_types(file, value))
+            {
+            }
+            else if (read_container(file, value))
+            {
+            }
+            else if (read_instance(file, value))
+            {
+            }
 
-			if (value.is_valid() && value.convert(t_prop))
-			{
-				prop.set_value(obj, value);
-			}
-		}
+            if (value.is_valid() && value.convert(t_prop))
+            {
+                prop.set_value(obj, value);
+            }
+        }
 
-		// Deal with writing
-		if constexpr (Mode == IO::Mode::Write)
-		{
-			rttr::variant prop_value = prop.get_value(obj);
-			if (write_atomic_types(file, prop_value))
-			{
-			}
-			else if (write_container(file, prop_value))
-			{
-			}
-			else if (write_instance(file, prop_value))
-			{
-			}
-			else
-			{
-				handled_all_props = false;
-				fmt::print("Failed to handle property \"{}\"!", prop.get_name().begin());
-			}
-		}
+        // Deal with writing
+        if constexpr (Mode == IO::Mode::Write)
+        {
+            rttr::variant prop_value = prop.get_value(obj);
+            if (write_atomic_types(file, prop_value))
+            {
+            }
+            else if (write_container(file, prop_value))
+            {
+            }
+            else if (write_instance(file, prop_value))
+            {
+            }
+            else
+            {
+                handled_all_props = false;
+                fmt::print("Failed to handle property \"{}\"!", prop.get_name().begin());
+            }
+        }
 
-		++it_prop;
-	}
+        ++it_prop;
+    }
 
-	return handled_all_props;
+    return handled_all_props;
 }
 
 } // namespace serialization
 #endif
-

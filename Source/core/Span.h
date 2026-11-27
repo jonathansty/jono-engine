@@ -4,36 +4,31 @@ template <typename T>
 class Span
 {
 public:
-
     Span(std::initializer_list<T> data)
       : m_Data(data.begin())
       , m_Length(data.size())
     {
-    
     }
 
     // Array conversions
-    template<size_t N>
+    template <size_t N>
     Span(std::array<T, N>& v)
       : m_Data(v.data())
       , m_Length(v.size())
     {
     }
 
-    template<size_t N>
+    template <size_t N>
     Span(T (&obj)[N])
       : m_Data(obj)
       , m_Length(N)
     {
     }
-    
-
 
     Span(std::vector<T>& v)
-        : m_Data(v.data())
-        , m_Length(v.size())
+      : m_Data(v.data())
+      , m_Length(v.size())
     {
-    
     }
 
     Span(T* data, size_t length)
@@ -62,7 +57,7 @@ public:
         return m_Data + m_Length;
     }
 
-    T* data() 
+    T* data()
     {
         return const_cast<T*>(m_Data);
     }
@@ -79,7 +74,7 @@ public:
         return const_cast<T&>(m_Data[idx]);
     }
 
-    template< std::enable_if<std::is_const<T>::value>>
+    template <std::enable_if<std::is_const<T>::value>>
     T const& operator[](size_t idx) const
     {
         ASSERT(idx < m_Length);
@@ -88,9 +83,7 @@ public:
 
     size_t size() const { return m_Length; }
 
-
 private:
     const T* m_Data;
     size_t m_Length;
 };
-

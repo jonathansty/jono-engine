@@ -12,7 +12,6 @@ template <typename T>
 class SlotVector
 {
 public:
-
     T& Get(SlotHandle const& h)
     {
         ASSERT(m_Generations[h.id] == h.gen);
@@ -27,7 +26,7 @@ public:
 
     void Grow(size_t size)
     {
-        if(m_Generations.size() < size)
+        if (m_Generations.size() < size)
         {
             m_Generations.resize(size);
             m_Storage.resize(size);
@@ -74,7 +73,6 @@ public:
             return m_Storage.at(h.id) != nullptr;
         }
         return false;
-    
     }
     bool Erase(SlotHandle h)
     {
@@ -93,4 +91,3 @@ private:
     std::vector<uint16_t> m_Generations;
     std::vector<T> m_Storage;
 };
-

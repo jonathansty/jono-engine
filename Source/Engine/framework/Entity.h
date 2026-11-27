@@ -2,160 +2,158 @@
 
 #include "core/Types.h"
 
-
 #include "framework/World.h"
 
 #ifdef ENABLE_RTTR
 // Component versioning helper
 #include <rttr/registration>
-struct Versioning {
-	static rttr::detail::metadata version(uint32_t id) {
-		return rttr::detail::metadata(Versioning::get_key(), id);
-	}
+struct Versioning
+{
+    static rttr::detail::metadata version(uint32_t id)
+    {
+        return rttr::detail::metadata(Versioning::get_key(), id);
+    }
 
-	static const char* get_key() { return "version"; }
+    static const char* get_key() { return "version"; }
 };
 #endif
-
 
 namespace framework
 {
 
-	class EntityDebugOverlay;
-	class Component;
+class EntityDebugOverlay;
+class Component;
 
-	class ENGINE_API Entity
-	{
-		#ifdef ENABLE_RTTR
-		RTTR_REGISTRATION_FRIEND;
-		#endif
-		friend class World;
+class ENGINE_API Entity
+{
+#ifdef ENABLE_RTTR
+    RTTR_REGISTRATION_FRIEND;
+#endif
+    friend class World;
 
-	public:
-		Entity();
-		explicit Entity(float2 pos);
-		explicit Entity(float3 pos);
+public:
+    Entity();
+    explicit Entity(float2 pos);
+    explicit Entity(float3 pos);
 
-		virtual ~Entity();
+    virtual ~Entity();
 
-		// Helper to update the entire entities and it's component
-		// #TODO: This should be managed by systems instead
-		virtual void update(float dt);
+    // Helper to update the entire entities and it's component
+    // #TODO: This should be managed by systems instead
+    virtual void Update(float dt);
 
-		// Create a component from a type
-		#ifdef ENABLE_RTTR
-		Component* create_component(rttr::type const& t);
+// Create a component from a type
+#ifdef ENABLE_RTTR
+    Component* CreateComponent(rttr::type const& t);
 
+    Component* GetComponent(rttr::type const& t) const;
+#endif
 
-		Component* get_component(rttr::type const& t) const;
-		#endif
+    template <typename T, typename... Args>
+    T* CreateComponent(Args... args);
 
-		template<typename T, typename...Args>
-		T* create_component( Args...args);
+    void AddComponent(Component* component);
 
-		void add_component(Component* component);
+    std::vector<Component*> GetComponents() const { return m_Components; }
 
-		std::vector<Component*> get_components() const { return _components; }
+    template <typename T>
+    T* GetComponent() const;
 
-		template<typename T>
-		T* get_component() const;
+    void SetLocalPosition(float4 pos);
+    void SetLocalPosition(float3 pos);
+    void SetLocalPosition(float2 pos);
+    void SetLocalPosition(float x, float y);
 
-		void set_local_position(float4 pos);
-		void set_local_position(float3 pos);
-		void set_local_position(float2 pos);
-		void set_local_position(float x, float y);
+    void SetLocalScale(float3 scale);
 
-		void set_local_scale(float3 scale);
+    void SetRotation(float angle);
+    void SetRotation(hlslpp::quaternion quat);
 
-		void set_rotation(float angle);
-		void set_rotation(hlslpp::quaternion quat);
+    hlslpp::quaternion const& GetRotation() const { return m_Rot; }
 
-		hlslpp::quaternion const& get_rotation() const { return _rot; }
+    hlslpp::float4 GetLocalPosition() const;
+    hlslpp::float4 GetWorldPosition() const;
+    hlslpp::float4x4 GetLocalTransform() const;
+    hlslpp::float4x4 GetWorldTransform() const;
 
-		hlslpp::float4 get_local_position() const;
-		hlslpp::float4 get_world_position() const;
-		hlslpp::float4x4 get_local_transform() const;
-		hlslpp::float4x4 get_world_transform() const;
+    void SetName(std::string const& name)
+    {
+        m_Name = name;
+    }
 
-		void set_name(std::string const& name)
-		{
-			_name = name;
-		}
+    const char* GetName() const
+    {
+        return m_Name.c_str();
+    }
 
-		const char* get_name() const
-		{
-			return _name.c_str();
-		}
+    friend class EntityDebugOverlay;
 
+    Identifier64 GetId() const { return m_Id; }
+    EntityHandle GetParent() const { return m_Parent; }
 
-		friend class EntityDebugOverlay;
+protected:
+    std::string m_Name;
+    Identifier64 m_Id;
+    EntityHandle m_Parent;
 
-		Identifier64 get_id() const { return _id; }
-		EntityHandle get_parent() const { return _parent; }
-	protected:
-		std::string _name;
-		Identifier64 _id;
-		EntityHandle _parent;
+    std::vector<EntityHandle> m_Children;
+    std::vector<Component*> m_Components;
 
-		std::vector<EntityHandle> _children;
-		std::vector<Component*> _components;
+    hlslpp::quaternion m_Rot;
 
-		hlslpp::quaternion _rot;
+    WrapperFloat4 GetPos()
+    {
+        return { m_Pos };
+    };
 
-		WrapperFloat4 get_pos() {
-			return { _pos };
-		};
+    void SetPos(WrapperFloat4 pos)
+    {
+        m_Pos = pos;
+    };
 
-		void set_pos(WrapperFloat4 pos) {
-			_pos = pos;
-		};
+    WrapperFloat3 GetScale() const
+    {
+        return { m_Scale };
+    };
 
-		WrapperFloat3 get_scale() const {
-			return { _scale };
-		};
+    void SetScale(WrapperFloat3 v)
+    {
+        m_Scale = v;
+    };
 
-		void set_scale(WrapperFloat3 v) {
-			_scale = v;
-		};
+    WrapperQuat GetRotEuler() const
+    {
+        return { m_Rot };
+    };
+    void SetRotEuler(WrapperQuat v)
+    {
+        //_rot_euler = v;
+        // m_Rot = hlslpp::euler({ _rot_euler.x, _rot_euler.y, _rot_euler.z });
+        m_Rot = v.value;
+    };
 
-		WrapperQuat get_rot_euler() const {
-			return { _rot };
-		};
-		void set_rot_euler(WrapperQuat v) {
-			//_rot_euler = v;
-			//_rot = hlslpp::euler({ _rot_euler.x, _rot_euler.y, _rot_euler.z });
-			_rot = v.value;
-		};
+    hlslpp::float4 m_Pos;
+    hlslpp::float3 m_Scale;
+};
 
+template <typename T, typename... Args>
+T* Entity::CreateComponent(Args... args)
+{
+    T* comp = new T(args...);
+    m_Components.push_back(comp);
 
+    comp->OnAttach(this);
 
-		hlslpp::float4 _pos;
-		hlslpp::float3 _scale;
-
-	};
-
-	template<typename T, typename...Args>
-	T* Entity::create_component(Args...args)
-	{
-		T* comp = new T(args...);
-		_components.push_back(comp);
-
-		comp->on_attach(this);
-
-		return comp;
-	}
-
-
-	#ifdef ENABLE_RTTR
-	template<typename T>
-	T* Entity::get_component() const
-	{
-		rttr::type const& info = rttr::type::get<T>();
-		return static_cast<T*>(get_component(info));
-	}
-	#endif
-
-
-
-
+    return comp;
 }
+
+#ifdef ENABLE_RTTR
+template <typename T>
+T* Entity::GetComponent() const
+{
+    rttr::type const& info = rttr::type::get<T>();
+    return static_cast<T*>(GetComponent(info));
+}
+#endif
+
+} // namespace framework

@@ -4,5 +4,5 @@
 static GlobalContext g_GlobalContext{};
 GlobalContext* GetGlobalContext()
 {
-	return &g_GlobalContext;
+    return &g_GlobalContext;
 }

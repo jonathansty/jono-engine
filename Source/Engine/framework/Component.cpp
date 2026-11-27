@@ -6,14 +6,13 @@
 
 using namespace framework;
 
-RTTR_REGISTRATION 
+RTTR_REGISTRATION
 {
-	using namespace rttr;
-	registration::class_<Component>("Component")
-		.constructor<>()(
-				rttr::policy::ctor::as_raw_ptr
-		)
-		.property("Active", &Component::_active);
+    using namespace rttr;
+    registration::class_<Component>("Component")
+        .constructor<>()(
+            rttr::policy::ctor::as_raw_ptr)
+        .property("Active", &Component::m_Active);
 }
 #endif
 
@@ -24,9 +23,8 @@ Component::~Component()
 }
 
 Component::Component()
-		: _active(true)
-		, _parent(nullptr)
+  : m_Active(true)
+  , m_Parent(nullptr)
 {
 }
-}
-
+} // namespace framework

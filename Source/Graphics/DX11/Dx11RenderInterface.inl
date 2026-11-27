@@ -2,7 +2,7 @@
 
 void Dx11RenderContext::IASetIndexBuffer(GraphicsResourceHandle const& buffer, DXGI_FORMAT format, uint32_t offset)
 {
-    if(buffer == GraphicsResourceHandle::Invalid())
+    if (buffer == GraphicsResourceHandle::Invalid())
     {
         m_Context->IASetIndexBuffer(nullptr, format, offset);
     }
@@ -14,7 +14,7 @@ void Dx11RenderContext::IASetIndexBuffer(GraphicsResourceHandle const& buffer, D
 
 void Dx11RenderContext::IASetInputLayout(GraphicsResourceHandle const& inputLayout)
 {
-    if(m_PrevRenderState.InputLayout != inputLayout)
+    if (m_PrevRenderState.InputLayout != inputLayout)
     {
         m_Context->IASetInputLayout(owner->GetRawInputLayout(inputLayout));
     }
@@ -30,19 +30,18 @@ void Dx11RenderContext::SetScissorRects(Span<Rect> rects)
 {
     D3D11_RECT dx11r[16];
     size_t numRects = std::min<size_t>(16, rects.size());
-    for (size_t i =0; i < numRects; ++i)
+    for (size_t i = 0; i < numRects; ++i)
     {
         Rect const& r = rects[i];
-        dx11r[i] = D3D11_RECT{ 
+        dx11r[i] = D3D11_RECT{
             (LONG)r.topLeftX,
             (LONG)r.topLeftY,
             (LONG)r.bottomRightX,
-            (LONG)r.bottomRightY 
+            (LONG)r.bottomRightY
         };
     }
     m_Context->RSSetScissorRects((UINT)numRects, dx11r);
 }
-
 
 void Dx11RenderContext::IASetPrimitiveTopology(PrimitiveTopology topology)
 {
@@ -113,7 +112,7 @@ inline void Dx11RenderContext::SetViewports(Span<Viewport> vps)
 
 void Dx11RenderContext::IASetVertexBuffers(uint32_t startSlot, Span<GraphicsResourceHandle const> buffers, Span<UINT const> strides, Span<UINT const> offsets)
 {
-    if(buffers.size() == 0)
+    if (buffers.size() == 0)
     {
         m_Context->IASetVertexBuffers(0, 0, nullptr, nullptr, nullptr);
     }
@@ -122,7 +121,7 @@ void Dx11RenderContext::IASetVertexBuffers(uint32_t startSlot, Span<GraphicsReso
         // #TODO: Set as an array rather than each buffer independently
         uint32_t slot = startSlot;
         size_t j = 0;
-        for(GraphicsResourceHandle const& handle : buffers)
+        for (GraphicsResourceHandle const& handle : buffers)
         {
             UINT rawStrides = strides[j];
             UINT rawOffsets = offsets[j];
@@ -151,4 +150,3 @@ void Dx11RenderContext::Draw(uint32_t vertexCount, uint32_t vertexStartLocation)
 {
     m_Context->Draw(vertexCount, vertexStartLocation);
 }
-

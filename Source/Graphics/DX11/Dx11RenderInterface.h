@@ -6,31 +6,29 @@
 #include "GraphicsResourceHandle.h"
 #include "ShaderStage.h"
 
-using BufferDesc          = D3D11_BUFFER_DESC;
+using BufferDesc = D3D11_BUFFER_DESC;
 using SubresourceData = D3D11_SUBRESOURCE_DATA;
-using SrvDesc             = D3D11_SHADER_RESOURCE_VIEW_DESC;
-using UavDesc             = D3D11_UNORDERED_ACCESS_VIEW_DESC;
-using DsvDesc             = D3D11_DEPTH_STENCIL_VIEW_DESC;
-using InputLayoutDesc     = std::vector<D3D11_INPUT_ELEMENT_DESC>;
-using SamplerStateDesc    = D3D11_SAMPLER_DESC;
+using SrvDesc = D3D11_SHADER_RESOURCE_VIEW_DESC;
+using UavDesc = D3D11_UNORDERED_ACCESS_VIEW_DESC;
+using DsvDesc = D3D11_DEPTH_STENCIL_VIEW_DESC;
+using InputLayoutDesc = std::vector<D3D11_INPUT_ELEMENT_DESC>;
+using SamplerStateDesc = D3D11_SAMPLER_DESC;
 using RasterizerStateDesc = D3D11_RASTERIZER_DESC;
-using BlendStateDesc      = D3D11_BLEND_DESC;
-using DepthStencilDesc    = D3D11_DEPTH_STENCIL_DESC;
-using Texture1DDesc       = D3D11_TEXTURE1D_DESC;
-using Texture2DDesc       = D3D11_TEXTURE2D_DESC;
-using Texture3DDesc       = D3D11_TEXTURE3D_DESC;
+using BlendStateDesc = D3D11_BLEND_DESC;
+using DepthStencilDesc = D3D11_DEPTH_STENCIL_DESC;
+using Texture1DDesc = D3D11_TEXTURE1D_DESC;
+using Texture2DDesc = D3D11_TEXTURE2D_DESC;
+using Texture3DDesc = D3D11_TEXTURE3D_DESC;
 using RtvDesc = D3D11_RENDER_TARGET_VIEW_DESC;
 using SwapChainDesc = DXGI_SWAP_CHAIN_DESC;
-
 
 struct Viewport
 {
     Viewport() = default;
 
     Viewport(float x, float y, float width, float height)
-        : x(x), y(y), width(width), height(height), minZ(0.0f), maxZ(1.0f)
+      : x(x), y(y), width(width), height(height), minZ(0.0f), maxZ(1.0f)
     {
-    
     }
     float x;
     float y;
@@ -40,7 +38,7 @@ struct Viewport
     float maxZ;
 };
 
-template<typename T>
+template <typename T>
 struct TRect
 {
     T topLeftX;
@@ -65,7 +63,6 @@ struct ComputeItem
     uint32_t dispatchZ = 1;
 };
 
-
 namespace Graphics
 {
 class Renderer;
@@ -81,7 +78,7 @@ enum class PrimitiveTopology
 
 inline D3D11_PRIMITIVE_TOPOLOGY Dx11GetPrimitiveTopology(PrimitiveTopology topology)
 {
-    switch(topology)
+    switch (topology)
     {
         case PrimitiveTopology::TriangleList:
             return D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -99,7 +96,7 @@ inline D3D11_PRIMITIVE_TOPOLOGY Dx11GetPrimitiveTopology(PrimitiveTopology topol
     return D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
 }
 
-struct Dx11RenderContext 
+struct Dx11RenderContext
 {
     inline void IASetIndexBuffer(GraphicsResourceHandle const& buffer, DXGI_FORMAT format, uint32_t offset);
     inline void IASetVertexBuffers(uint32_t startSlot, Span<GraphicsResourceHandle const> buffers, Span<UINT const> strides, Span<UINT const> offsets);
@@ -118,7 +115,7 @@ struct Dx11RenderContext
     inline void OMSetDepthStencilState(GraphicsResourceHandle dss, uint32_t stencilRef = 0);
     inline void OMSetBlendState(GraphicsResourceHandle bs, std::array<float, 4> blendFactor = {}, uint32_t sampleMask = 0x0);
 
-    inline void DrawIndexed(uint32_t indexCount, uint32_t indexOffset, uint32_t vertexOffset);  
+    inline void DrawIndexed(uint32_t indexCount, uint32_t indexOffset, uint32_t vertexOffset);
     inline void Draw(uint32_t vertexCount, uint32_t vertexStartLocation);
 
     void ClearTargets(GraphicsResourceHandle rtv, GraphicsResourceHandle dsv, float4 color, uint32_t clearFlags, float depth, uint8_t stencil);
@@ -131,7 +128,7 @@ struct Dx11RenderContext
     void SetConstantBuffers(ShaderStage stage, uint32_t startSlot, Span<GraphicsResourceHandle> buffers);
 
     void* Map(GraphicsResourceHandle buffer);
-    void  Unmap(GraphicsResourceHandle buffer);
+    void Unmap(GraphicsResourceHandle buffer);
 
     void BeginFrame();
     void EndFrame();
@@ -176,12 +173,10 @@ class Dx11RenderInterface : public IRenderInterface
 public:
     Dx11RenderInterface()
     {
-    
     }
 
-    ~Dx11RenderInterface() 
+    ~Dx11RenderInterface()
     {
-    
     }
     void Init();
     void Shutdown();
@@ -216,7 +211,7 @@ public:
 
     void ReleaseResource(GraphicsResourceHandle& h);
 
-    Dx11RenderContext& BeginContext() 
+    Dx11RenderContext& BeginContext()
     {
         m_ActiveRenderContext.owner = this;
         m_ActiveRenderContext.m_Context = m_Context.Get();
@@ -225,7 +220,7 @@ public:
 
     void FlushContext(Dx11RenderContext& ctx)
     {
-        //m_Context->Flush();
+        // m_Context->Flush();
         ctx.Flush();
     }
 
@@ -235,8 +230,8 @@ public:
         m_Context->Flush();
     }
 
-
-    template<typename T> T* GetRawResourceAs(GraphicsResourceHandle h)
+    template <typename T>
+    T* GetRawResourceAs(GraphicsResourceHandle h)
     {
         if (h.Invalid())
             return nullptr;
@@ -252,7 +247,7 @@ public:
             case GRT_ShaderResourceView:
                 return reinterpret_cast<T*>(m_SRVs.Get(slotHandle).Get());
             case GRT_DepthStencilView:
-                return reinterpret_cast<T*> (m_DSVs.Get(slotHandle).Get());
+                return reinterpret_cast<T*>(m_DSVs.Get(slotHandle).Get());
             case GRT_UnorderedAccessView:
                 return reinterpret_cast<T*>(m_UAVs.Get(slotHandle).Get());
             case GRT_InputLayout:
@@ -283,20 +278,19 @@ public:
         return m_Context.Get();
     }
 
-    bool ImGui_Init() 
+    bool ImGui_Init()
     {
         extern bool ImGui_ImplDX11_Init(ID3D11Device * device, ID3D11DeviceContext * device_context);
         return ImGui_ImplDX11_Init(m_Device.Get(), m_Context.Get());
     }
 
 private:
-
     ID3D11Resource* GetRawResource(GraphicsResourceHandle h) const
     {
         if (!h)
             return nullptr;
 
-        switch(h.data.type)
+        switch (h.data.type)
         {
             case GRT_Texture:
                 return m_Resources.Get({ h.data.id, h.data.gen }).Get();
@@ -313,7 +307,7 @@ private:
         return nullptr;
     }
     ID3D11Buffer* GetRawBuffer(GraphicsResourceHandle h) const
-    { 
+    {
         if (!h)
             return nullptr;
 
@@ -383,9 +377,7 @@ private:
         return static_cast<ID3D11Texture2D*>(m_Resources.Get({ h.data.id, h.data.gen }).Get());
     }
 
-
 private:
-
     ComPtr<ID3D11Device> m_Device;
     ComPtr<ID3D11DeviceContext> m_Context;
     ComPtr<IDXGIFactory> m_Factory;
@@ -406,7 +398,6 @@ private:
     SlotVector<ComPtr<IDXGISwapChain>> m_SwapChains;
 
     Dx11RenderContext m_ActiveRenderContext;
-
 };
 
 #include "Dx11RenderInterface.inl"

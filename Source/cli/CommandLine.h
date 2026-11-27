@@ -13,7 +13,7 @@ CLI_API void split_string(std::string_view const& in, std::string_view const& de
 
 CLI_API void split_lines(std::string_view const& in, std::vector<std::string_view>& lines);
 
-} // namespace helpers
+} // namespace Helpers
 
 namespace cli
 {

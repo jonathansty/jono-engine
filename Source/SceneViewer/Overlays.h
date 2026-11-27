@@ -3,27 +3,28 @@
 #include "Framework/framework.h"
 #include "Debug/OverlayManager.h"
 
-namespace framework {
+namespace framework
+{
 
 class EntityDebugOverlay final : public DebugOverlay
 {
 public:
-	EntityDebugOverlay(framework::World* world);
-	~EntityDebugOverlay() {}
+    EntityDebugOverlay(framework::World* world);
+    ~EntityDebugOverlay() {}
 
-	void render_tree(framework::EntityHandle ent);
+    void render_tree(framework::EntityHandle ent);
 
-	#ifdef ENABLE_RTTR
-	void render_object(rttr::instance& obj);
-	#endif
+#ifdef ENABLE_RTTR
+    void render_object(rttr::instance& obj);
+#endif
 
-	virtual void RenderOverlay() override;
+    virtual void RenderOverlay() override;
 
-	virtual void RenderViewport() override;
+    virtual void RenderViewport() override;
 
 private:
-	framework::EntityHandle _selected;
-	framework::World* _world;
+    framework::EntityHandle _selected;
+    framework::World* _world;
 };
 
-}
+} // namespace framework

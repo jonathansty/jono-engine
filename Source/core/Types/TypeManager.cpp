@@ -8,13 +8,13 @@ TypeManager::TypeManager()
 
 TypeMetaData* TypeManager::FindType(std::string_view const& name)
 {
-	// Force a copy here
-	std::string n = std::string(name);
-	if (auto it = m_Types.find(n); it != m_Types.end())
-	{
-		return &it->second;
-	}
-	return nullptr;
+    // Force a copy here
+    std::string n = std::string(name);
+    if (auto it = m_Types.find(n); it != m_Types.end())
+    {
+        return &it->second;
+    }
+    return nullptr;
 }
 
 void* TypeManager::SerializeObject(std::string_view const& typePath, IFileStream* data)
@@ -42,7 +42,6 @@ void* TypeManager::SerializeObject(std::string_view const& typePath, void* dst, 
     }
     return nullptr;
 }
-
 
 TypeManager::~TypeManager()
 {

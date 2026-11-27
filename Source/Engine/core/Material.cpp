@@ -13,114 +13,114 @@
 
 #include "Parsing/Yaml.h"
 
- Material::Material()
-		: _double_sided(false)
-		, _vertex_shader()
-		, _pixel_shader()
-		, _debug_pixel_shader()
-		, _textures()
+Material::Material()
+  : _double_sided(false)
+  , _vertex_shader()
+  , _pixel_shader()
+  , _debug_pixel_shader()
+  , _textures()
 {
 }
 
 std::unique_ptr<Material> Material::create(Graphics::ShaderRef const& vertex_shader, Graphics::ShaderRef const& pixel_shader, u32 initialDataSize, void* initialData)
 {
-	auto obj = std::make_unique<Material>();
-	obj->_vertex_shader = vertex_shader;
-	obj->_pixel_shader = pixel_shader;
+    auto obj = std::make_unique<Material>();
+    obj->_vertex_shader = vertex_shader;
+    obj->_pixel_shader = pixel_shader;
 
-	// For now each material has it's own constant buffer
-	obj->_material_cb = ConstantBuffer::create(GetRI(), initialDataSize, false, BufferUsage::Default, initialData);
+    // For now each material has it's own constant buffer
+    obj->_material_cb = ConstantBuffer::create(GetRI(), initialDataSize, false, BufferUsage::Default, initialData);
 
-	return obj;
+    return obj;
 }
 
 std::unique_ptr<Material> Material::load(std::string const& path)
 {
-	IO::IFileRef file = IO::get()->OpenFile(path.c_str(), IO::Mode::Read, false);
-	if(file)
-	{
-		yaml::Document doc = yaml::Document(path.c_str());
-		Yaml::Node root = doc.GetRoot();
+    IO::IFileRef file = IO::get()->OpenFile(path.c_str(), IO::Mode::Read, false);
+    if (file)
+    {
+        yaml::Document doc = yaml::Document(path.c_str());
+        Yaml::Node root = doc.GetRoot();
 
-		using namespace tinyxml2;
-		if(doc.IsValid())
-		{
-			using namespace Graphics;
-			//XMLElement* root = document.FirstChildElement("material");
-			//XMLElement* infoNode = root->FirstChildElement("info");
-			//XMLElement* definesNode = root->FirstChildElement("defines");
-			//XMLElement* parametersNode = root->FirstChildElement("parameters");
-			//XMLElement* texturesNode = root->FirstChildElement("textures");
+        using namespace tinyxml2;
+        if (doc.IsValid())
+        {
+            using namespace Graphics;
+            // XMLElement* root = document.FirstChildElement("material");
+            // XMLElement* infoNode = root->FirstChildElement("info");
+            // XMLElement* definesNode = root->FirstChildElement("defines");
+            // XMLElement* parametersNode = root->FirstChildElement("parameters");
+            // XMLElement* texturesNode = root->FirstChildElement("textures");
 
-			Yaml::Node infoNode = root["info"];
-			std::string name = infoNode["name"].As<std::string>();
+            Yaml::Node infoNode = root["info"];
+            std::string name = infoNode["name"].As<std::string>();
 
-			Yaml::Node shadersNode = root["shaders"];
-			std::string pixel_path = shadersNode["opaque"].As<std::string>();
-			std::string debug_pixel_path = shadersNode["debug"].As<std::string>();
-			std::string vertex_shader_path = shadersNode["vertex"].As<std::string>();
-			bool double_sided = infoNode["double_sided"].As<bool>();
+            Yaml::Node shadersNode = root["shaders"];
+            std::string pixel_path = shadersNode["opaque"].As<std::string>();
+            std::string debug_pixel_path = shadersNode["debug"].As<std::string>();
+            std::string vertex_shader_path = shadersNode["vertex"].As<std::string>();
+            bool double_sided = infoNode["double_sided"].As<bool>();
 
-			ShaderCompiler::CompileParameters params{};
-			params.entry_point = "main";
+            ShaderCompiler::CompileParameters params{};
+            params.entry_point = "main";
 
-			Yaml::Node im = root["defines"];
-			if (im.Size())
-			{
-				for (auto it = im.Begin(); it != im.End(); it++)
-				{
-					std::string define = (*it).second["id"].As<std::string>();
-					std::string value = (*it).second["value"].As<std::string>();
-					params.defines.push_back({ define, value });
-				}
-			}
-			params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
-			params.stage = ShaderStage::Pixel;
+            Yaml::Node im = root["defines"];
+            if (im.Size())
+            {
+                for (auto it = im.Begin(); it != im.End(); it++)
+                {
+                    std::string define = (*it).second["id"].As<std::string>();
+                    std::string value = (*it).second["value"].As<std::string>();
+                    params.defines.push_back({ define, value });
+                }
+            }
+            params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
+            params.stage = ShaderStage::Pixel;
 
-			std::vector<u8> pixel_bytecode;
-			std::vector<u8> vertex_bytecode;
-			std::vector<u8> debug_bytecode;
+            std::vector<u8> pixel_bytecode;
+            std::vector<u8> vertex_bytecode;
+            std::vector<u8> debug_bytecode;
 
-			// Get pixel shader
-			ShaderCreateParams create_params{};
-			create_params.params = params;
-			create_params.path = IO::get()->ResolvePath(pixel_path);
-			auto pixel_shader = ShaderCache::Instance()->find_or_create(create_params);
+            // Get pixel shader
+            ShaderCreateParams create_params{};
+            create_params.params = params;
+            create_params.path = IO::get()->ResolvePath(pixel_path);
+            auto pixel_shader = ShaderCache::Instance()->find_or_create(create_params);
 
-			create_params.params = params;
-			create_params.path = IO::get()->ResolvePath(debug_pixel_path);
-			auto debug_shader = ShaderCache::Instance()->find_or_create(create_params);
+            create_params.params = params;
+            create_params.path = IO::get()->ResolvePath(debug_pixel_path);
+            auto debug_shader = ShaderCache::Instance()->find_or_create(create_params);
 
-			create_params.params.stage = ShaderStage::Vertex;
-			create_params.path = IO::get()->ResolvePath(vertex_shader_path);
-			auto vertex_shader = ShaderCache::Instance()->find_or_create(create_params);
+            create_params.params.stage = ShaderStage::Vertex;
+            create_params.path = IO::get()->ResolvePath(vertex_shader_path);
+            auto vertex_shader = ShaderCache::Instance()->find_or_create(create_params);
 
-			if (!pixel_shader)
-			{
-				pixel_shader = Graphics::get_error_shader_px();
-				LOG_ERROR(Graphics, "Failed to find base pixel shader. Using error shader.");
-			}
+            if (!pixel_shader)
+            {
+                pixel_shader = Graphics::get_error_shader_px();
+                LOG_ERROR(Graphics, "Failed to find base pixel shader. Using error shader.");
+            }
 
-			if (!vertex_shader)
-			{
-				vertex_shader = Graphics::get_error_shader_vx();
-				LOG_ERROR(Graphics, "Failed to find base vertex shader. Using error shader.");
-			}
+            if (!vertex_shader)
+            {
+                vertex_shader = Graphics::get_error_shader_vx();
+                LOG_ERROR(Graphics, "Failed to find base vertex shader. Using error shader.");
+            }
 
-			if (!debug_shader)
-			{
-				debug_shader = Graphics::get_error_shader_px();
-				LOG_ERROR(Graphics, "Failed to find base debug shader. Using error shader.");
-			}
+            if (!debug_shader)
+            {
+                debug_shader = Graphics::get_error_shader_px();
+                LOG_ERROR(Graphics, "Failed to find base debug shader. Using error shader.");
+            }
 
-			std::unique_ptr<Material> result = std::make_unique<Material>();
-			result->_double_sided = double_sided;
-			result->_vertex_shader = vertex_shader;
-			result->_pixel_shader = pixel_shader;
-			result->_debug_pixel_shader = debug_shader;
+            std::unique_ptr<Material> result = std::make_unique<Material>();
+            result->_double_sided = double_sided;
+            result->_vertex_shader = vertex_shader;
+            result->_pixel_shader = pixel_shader;
+            result->_debug_pixel_shader = debug_shader;
 
-			u32 param_data_byte_size = 0; 
-			if (!root["parameters"].IsNone())
+            u32 param_data_byte_size = 0;
+            if (!root["parameters"].IsNone())
             {
                 for (auto it = root["parameters"].Begin(); it != root["parameters"].End(); it++)
                 {
@@ -191,182 +191,178 @@ std::unique_ptr<Material> Material::load(std::string const& path)
                 result->_material_cb = ConstantBuffer::create(GetRI(), param_data_byte_size, false, BufferUsage::Default, result->_param_data.data());
             }
 
+#if 1
+            for (auto it = root["textures"].Begin(); it != root["textures"].End(); it++)
+            {
+                Yaml::Node n = (*it).second;
+                std::string texture_path = n["path"].As<std::string>();
+                std::string texture_id = n["id"].As<std::string>();
+                u32 slot = n["slot"].As<u32>();
 
-			#if 1 
-			for (auto it = root["textures"].Begin(); it != root["textures"].End(); it++)
-			{
-				Yaml::Node n = (*it).second;
-				std::string texture_path = n["path"].As<std::string>();
-				std::string texture_id = n["id"].As<std::string>();
-				u32 slot = n["slot"].As<u32>();
+                result->_textures.resize(slot + 1);
+                result->_texture_slot_mapping[Identifier64(texture_id.data())] = slot;
 
-				result->_textures.resize(slot + 1);
-				result->_texture_slot_mapping[Identifier64(texture_id.data())] = slot;
+                if (texture_path[0] == '*')
+                {
+                    if (texture_path == "*White")
+                    {
+                        result->_textures[slot] = TextureHandle::white();
+                    }
+                    else if (texture_path == "*Black")
+                    {
+                        result->_textures[slot] = TextureHandle::black();
+                    }
+                    else if (texture_path == "*Normal")
+                    {
+                        result->_textures[slot] = (TextureHandle::default_normal());
+                    }
+                    else if (texture_path == "*MetalnessRoughness")
+                    {
+                        result->_textures[slot] = TextureHandle::default_roughness();
+                    }
+                }
+                else
+                {
+                    TextureHandle::init_parameters load_params{};
+                    load_params.path = texture_path;
+                    auto handle = *ResourceLoader::Instance()->load<TextureHandle>(load_params, true, true);
+                    result->_textures[slot] = handle;
+                }
+            }
+#endif
 
-				if (texture_path[0] == '*')
-				{
-					if (texture_path == "*White")
-					{
-						result->_textures[slot] = TextureHandle::white();
-					}
-					else if (texture_path == "*Black")
-					{
-						result->_textures[slot] = TextureHandle::black();
-					}
-					else if (texture_path == "*Normal")
-					{
-						result->_textures[slot] = (TextureHandle::default_normal());
-					}
-					else if (texture_path == "*MetalnessRoughness")
-					{
-						result->_textures[slot] = TextureHandle::default_roughness();
-					}
-				}
-				else
-				{
-					TextureHandle::init_parameters load_params{};
-					load_params.path = texture_path;
-					auto handle = *ResourceLoader::Instance()->load<TextureHandle>(load_params, true, true);
-					result->_textures[slot] = handle;
-				}
+            return result;
+        }
+        else
+        {
+            return {};
+        }
+    }
 
-			}
-			#endif
-
-			return result;
-		}
-		else
-		{
-			return {};
-		
-		}
-	}
-
-	return {};
+    return {};
 }
 
 GraphicsResourceHandle Material::get_input_layout() const
 {
-	return _vertex_shader->GetInputLayout();
+    return _vertex_shader->GetInputLayout();
 }
 
 void Material::get_texture_views(std::vector<GraphicsResourceHandle>& views) const
 {
-	for (std::size_t i = 0; i < _textures.size(); ++i)
-	{
-		if (_textures[i])
-		{
-			Texture const* texture = *_textures[i];
-			views.push_back(texture->GetSRV());
-		}
-		else
-		{
-			views.push_back(GraphicsResourceHandle::Invalid());
-		}
-	}
+    for (std::size_t i = 0; i < _textures.size(); ++i)
+    {
+        if (_textures[i])
+        {
+            Texture const* texture = *_textures[i];
+            views.push_back(texture->GetSRV());
+        }
+        else
+        {
+            views.push_back(GraphicsResourceHandle::Invalid());
+        }
+    }
 }
 
 u32 Material::get_texture_count() const
 {
-	return (u32)_textures.size();
+    return (u32)_textures.size();
 }
 
 std::vector<u8> const& Material::get_param_data() const
 {
-	return _param_data;
+    return _param_data;
 }
 
 ParameterInfo const* Material::find_parameter(Identifier64 const& id) const
 {
-	if(auto it = _parameters.find(id); it != _parameters.end())
-	{
-		return &it->second;
-	}
-	return nullptr;
+    if (auto it = _parameters.find(id); it != _parameters.end())
+    {
+        return &it->second;
+    }
+    return nullptr;
 }
 
 void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const
 {
-	if (is_double_sided())
-	{
-		ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullNone));
-	}
-	else
-	{
-		ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullBack));
-	}
+    if (is_double_sided())
+    {
+        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullNone));
+    }
+    else
+    {
+        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullBack));
+    }
 
-	Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
-	Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
-	Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
-	if (!vertex_shader->IsValid())
-	{
-		vertex_shader = Graphics::get_error_shader_vx();
-	}
+    Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
+    Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
+    Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
+    if (!vertex_shader->IsValid())
+    {
+        vertex_shader = Graphics::get_error_shader_vx();
+    }
 
-	if (!pixel_shader->IsValid())
-	{
-		pixel_shader = Graphics::get_error_shader_px();
-	}
+    if (!pixel_shader->IsValid())
+    {
+        pixel_shader = Graphics::get_error_shader_px();
+    }
 
-	if (!debug_shader->IsValid())
-	{
-		debug_shader = Graphics::get_error_shader_px();
-	}
+    if (!debug_shader->IsValid())
+    {
+        debug_shader = Graphics::get_error_shader_px();
+    }
 
-	// Bind vertex shader
-	ctx.VSSetShader(vertex_shader->as<ID3D11VertexShader>().Get());
-	ctx.IASetInputLayout(vertexLayout);
+    // Bind vertex shader
+    ctx.VSSetShader(vertex_shader->as<ID3D11VertexShader>().Get());
+    ctx.IASetInputLayout(vertexLayout);
 
-	// In opaque pass, bind the pixel shader and relevant shader resources from the material
-	if (params.pass == Graphics::RenderPass::Opaque)
-	{
-		// Bind pixel shader
+    // In opaque pass, bind the pixel shader and relevant shader resources from the material
+    if (params.pass == Graphics::RenderPass::Opaque)
+    {
+        // Bind pixel shader
 
-		extern int g_DebugMode;
-		if (g_DebugMode)
-		{
-			ctx.PSSetShader(debug_shader->as<ID3D11PixelShader>().Get());
-		}
-		else
-		{
+        extern int g_DebugMode;
+        if (g_DebugMode)
+        {
+            ctx.PSSetShader(debug_shader->as<ID3D11PixelShader>().Get());
+        }
+        else
+        {
             ctx.PSSetShader(pixel_shader->as<ID3D11PixelShader>().Get());
-		}
+        }
 
-		// Bind material parameters
-		std::vector<GraphicsResourceHandle> views{};
-		get_texture_views(views);
+        // Bind material parameters
+        std::vector<GraphicsResourceHandle> views{};
+        get_texture_views(views);
 
-		ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
-		ctx.SetShaderResources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
+        ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
+        ctx.SetShaderResources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
 
-		GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
-		ctx.SetShaderResources(ShaderStage::Pixel, Buffer_Material, buffer);
-	}
-	else
-	{
+        GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
+        ctx.SetShaderResources(ShaderStage::Pixel, Buffer_Material, buffer);
+    }
+    else
+    {
         ctx.PSSetShader(nullptr);
-	}
+    }
 }
 
 MaterialInstance::MaterialInstance(std::shared_ptr<MaterialHandle const> const& baseMaterial)
-		: m_Resource(baseMaterial)
-		, m_HasOverriddenParameters(false)
-		, m_NeedsFlush(false)
-		 , m_Obj(nullptr)
+  : m_Resource(baseMaterial)
+  , m_HasOverriddenParameters(false)
+  , m_NeedsFlush(false)
+  , m_Obj(nullptr)
 {
-
-	// Construct a copy of the original buffer + overrides
+    // Construct a copy of the original buffer + overrides
     IMaterialObject const* obj = GetMaterialObj();
     m_Textures.resize(obj->get_texture_count());
 }
 
- MaterialInstance::MaterialInstance()
-	 : m_Resource(nullptr)
-	 , m_HasOverriddenParameters(false)
-	 , m_NeedsFlush(false)
-	 , m_Obj(nullptr)
-	 , m_Textures()
+MaterialInstance::MaterialInstance()
+  : m_Resource(nullptr)
+  , m_HasOverriddenParameters(false)
+  , m_NeedsFlush(false)
+  , m_Obj(nullptr)
+  , m_Textures()
 {
 }
 
@@ -376,38 +372,38 @@ MaterialInstance::~MaterialInstance()
 
 void MaterialInstance::bind(IMaterialObject const* obj)
 {
-	m_Obj = obj;
-	m_MaterialData = obj->get_param_data();
+    m_Obj = obj;
+    m_MaterialData = obj->get_param_data();
 }
 
-void MaterialInstance::apply(RenderContext& ctx,GraphicsResourceHandle vertexLayout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const
+void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const
 {
-	if (is_double_sided())
-	{
-		ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullNone));
-	}
-	else
-	{
-		ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullBack));
-	}
+    if (is_double_sided())
+    {
+        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullNone));
+    }
+    else
+    {
+        ctx.RSSetState(Graphics::GetRasterizerState(RasterizerState::CullBack));
+    }
 
-	Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
-	Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
-	Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
-	if (!vertex_shader->IsValid())
-	{
-		vertex_shader = Graphics::get_error_shader_vx();
-	}
+    Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
+    Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
+    Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
+    if (!vertex_shader->IsValid())
+    {
+        vertex_shader = Graphics::get_error_shader_vx();
+    }
 
-	if (!pixel_shader->IsValid())
-	{
-		pixel_shader = Graphics::get_error_shader_px();
-	}
+    if (!pixel_shader->IsValid())
+    {
+        pixel_shader = Graphics::get_error_shader_px();
+    }
 
-	if (!debug_shader->IsValid())
-	{
-		debug_shader = Graphics::get_error_shader_px();
-	}
+    if (!debug_shader->IsValid())
+    {
+        debug_shader = Graphics::get_error_shader_px();
+    }
 
     VertexLayoutFlags shaderFlags = vertex_shader->GetUsageFlags();
     bool elementsMatch = VertexLayoutCompatable(flags, shaderFlags);
@@ -417,172 +413,170 @@ void MaterialInstance::apply(RenderContext& ctx,GraphicsResourceHandle vertexLay
         pixel_shader = Graphics::get_error_shader_px();
     }
 
+    // Check if vertex layouts match
 
-	// Check if vertex layouts match
+    // Bind vertex shader
+    ctx.VSSetShader(vertex_shader->as<ID3D11VertexShader>().Get());
+    ctx.IASetInputLayout(vertexLayout);
 
-	// Bind vertex shader
-	ctx.VSSetShader(vertex_shader->as<ID3D11VertexShader>().Get());
-	ctx.IASetInputLayout(vertexLayout);
+    // In opaque pass, bind the pixel shader and relevant shader resources from the material
+    if (params.pass == Graphics::RenderPass::Opaque)
+    {
+        // Bind pixel shader
 
-	// In opaque pass, bind the pixel shader and relevant shader resources from the material
-	if (params.pass == Graphics::RenderPass::Opaque)
-	{
-		// Bind pixel shader
+        extern int g_DebugMode;
+        if (g_DebugMode)
+        {
+            ctx.PSSetShader(debug_shader->as<ID3D11PixelShader>().Get());
+        }
+        else
+        {
+            ctx.PSSetShader(pixel_shader->as<ID3D11PixelShader>().Get());
+        }
 
-		extern int g_DebugMode;
-		if (g_DebugMode)
-		{
-			ctx.PSSetShader(debug_shader->as<ID3D11PixelShader>().Get());
-		}
-		else
-		{
-			ctx.PSSetShader(pixel_shader->as<ID3D11PixelShader>().Get());
-		}
+        // Bind material parameters
+        std::vector<GraphicsResourceHandle> views{};
+        get_texture_views(views);
 
-		// Bind material parameters
-		std::vector<GraphicsResourceHandle> views{};
-		get_texture_views(views);
+        ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
+        ctx.SetShaderResources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
 
-		ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
-		ctx.SetShaderResources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
-
-		if(get_cb())
+        if (get_cb())
         {
             GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
             ctx.SetConstantBuffers(ShaderStage::Pixel, Buffer_Material, buffer);
-		}
-	}
-	else
-	{
-		ctx.PSSetShader(nullptr);
-	}
+        }
+    }
+    else
+    {
+        ctx.PSSetShader(nullptr);
+    }
 }
 
 u32 MaterialInstance::get_slot(Identifier64 const& slot_id) const
 {
-	return GetMaterialObj()->get_slot(slot_id);
+    return GetMaterialObj()->get_slot(slot_id);
 }
 
 void MaterialInstance::set_texture(Identifier64 const& slot_id, std::shared_ptr<class TextureHandle> const& tex)
 {
-	m_NeedsFlush = true;
-	m_Textures[get_slot(slot_id)] = tex;
+    m_NeedsFlush = true;
+    m_Textures[get_slot(slot_id)] = tex;
 }
 
 void MaterialInstance::set_texture(u32 slot, std::shared_ptr<class TextureHandle> const& resource)
 {
-	m_Textures[slot] = resource;
-	m_NeedsFlush = true;
+    m_Textures[slot] = resource;
+    m_NeedsFlush = true;
 }
 
 void MaterialInstance::set_param_float(Identifier64 const& parameter_id, float value)
 {
-	FloatParameter param = FloatParameter{
-		parameter_id,
-		value
-	};
-	m_FloatParameters.push_back(param);
-	m_NeedsFlush = true;
+    FloatParameter param = FloatParameter{
+        parameter_id,
+        value
+    };
+    m_FloatParameters.push_back(param);
+    m_NeedsFlush = true;
 }
 
 void MaterialInstance::set_param_float3(Identifier64 const& parameter_id, float3 value)
 {
-	Float3Parameter param = Float3Parameter{
-		parameter_id,
-		value
-	};
-	m_Float3Parameters.push_back(param);
-	m_NeedsFlush = true;
+    Float3Parameter param = Float3Parameter{
+        parameter_id,
+        value
+    };
+    m_Float3Parameters.push_back(param);
+    m_NeedsFlush = true;
 }
 
 void MaterialInstance::update()
 {
-	if (m_NeedsFlush)
-	{
-		IMaterialObject const* obj = GetMaterialObj();
+    if (m_NeedsFlush)
+    {
+        IMaterialObject const* obj = GetMaterialObj();
 
-		// Apply all the float parameters
-		float* data = reinterpret_cast<float*>(m_MaterialData.data());
-		for (FloatParameter const& param : m_FloatParameters)
-		{
-			ParameterInfo const* info = obj->find_parameter(param.hash);
-			data[info->offset] = param.value;
-		}
-		m_FloatParameters.clear();
+        // Apply all the float parameters
+        float* data = reinterpret_cast<float*>(m_MaterialData.data());
+        for (FloatParameter const& param : m_FloatParameters)
+        {
+            ParameterInfo const* info = obj->find_parameter(param.hash);
+            data[info->offset] = param.value;
+        }
+        m_FloatParameters.clear();
 
-		for(Float3Parameter const& param : m_Float3Parameters)
-		{
-			ParameterInfo const* info = obj->find_parameter(param.hash);
-			data[info->offset + 0] = param.value.x;
-			data[info->offset + 1] = param.value.y;
-			data[info->offset + 2] = param.value.z;
-		
-		}
-		m_Float3Parameters.clear();
+        for (Float3Parameter const& param : m_Float3Parameters)
+        {
+            ParameterInfo const* info = obj->find_parameter(param.hash);
+            data[info->offset + 0] = param.value.x;
+            data[info->offset + 1] = param.value.y;
+            data[info->offset + 2] = param.value.z;
+        }
+        m_Float3Parameters.clear();
 
-		if (m_HasOverriddenParameters)
-		{
-			// update the paramter data
-			m_InstanceCB = ConstantBuffer::create(GetRI(), u32(m_MaterialData.size()) * sizeof(float), false, BufferUsage::Default, m_MaterialData.data());
-		}
+        if (m_HasOverriddenParameters)
+        {
+            // update the paramter data
+            m_InstanceCB = ConstantBuffer::create(GetRI(), u32(m_MaterialData.size()) * sizeof(float), false, BufferUsage::Default, m_MaterialData.data());
+        }
 
-		m_NeedsFlush = false;
-	}
+        m_NeedsFlush = false;
+    }
 }
 
 void MaterialInstance::get_texture_views(std::vector<GraphicsResourceHandle>& views) const
 {
-	// Get the base views
-	GetMaterialObj()->get_texture_views(views);
+    // Get the base views
+    GetMaterialObj()->get_texture_views(views);
 
-	// Now apply the instance it's views
-	for (std::size_t i = 0; i < m_Textures.size(); ++i)
-	{
-		if (m_Textures[i])
-		{
-			Texture const* texture = m_Textures[i]->get();
-			views[i] = texture->GetSRV();
-		}
-	}
+    // Now apply the instance it's views
+    for (std::size_t i = 0; i < m_Textures.size(); ++i)
+    {
+        if (m_Textures[i])
+        {
+            Texture const* texture = m_Textures[i]->get();
+            views[i] = texture->GetSRV();
+        }
+    }
 }
 
 ConstantBufferRef const& MaterialInstance::get_cb() const
 {
-	if (m_InstanceCB)
-	{
-		return m_InstanceCB;
-	}
+    if (m_InstanceCB)
+    {
+        return m_InstanceCB;
+    }
 
-	return GetMaterialObj()->get_cb();
+    return GetMaterialObj()->get_cb();
 }
 
 Material const* MaterialInstance::get_material() const
 {
-	MaterialHandle const* res = m_Resource.get();
-	return res->get();
+    MaterialHandle const* res = m_Resource.get();
+    return res->get();
 }
 
 bool MaterialInstance::is_double_sided() const
 {
-	return GetMaterialObj()->is_double_sided();
+    return GetMaterialObj()->is_double_sided();
 }
 
 IMaterialObject const* MaterialInstance::GetMaterialObj() const
 {
-	return m_Obj ? m_Obj : m_Resource->get();
+    return m_Obj ? m_Obj : m_Resource->get();
 }
 
 u32 MaterialInstance::get_texture_count() const
 {
-	return GetMaterialObj()->get_texture_count();
+    return GetMaterialObj()->get_texture_count();
 }
 
 std::vector<u8> const& MaterialInstance::get_param_data() const
 {
-	return GetMaterialObj()->get_param_data();
+    return GetMaterialObj()->get_param_data();
 }
 
 ParameterInfo const* MaterialInstance::find_parameter(Identifier64 const& id) const
 {
-	return GetMaterialObj()->find_parameter(id);
+    return GetMaterialObj()->find_parameter(id);
 }

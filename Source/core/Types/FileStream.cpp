@@ -95,22 +95,22 @@ IniStream::IniStream(const char* data, u32 size)
 #endif
 
 YamlStream::YamlStream(const char* data, u32 size)
-	: IFileStream()
+  : IFileStream()
 {
-	m_Mode = SerializationMode::Read;
+    m_Mode = SerializationMode::Read;
 
-	try
-	{
-		Yaml::Parse(m_Document, data, size);
-		m_Current = m_Document;
+    try
+    {
+        Yaml::Parse(m_Document, data, size);
+        m_Current = m_Document;
 
-		m_IsValid = true;
-	}
-	catch (Yaml::ParsingException e)
-	{
-		LOG_ERROR(IO, "Failed to parse yaml: {}", e.what());
-		m_IsValid = false;
-	}
+        m_IsValid = true;
+    }
+    catch (Yaml::ParsingException e)
+    {
+        LOG_ERROR(IO, "Failed to parse yaml: {}", e.what());
+        m_IsValid = false;
+    }
 }
 
 YamlStream::~YamlStream()
@@ -119,17 +119,17 @@ YamlStream::~YamlStream()
 
 bool YamlStream::ReadObject(const char* propertyName, TypeMetaData const* meta, void* obj)
 {
-	ScopedRead scopeRead = ScopedRead(m_Current, propertyName);
-	if (m_Current.IsNone())
-	{
-		return false;
-	}
+    ScopedRead scopeRead = ScopedRead(m_Current, propertyName);
+    if (m_Current.IsNone())
+    {
+        return false;
+    }
 
-	bool result = false;
-	if (meta && meta->m_SerializeFn)
-	{
-		meta->m_SerializeFn(this, obj);
-		return true;
-	}
-	return false;
+    bool result = false;
+    if (meta && meta->m_SerializeFn)
+    {
+        meta->m_SerializeFn(this, obj);
+        return true;
+    }
+    return false;
 }

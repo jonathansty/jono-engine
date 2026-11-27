@@ -33,7 +33,7 @@ std::shared_ptr<T> ResourceLoader::load(typename T::init_parameters params, bool
     if (blocking)
     {
         bool result = res->load(nullptr);
-        if(!result)
+        if (!result)
         {
             res->SetStatus(ResourceStatus::Error);
             return nullptr;

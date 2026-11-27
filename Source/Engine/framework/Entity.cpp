@@ -7,156 +7,175 @@
 #ifdef ENABLE_RTTR
 #include <rttr/registration>
 
-RTTR_REGISTRATION{
+RTTR_REGISTRATION
+{
+    using namespace rttr;
+    using namespace framework;
 
-	using namespace rttr;
-	using namespace framework; 
-
-
-	registration::class_<Entity>("Entity")(Versioning::version(1))
-			.property("name", &Entity::_name)
-			.property("position", &Entity::get_pos, &Entity::set_pos)
-			.property("rotation", &Entity::get_rot_euler, &Entity::set_rot_euler)
-			.property("scale", &Entity::get_scale, &Entity::set_scale);
+    registration::class_<Entity>("Entity")(Versioning::version(1))
+        .property("name", &Entity::m_Name)
+        .property("position", &Entity::GetPos, &Entity::SetPos)
+        .property("rotation", &Entity::GetRotEuler, &Entity::SetRotEuler)
+        .property("scale", &Entity::GetScale, &Entity::SetScale);
 }
 #endif
 
+using hlslpp::float1;
 using hlslpp::float3;
 using hlslpp::float4;
 using hlslpp::float4x4;
 using hlslpp::quaternion;
-using hlslpp::float1;
 
-
-namespace framework {
+namespace framework
+{
 
 Entity::Entity(float3 pos)
-		: _parent()
-		, _pos(pos.x, pos.y, pos.z, 1.0f)
-		, _scale(float3{ 1.0f, 1.0f, 1.0f })
-		, _rot(hlslpp::quaternion::identity())
-		, _id()
-{ 
+  : m_Parent()
+  , m_Pos(pos.x, pos.y, pos.z, 1.0f)
+  , m_Scale(float3{ 1.0f, 1.0f, 1.0f })
+  , m_Rot(hlslpp::quaternion::identity())
+  , m_Id()
+{
 }
 
 Entity::Entity()
-		: Entity(float2{ 0.0f, 0.0f }) {
+  : Entity(float2{ 0.0f, 0.0f })
+{
 }
 
 Entity::Entity(float2 pos)
-		: Entity({ pos.x, pos.y, 0.0 }) {
+  : Entity({ pos.x, pos.y, 0.0 })
+{
 }
 
-void Entity::set_local_position(float4 pos) {
-	_pos = pos;
+void Entity::SetLocalPosition(float4 pos)
+{
+    m_Pos = pos;
 }
-void Entity::set_local_position(float3 pos) {
-	_pos = float4(pos, 1.0f);
-}
-
-void Entity::set_local_scale(float3 scale) {
-	_scale = scale;
+void Entity::SetLocalPosition(float3 pos)
+{
+    m_Pos = float4(pos, 1.0f);
 }
 
-void Entity::set_rotation(hlslpp::quaternion quat) {
-	_rot = quat;
+void Entity::SetLocalScale(float3 scale)
+{
+    m_Scale = scale;
+}
+
+void Entity::SetRotation(hlslpp::quaternion quat)
+{
+    m_Rot = quat;
 }
 
 using hlslpp::float3;
 using hlslpp::float4x4;
 
-void Entity::set_rotation(float angle) {
-	set_rotation(quaternion::rotation_euler_zxy({ 0.0, 0.0, angle }));
+void Entity::SetRotation(float angle)
+{
+    SetRotation(quaternion::rotation_euler_zxy({ 0.0, 0.0, angle }));
 }
 
-float4x4 Entity::get_world_transform() const {
-	float4x4 curr = get_local_transform();
-	if (_parent) {
-		curr = hlslpp::mul(curr, _parent->get_world_transform());
-	}
+float4x4 Entity::GetWorldTransform() const
+{
+    float4x4 curr = GetLocalTransform();
+    if (m_Parent)
+    {
+        curr = hlslpp::mul(curr, m_Parent->GetWorldTransform());
+    }
 
-	return curr;
+    return curr;
 }
 
-float4x4 Entity::get_local_transform() const {
-	float4x4 m = float4x4::identity();
+float4x4 Entity::GetLocalTransform() const
+{
+    float4x4 m = float4x4::identity();
 
-	float4 pos = _pos;
-	float4x4 transMat = float4x4::translation(pos.xyz);
-	float4x4 rotMat = float4x4(_rot);
-	float4x4 scaleMat = float4x4::scale(_scale.x, _scale.y, _scale.z);
+    float4 pos = m_Pos;
+    float4x4 transMat = float4x4::translation(pos.xyz);
+    float4x4 rotMat = float4x4(m_Rot);
+    float4x4 scaleMat = float4x4::scale(m_Scale.x, m_Scale.y, m_Scale.z);
 
-	return hlslpp::mul(rotMat, hlslpp::mul(scaleMat, transMat));
+    return hlslpp::mul(rotMat, hlslpp::mul(scaleMat, transMat));
 }
 
-hlslpp::float4 Entity::get_world_position() const {
-	float4x4 world = get_world_transform();
-	return hlslpp::mul(world, hlslpp::float4(_pos));
+hlslpp::float4 Entity::GetWorldPosition() const
+{
+    float4x4 world = GetWorldTransform();
+    return hlslpp::mul(world, hlslpp::float4(m_Pos));
 }
 
-Entity::~Entity() {
-	for (auto comp : _components) {
-		comp->on_detach(this);
-		delete comp;
-	}
-	_components.clear();
+Entity::~Entity()
+{
+    for (auto comp : m_Components)
+    {
+        comp->OnDetach(this);
+        delete comp;
+    }
+    m_Components.clear();
 }
 
-void Entity::update(float dt) {
-	for (Component* el : _components) {
-		if (el->is_active()) {
-			el->update(dt);
-		}
-	}
+void Entity::Update(float dt)
+{
+    for (Component* el : m_Components)
+    {
+        if (el->IsActive())
+        {
+            el->Update(dt);
+        }
+    }
 }
 
-void Entity::set_local_position(float2 pos) {
-	_pos = { pos.x, pos.y, 0.0, 1.0f };
+void Entity::SetLocalPosition(float2 pos)
+{
+    m_Pos = { pos.x, pos.y, 0.0, 1.0f };
 }
 
-void Entity::set_local_position(float x, float y) {
-	set_local_position(float2{ x, y });
+void Entity::SetLocalPosition(float x, float y)
+{
+    SetLocalPosition(float2{ x, y });
 }
 
-float4 Entity::get_local_position() const {
-	return _pos;
+float4 Entity::GetLocalPosition() const
+{
+    return m_Pos;
 }
 
 #ifdef ENABLE_RTTR
-framework::Component* Entity::create_component(rttr::type const& t)
+framework::Component* Entity::CreateComponent(rttr::type const& t)
 {
-	assert(t.is_derived_from(rttr::type::get<Component>()));
-	rttr::variant obj = t.create();
-	if (obj.can_convert<Component*>())
-	{
-		obj.convert<Component*>();
-	}
-	Component* comp = obj.get_value<Component*>();
-	_components.push_back(comp);
+    assert(t.is_derived_from(rttr::type::get<Component>()));
+    rttr::variant obj = t.create();
+    if (obj.can_convert<Component*>())
+    {
+        obj.convert<Component*>();
+    }
+    Component* comp = obj.get_value<Component*>();
+    m_Components.push_back(comp);
 
-	comp->on_attach(this);
+    comp->OnAttach(this);
 
-	return comp;
+    return comp;
 }
 #endif
 
-void Entity::add_component(Component* component) {
-	_components.push_back(component);
+void Entity::AddComponent(Component* component)
+{
+    m_Components.push_back(component);
 }
 
 #ifdef ENABLE_RTTR
-Component* Entity::get_component(rttr::type const& t) const
+Component* Entity::GetComponent(rttr::type const& t) const
 {
-	for (Component* c : _components)
-	{
-		rttr::type info = rttr::type::get(*c);
-		if (info == t)
-		{
-			return c;
-		}
-	}
+    for (Component* c : m_Components)
+    {
+        rttr::type info = rttr::type::get(*c);
+        if (info == t)
+        {
+            return c;
+        }
+    }
 
-	return nullptr;
+    return nullptr;
 }
 #endif
 

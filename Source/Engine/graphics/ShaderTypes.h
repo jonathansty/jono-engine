@@ -9,105 +9,105 @@ namespace Shaders
 {
 struct float2
 {
-	float2() = default;
+    float2() = default;
 
-	constexpr float2(f32 x, f32 y)
-			: x(x), y(y) {}
+    constexpr float2(f32 x, f32 y)
+      : x(x), y(y) {}
 
-	float2(hlslpp::float2 const& pos)
-			: x(pos.x)
-			, y(pos.y)
-	{
-	}
+    float2(hlslpp::float2 const& pos)
+      : x(pos.x)
+      , y(pos.y)
+    {
+    }
 
-	operator hlslpp::float2() const
-	{
-		return hlslpp::float2(x, y);
-	}
+    operator hlslpp::float2() const
+    {
+        return hlslpp::float2(x, y);
+    }
 
-	f32 x;
-	f32 y;
+    f32 x;
+    f32 y;
 };
 
 struct float3
 {
-	float3() = default;
+    float3() = default;
 
-	float3(hlslpp::float3 const& pos)
-			: x(pos.x)
-			, y(pos.y)
-			, z(pos.z)
-	{
-	}
+    float3(hlslpp::float3 const& pos)
+      : x(pos.x)
+      , y(pos.y)
+      , z(pos.z)
+    {
+    }
 
-	operator DirectX::XMFLOAT3()
-	{
-		return { x, y, z };
-	}
+    operator DirectX::XMFLOAT3()
+    {
+        return { x, y, z };
+    }
 
-	operator hlslpp::float3()
-	{
-		return hlslpp::float3(x, y, z);
-	}
+    operator hlslpp::float3()
+    {
+        return hlslpp::float3(x, y, z);
+    }
 
-	f32 x;
-	f32 y;
-	f32 z;
+    f32 x;
+    f32 y;
+    f32 z;
 };
 
 struct float4
 {
-	float4() = default;
+    float4() = default;
 
-	float4(f32 x, f32 y, f32 z, f32 w)
-			: x(x)
-			, y(y)
-			, z(z)
-			, w(w)
-	{
-	}
+    float4(f32 x, f32 y, f32 z, f32 w)
+      : x(x)
+      , y(y)
+      , z(z)
+      , w(w)
+    {
+    }
 
-	float4(hlslpp::float4 const& pos)
-			: x(pos.x)
-			, y(pos.y)
-			, z(pos.z)
-			, w(pos.w)
-	{
-	}
+    float4(hlslpp::float4 const& pos)
+      : x(pos.x)
+      , y(pos.y)
+      , z(pos.z)
+      , w(pos.w)
+    {
+    }
 
-	operator hlslpp::float4()
-	{
-		return hlslpp::float4(x, y, z, w);
-	}
+    operator hlslpp::float4()
+    {
+        return hlslpp::float4(x, y, z, w);
+    }
 
-	f32 x;
-	f32 y;
-	f32 z;
-	f32 w;
+    f32 x;
+    f32 y;
+    f32 z;
+    f32 w;
 };
 
 struct float4x4
 {
-	float4x4() = default;
+    float4x4() = default;
 
-	float4x4(hlslpp::float4x4 const& mat)
-	{
-		hlslpp::store(mat, data);
-	}
+    float4x4(hlslpp::float4x4 const& mat)
+    {
+        hlslpp::store(mat, data);
+    }
 
-	operator hlslpp::float4x4()
-	{
-		hlslpp::float4x4 result;
-		hlslpp::load(result, data);
-		return result;
-	}
+    operator hlslpp::float4x4()
+    {
+        hlslpp::float4x4 result;
+        hlslpp::load(result, data);
+        return result;
+    }
 
-	operator DirectX::XMMATRIX()
-	{
-		return XMLoadFloat4x4((DirectX::XMFLOAT4X4*)data);
-	}
+    operator DirectX::XMMATRIX()
+    {
+        return XMLoadFloat4x4((DirectX::XMFLOAT4X4*)data);
+    }
 
-	f32 data[16];
+    f32 data[16];
 };
 
 } // namespace Shaders

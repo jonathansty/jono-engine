@@ -21,8 +21,8 @@
 #endif
 
 // Feature Defines used to control compile time behaviour
-//#define FEATURE_D2D    true    // Flag to control if D2D can be used or not
-//#define FEATURE_XAUDIO true    // Flag to control if XAudio can be used or not
+// #define FEATURE_D2D    true    // Flag to control if D2D can be used or not
+// #define FEATURE_XAUDIO true    // Flag to control if XAudio can be used or not
 
 #define HLSLPP_FEATURE_TRANSFORM
 #include <hlsl++.h>
@@ -43,7 +43,7 @@
 #include <map>
 #include <set>
 
-#include "Identifier.h" 
+#include "Identifier.h"
 
 // Define M_PI and other constants
 #define _USE_MATH_DEFINES
@@ -70,7 +70,6 @@
 #define tstring std::string
 #define tstringstream std::stringstream
 #endif
-
 
 // Optick integration
 #define JONO_FRAME(_arg0) OPTICK_FRAME(_arg0)
@@ -116,4 +115,3 @@ CORE_API enki::TaskScheduler* get_scheduler();
 #include "Thread.h"
 #include <chrono>
 #include <semaphore>
-

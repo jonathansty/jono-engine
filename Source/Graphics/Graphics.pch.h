@@ -20,4 +20,3 @@ using Microsoft::WRL::ComPtr;
 #include <d3d11_4.h>
 #include <wincodec.h>
 #endif
-

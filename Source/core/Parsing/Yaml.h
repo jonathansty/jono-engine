@@ -7,18 +7,19 @@ namespace yaml
 
 class Document final
 {
-	public:
-		Document(const char* path);
+public:
+    Document(const char* path);
 
-		~Document();
+    ~Document();
 
-		Yaml::Node& GetRoot()  { return m_Root; }
+    Yaml::Node& GetRoot() { return m_Root; }
 
-		bool IsValid() const { return m_IsValid; }
-	private:
-		char* m_Data;
-		bool m_IsValid;
-		Yaml::Node m_Root;
+    bool IsValid() const { return m_IsValid; }
+
+private:
+    char* m_Data;
+    bool m_IsValid;
+    Yaml::Node m_Root;
 };
 
 } // namespace yaml
