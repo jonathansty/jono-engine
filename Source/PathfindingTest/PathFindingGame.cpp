@@ -47,22 +47,22 @@ NavPathGrid construct_grid_from_pos(NavGrid& grid, u32 x0, u32 y0)
     return temp;
 }
 
-void PathFindingGame::ConfigureEngine(EngineCfg& settings)
+void PathFindingGame::configure_engine(EngineCfg& settings)
 {
-    settings.m_UseD2D = true;
-    settings.m_UseD2DAA = true;
-    settings.m_MSAA = MSAAMode::MSAA_4x;
-    settings.m_UseD3D = false;
+    settings.use_d2d = true;
+    settings.use_d2d_aa = true;
+    settings.msaa = MSAAMode::Msaa4x;
+    settings.use_d3d = false;
 }
 
-void PathFindingGame::ConfigureGame(GameCfg& settings)
+void PathFindingGame::configure_game(GameCfg& settings)
 {
-    settings.m_WindowWidth = 1280;
-    settings.m_WindowHeight = 720;
-    // settings.m_WindowTitle = "Sample: PathFinding";
+    settings.window_width = 1280;
+    settings.window_height = 720;
+    // settings.window_title = "Sample: PathFinding";
 }
 
-void PathFindingGame::OnStartup(void)
+void PathFindingGame::on_startup()
 {
     // Setup the navigation grid
     m_grid.cell_size = 50.0f;
@@ -105,11 +105,11 @@ void PathFindingGame::OnStartup(void)
     m_bitmap = Bitmap::load("res:/Bitmaps/Player/player_tilesheet.png");
 }
 
-void PathFindingGame::OnShutdown(void)
+void PathFindingGame::on_shutdown()
 {
 }
 
-void PathFindingGame::OnPaint2D(Graphics::D2DRenderContext& ctx)
+void PathFindingGame::on_paint_2d(Graphics::D2DRenderContext& ctx)
 {
     JONO_EVENT();
 
@@ -204,7 +204,7 @@ void rebuild_shaders()
     ShaderCache::instance()->reload_all();
 }
 
-void PathFindingGame::OnUpdate(double delta_time)
+void PathFindingGame::on_update(f64 delta_time)
 {
     JONO_EVENT();
 
@@ -221,16 +221,16 @@ void PathFindingGame::OnUpdate(double delta_time)
         float2 grid_pos = world_pos / m_grid.cell_size;
         grid_pos = hlslpp::clamp(grid_pos, float2(0, 0), float2(m_grid.width, m_grid.height));
 
-        if (input->IsKeyDown(KeyCode::LShift) && input->IsMouseButtonPressed(SDL_BUTTON_LEFT))
+        if (input->is_key_down(KeyCode::LShift) && input->is_mouse_button_pressed(SDL_BUTTON_LEFT))
         {
             m_start = uint2(u32(grid_pos.x), u32(grid_pos.y));
             m_nav_grid = construct_grid_from_pos(m_grid, m_start.x, m_start.y);
         }
-        else if (input->IsKeyDown(KeyCode::LControl) && input->IsMouseButtonPressed(SDL_BUTTON_LEFT))
+        else if (input->is_key_down(KeyCode::LControl) && input->is_mouse_button_pressed(SDL_BUTTON_LEFT))
         {
             m_end = uint2(u32(grid_pos.x), u32(grid_pos.y));
         }
-        else if (input->IsKeyDown(KeyCode::LAlt) && input->IsMouseButtonPressed(SDL_BUTTON_LEFT))
+        else if (input->is_key_down(KeyCode::LAlt) && input->is_mouse_button_pressed(SDL_BUTTON_LEFT))
         {
             if (auto cell = get_cell(m_grid, u32(grid_pos.x), u32(grid_pos.y)); cell)
             {
@@ -238,35 +238,35 @@ void PathFindingGame::OnUpdate(double delta_time)
             }
             m_nav_grid = construct_grid_from_pos(m_grid, m_start.x, m_start.y);
         }
-        else if (input->IsMouseButtonDown(SDL_BUTTON_LEFT))
+        else if (input->is_mouse_button_down(SDL_BUTTON_LEFT))
         {
-            int2 delta = input->GetMouseDelta();
+            int2 delta = input->get_mouse_delta();
             m_view_translation -= float3(delta, 0.0f);
         }
 
-        if (f32 scroll = input->GetScrollDelta(); scroll != 0.0f)
+        if (f32 scroll = input->get_scroll_delta(); scroll != 0.0f)
         {
             m_zoom += scroll * 0.05f;
         }
 
-        if (input->IsKeyDown(KeyCode::Right))
+        if (input->is_key_down(KeyCode::Right))
         {
             m_view_translation.x += 10.0f;
         }
-        if (input->IsKeyDown(KeyCode::Left))
+        if (input->is_key_down(KeyCode::Left))
         {
             m_view_translation.x -= 10.0f;
         }
-        if (input->IsKeyDown(KeyCode::Up))
+        if (input->is_key_down(KeyCode::Up))
         {
             m_view_translation.y -= 10.0f;
         }
-        if (input->IsKeyDown(KeyCode::Down))
+        if (input->is_key_down(KeyCode::Down))
         {
             m_view_translation.y += 10.0f;
         }
 
-        if (input->IsKeyPressed(KeyCode::R) && input->IsKeyDown(KeyCode::LControl))
+        if (input->is_key_pressed(KeyCode::R) && input->is_key_down(KeyCode::LControl))
         {
             rebuild_shaders();
         }
@@ -280,7 +280,7 @@ void PathFindingGame::OnUpdate(double delta_time)
     }
 }
 
-void PathFindingGame::OnDebugUI()
+void PathFindingGame::on_debug_ui()
 {
     ImGui::Begin("PathFindingGame");
 

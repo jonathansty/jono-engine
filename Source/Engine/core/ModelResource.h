@@ -2,9 +2,9 @@
 #include "ResourceLoader.h"
 
 #include "Graphics/GraphicsResourceHandle.h"
-#include "Graphics/ShaderTypes.h"
 #include "Graphics/VertexLayout.h"
 #include "Math.h"
+#include "graphics/ShaderTypes.h"
 
 class TextureHandle;
 
@@ -26,32 +26,32 @@ struct ModelVertex
     // Uvs
     Shaders::float2 uv[4];
 
-    static const std::size_t InputElementCount = 9;
-    static const D3D11_INPUT_ELEMENT_DESC InputElements[InputElementCount];
+    static constexpr std::size_t c_input_element_count = 9;
+    static const D3D11_INPUT_ELEMENT_DESC s_input_elements[c_input_element_count];
 };
 
 struct Mesh
 {
     // First vertex offset this mesh starts at in the vertex buffer
-    u64 firstVertex;
+    u64 first_vertex = 0;
 
     // First index location offset this mesh starts at in the index buffer
-    u64 firstIndex;
+    u64 first_index = 0;
 
     // The amount of indices associated with this mesh
-    u64 indexCount;
+    u64 index_count = 0;
 
     // Index of the material in the model owned material array
-    u32 material_index;
+    u32 material_index = 0;
 };
 
 struct InputLayout
 {
-    VertexLayoutFlags m_Usages;
-    GraphicsResourceHandle m_Resource;
+    VertexLayoutFlags usages{};
+    GraphicsResourceHandle resource;
 };
 
-class Model
+class Model final
 {
 public:
     using VertexType = ModelVertex;
@@ -60,50 +60,50 @@ public:
 
     ~Model();
 
-    bool Load(enki::ITaskSet* parent, std::string const& path);
+    bool load(enki::ITaskSet* parent, std::string const& path);
 
-    GraphicsResourceHandle GetVertexBuffer() const { return m_VertexBuffer; }
-    GraphicsResourceHandle GetIndexBuffer() const { return m_IndexBuffer; }
+    GraphicsResourceHandle get_vertex_buffer() const { return m_vertex_buffer; }
+    GraphicsResourceHandle get_index_buffer() const { return m_index_buffer; }
 
-    std::vector<Mesh> const& GetMeshes() const { return m_Meshes; }
+    std::vector<Mesh> const& get_meshes() const { return m_meshes; }
 
-    inline MaterialInstance* GetMaterial(u32 idx) const
+    inline MaterialInstance* get_material(u32 idx) const
     {
-        ASSERTMSG(idx < static_cast<u32>(m_Materials.size()), "Index out of range.");
-        return m_Materials[idx].get();
+        ASSERTMSG(idx < static_cast<u32>(m_materials.size()), "Index out of range.");
+        return m_materials[idx].get();
     }
 
-    inline VertexLayoutFlags GetElementUsages(u32 idx) const
+    inline VertexLayoutFlags get_element_usages(u32 idx) const
     {
-        ASSERTMSG(idx < static_cast<u32>(m_VertexLayoutFlags.size()), "Index out of range.");
-        return m_VertexLayoutFlags[idx];
+        ASSERTMSG(idx < static_cast<u32>(m_vertex_layout_flags.size()), "Index out of range.");
+        return m_vertex_layout_flags[idx];
     }
-    inline GraphicsResourceHandle GetVertexLayout(u32 idx) const
+    inline GraphicsResourceHandle get_vertex_layout(u32 idx) const
     {
-        return m_VertexLayouts[idx];
+        return m_vertex_layouts[idx];
     }
 
-    u32 GetMaterialCount() const { return (u32)m_Materials.size(); }
+    u32 get_material_count() const { return static_cast<u32>(m_materials.size()); }
 
-    Math::AABB GetBoundingBox() const { return m_AABB; }
+    Math::AABB get_bounding_box() const { return m_aabb; }
 
 private:
-    u64 m_IndexCount;
+    u64 m_index_count = 0;
 
-    // CPU side source data, when changing this it would require a flush to the update the gpu buffers
-    std::vector<VertexType> m_Vertices;
-    std::vector<u32> m_Indices;
+    // CPU side source data, when changing this it would require a flush to update the gpu buffers
+    std::vector<VertexType> m_vertices;
+    std::vector<u32> m_indices;
 
-    std::vector<std::unique_ptr<MaterialInstance>> m_Materials;
-    std::vector<Mesh> m_Meshes;
-    std::vector<VertexLayoutFlags> m_VertexLayoutFlags;
-    std::vector<GraphicsResourceHandle> m_VertexLayouts;
+    std::vector<std::unique_ptr<MaterialInstance>> m_materials;
+    std::vector<Mesh> m_meshes;
+    std::vector<VertexLayoutFlags> m_vertex_layout_flags;
+    std::vector<GraphicsResourceHandle> m_vertex_layouts;
 
-    Math::AABB m_AABB;
+    Math::AABB m_aabb{};
 
     // GPU Side data
-    GraphicsResourceHandle m_VertexBuffer;
-    GraphicsResourceHandle m_IndexBuffer;
+    GraphicsResourceHandle m_vertex_buffer;
+    GraphicsResourceHandle m_index_buffer;
 };
 
 // Render Model resource
@@ -112,7 +112,7 @@ class ModelHandle final : public TCachedResource<Model, FromFileResourceParamete
 public:
     ModelHandle(FromFileResourceParameters params);
 
-    ~ModelHandle();
+    ~ModelHandle() override;
 
     bool load(enki::ITaskSet* parent) override;
 };

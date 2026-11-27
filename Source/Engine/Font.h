@@ -8,16 +8,16 @@ public:
     //! Provide a String containing a type name,
     //! and a number representing the desired size of the font
     //! Example m_MyFont = new Font(String("Consolas"), 96);
-    Font(const string& fontNameRef, float size);
+    Font(string const& font_name_ref, float size);
 
     // Not intended to be used by students
-    explicit Font(IDWriteTextFormat* textFormatPtr);
+    explicit Font(IDWriteTextFormat* text_format_ptr);
 
     virtual ~Font();
 
     // C++11 make the class non-copyable
-    Font(const Font&) = delete;
-    Font& operator=(const Font&) = delete;
+    Font(Font const&) = delete;
+    Font& operator=(Font const&) = delete;
 
     //-------------------------------------------------
     // Methods
@@ -48,10 +48,10 @@ private:
     //! Private methods
     //!---------------------------
     // Not intended to be used by students
-    void LoadTextFormat(const wchar_t* fontName, float size);
+    void LoadTextFormat(wchar_t const* font_name, float size);
 
     //-------------------------------------------------
     // Datamembers
     //-------------------------------------------------
-    IDWriteTextFormat* m_TextFormatPtr;
+    IDWriteTextFormat* m_text_format_ptr = nullptr;
 };

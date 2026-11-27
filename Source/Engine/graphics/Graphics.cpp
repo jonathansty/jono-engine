@@ -1,8 +1,8 @@
 #include "engine.pch.h"
 
 #include "Graphics.h"
-#include "Core/ModelResource.h"
-#include "Core/TextureResource.h"
+#include "core/ModelResource.h"
+#include "core/TextureResource.h"
 #include "Shader.h"
 #include "ShaderCache.h"
 #include "Renderer.h"

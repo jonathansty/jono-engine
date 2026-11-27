@@ -6,31 +6,30 @@
 class Resource
 {
 public:
-    friend class ResourceLoader;
     Resource();
 
     virtual ~Resource();
 
     ResourceStatus get_status() const;
 
-    bool is_loaded()
+    bool is_loaded() const
     {
-        return m_Status == ResourceStatus::Loaded;
+        return m_status == ResourceStatus::Loaded;
     }
 
     virtual bool load(enki::ITaskSet* parent) = 0;
 
     virtual std::string get_name() const { return ""; }
 
-    void SetStatus(ResourceStatus status);
+    void set_status(ResourceStatus status);
 
-    void WaitForLoad();
+    void wait_for_load();
 
 private:
-    std::atomic<ResourceStatus> m_Status;
+    std::atomic<ResourceStatus> m_status{ ResourceStatus::Error };
 
-    std::mutex m_LoadedMtx;
-    std::condition_variable m_LoadedCV;
+    std::mutex m_loaded_mtx;
+    std::condition_variable m_loaded_cv;
 
     friend class ResourceLoader;
     friend struct CompletionActionMarkLoaded;

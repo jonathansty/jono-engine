@@ -72,12 +72,12 @@ void RendererDebugTool::Render3D(RenderContext& ctx)
             {
                 Math::Frustum frustum = _renderer->get_frustum_world(world, i);
                 float4 color = colors[i % colors.size()];
-                Debug::DrawFrustum(_batch.get(), frustum._corners, color);
+                Debug::DrawFrustum(_batch.get(), frustum.m_corners, color);
 
                 // Draw normals
-                for (u32 plane = 0; plane < frustum._planes.size(); ++plane)
+                for (u32 plane = 0; plane < frustum.m_planes.size(); ++plane)
                 {
-                    Debug::DrawRay(_batch.get(), frustum._planes[plane].center, float4(frustum._planes[plane].normal, 1.0f), true, color);
+                    Debug::DrawRay(_batch.get(), frustum.m_planes[plane].center, float4(frustum.m_planes[plane].normal, 1.0f), true, color);
                 }
             }
         }
@@ -100,15 +100,15 @@ void RendererDebugTool::Render3D(RenderContext& ctx)
             for (u32 i = 0; i < num_cascades; ++i)
             {
                 Math::Frustum frustum = _renderer->get_cascade_frustum(world.get_camera(0), i, num_cascades);
-                Debug::DrawFrustum(_batch.get(), frustum._corners, colors[i % colors.size()]);
+                Debug::DrawFrustum(_batch.get(), frustum.m_corners, colors[i % colors.size()]);
 
                 // Find the world space min/ max for each cascade
-                float4 min = frustum._corners[0];
-                float4 max = frustum._corners[0];
-                for (u32 j = 1; j < frustum._corners.size(); ++j)
+                float4 min = frustum.m_corners[0];
+                float4 max = frustum.m_corners[0];
+                for (u32 j = 1; j < frustum.m_corners.size(); ++j)
                 {
-                    min = hlslpp::min(frustum._corners[j], min);
-                    max = hlslpp::max(frustum._corners[j], max);
+                    min = hlslpp::min(frustum.m_corners[j], min);
+                    max = hlslpp::max(frustum.m_corners[j], max);
                 }
 
                 // Visualize the bounding box in world space of our cascades
@@ -156,7 +156,7 @@ void RendererDebugTool::Render3D(RenderContext& ctx)
             {
                 CascadeInfo const& info = light->get_cascade(s_visualize_cascade);
                 Math::Frustum f = Math::Frustum::from_vp(info.vp);
-                Debug::DrawFrustum(_batch.get(), f._corners, c_basic_cascade);
+                Debug::DrawFrustum(_batch.get(), f.m_corners, c_basic_cascade);
 
                 float3 center = hlslpp::mul(float4(0.0, 0.0, 0.0, 1.0f), hlslpp::inverse(info.vp)).xyz;
                 Debug::DrawRay(_batch.get(), float4(center.xyz, 1.0f), light->get_view_direction(), true, c_basic_cascade);
@@ -207,7 +207,7 @@ void RendererDebugTool::render_shader_tool()
 
 void RendererDebugTool::render_debug_tool()
 {
-    if (ImGui::Begin("RendererDebug"), m_IsOpen)
+    if (ImGui::Begin("RendererDebug"), m_is_open)
     {
         ImGui::Checkbox("Enable Shadow Rendering", &Graphics::s_EnableShadowRendering);
         ImGui::Checkbox("CSM0", &Graphics::s_EnableCSM0);

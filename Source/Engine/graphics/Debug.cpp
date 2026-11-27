@@ -51,7 +51,7 @@ inline void DrawCube(PrimitiveBatch<VertexPositionColor>* batch,
     for (size_t i = 0; i < 8; ++i)
     {
         float4 v = hlslpp::mul(s_verts[i], matWorld);
-        hlslpp::store(v, (float*)&verts[i].position);
+        hlslpp::store(float3(v.xyz), (float*)&verts[i].position);
         hlslpp::store(color, (float*)&verts[i].color);
     }
 
@@ -62,8 +62,9 @@ void Draw(PrimitiveBatch<VertexPositionColor>* batch,
     const BoundingSphere& sphere,
     float4 color)
 {
-    float4 origin{};
-    hlslpp::load(origin, (float*)&sphere.Center);
+    float3 center{};
+    hlslpp::load(center, (float*)&sphere.Center);
+    float4 origin(center, 1.0f);
 
     const float radius = sphere.Radius;
 
@@ -82,8 +83,9 @@ void Draw(PrimitiveBatch<VertexPositionColor>* batch,
 {
     float4x4 matWorld = float4x4::scale(box.Extents.x, box.Extents.y, box.Extents.z);
 
-    float4 position = {};
-    hlslpp::load(position, (float*)&box.Center);
+    float3 center{};
+    hlslpp::load(center, (float*)&box.Center);
+    float4 position(center, 1.0f);
     matWorld.vec3 = position.vec;
 
     DrawCube(batch, matWorld, color);
@@ -101,8 +103,9 @@ void Draw(PrimitiveBatch<VertexPositionColor>* batch,
     float4x4 matScale = float4x4::scale(obb.Extents.x, obb.Extents.y, obb.Extents.z);
     matWorld = hlslpp::mul(matScale, matWorld);
 
-    float4 position = {};
-    hlslpp::load(position, (float*)&obb.Center);
+    float3 center{};
+    hlslpp::load(center, (float*)&obb.Center);
+    float4 position(center, 1.0f);
     matWorld.vec3 = position.vec;
 
     DrawCube(batch, matWorld, color);
@@ -172,8 +175,8 @@ void DrawGrid(PrimitiveBatch<VertexPositionColor>* batch,
         XMFLOAT4 col;
         XMFLOAT3 pos0, pos1;
         hlslpp::store(color, (float*)&col);
-        hlslpp::store((scale - yAxis), (float*)&pos0);
-        hlslpp::store((scale + yAxis), (float*)&pos1);
+        hlslpp::store(float3((scale - yAxis).xyz), (float*)&pos0);
+        hlslpp::store(float3((scale + yAxis).xyz), (float*)&pos1);
 
         VertexPositionColor v1(pos0, col);
         VertexPositionColor v2(pos1, col);
@@ -190,8 +193,8 @@ void DrawGrid(PrimitiveBatch<VertexPositionColor>* batch,
         XMFLOAT4 col;
         XMFLOAT3 pos0, pos1;
         hlslpp::store(color, (float*)&col);
-        hlslpp::store((scale - xAxis), (float*)&pos0);
-        hlslpp::store((scale + xAxis), (float*)&pos1);
+        hlslpp::store(float3((scale - xAxis).xyz), (float*)&pos0);
+        hlslpp::store(float3((scale + xAxis).xyz), (float*)&pos1);
 
         VertexPositionColor v1(pos0, col);
         VertexPositionColor v2(pos1, col);
@@ -243,7 +246,7 @@ void DrawRay(PrimitiveBatch<VertexPositionColor>* batch,
     float4 color)
 {
     VertexPositionColor verts[3];
-    hlslpp::store(origin, (float*)&verts[0].position);
+    hlslpp::store(float3(origin.xyz), (float*)&verts[0].position);
 
     float3 normDirection = hlslpp::normalize(direction.xyz);
     float3 rayDirection = (normalize) ? normDirection : direction.xyz;
@@ -298,11 +301,11 @@ void DrawQuad(PrimitiveBatch<VertexPositionColor>* batch,
     float4 color)
 {
     VertexPositionColor verts[5];
-    hlslpp::store(pointA, (float*)&verts[0].position);
-    hlslpp::store(pointB, (float*)&verts[1].position);
-    hlslpp::store(pointC, (float*)&verts[2].position);
-    hlslpp::store(pointD, (float*)&verts[3].position);
-    hlslpp::store(pointA, (float*)&verts[4].position);
+    hlslpp::store(float3(pointA.xyz), (float*)&verts[0].position);
+    hlslpp::store(float3(pointB.xyz), (float*)&verts[1].position);
+    hlslpp::store(float3(pointC.xyz), (float*)&verts[2].position);
+    hlslpp::store(float3(pointD.xyz), (float*)&verts[3].position);
+    hlslpp::store(float3(pointA.xyz), (float*)&verts[4].position);
 
     hlslpp::store(color, (float*)&verts[0].color);
     hlslpp::store(color, (float*)&verts[1].color);

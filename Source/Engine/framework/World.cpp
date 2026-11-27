@@ -5,101 +5,101 @@
 #include "Component.h"
 #include "Entity.h"
 
-using namespace framework;
+namespace Framework
+{
 
-EntityHandle::EntityHandle(uint64_t id, uint64_t generation, std::weak_ptr<World> world)
+EntityHandle::EntityHandle(u64 id, u64 generation, std::weak_ptr<World> world)
   : id(id)
   , generation(generation)
-  , world(world)
+  , m_world(world)
 {
 }
 
-bool EntityHandle::IsValid() const
+bool EntityHandle::is_valid() const
 {
-    if (world.expired())
+    if (m_world.expired())
         return false;
 
-    auto p_world = world.lock();
-    return p_world->IsHandleValid(*this);
+    auto p_world = m_world.lock();
+    return p_world->is_handle_valid(*this);
 }
 
 Entity* EntityHandle::operator->() const
 {
-    return Get();
+    return get();
 }
 
-Entity* EntityHandle::Get() const
+Entity* EntityHandle::get() const
 {
-    if (IsValid())
+    if (is_valid())
     {
-        auto p_world = world.lock();
-        return p_world->GetEntity(*this);
+        auto p_world = m_world.lock();
+        return p_world->get_entity(*this);
     }
     return nullptr;
 }
 
 World::World()
-  : m_Root()
 {
-    m_Entities.reserve(1000);
-    m_Generation.reserve(1000);
+    m_entities.reserve(1000);
+    m_generation.reserve(1000);
 }
 
 World::~World()
 {
-    for (Entity* it : m_Entities)
+    for (Entity* it : m_entities)
     {
         delete it;
     }
 
-    m_Entities.clear();
-    m_Generation.clear();
+    m_entities.clear();
+    m_generation.clear();
 }
 
-void World::Update(float dt)
+void World::update(f32 dt)
 {
-    for (uint64_t const& id : m_DeletionList)
+    for (u64 const& id : m_deletion_list)
     {
         // Free the entity
-        delete m_Entities[id];
-        m_Entities[id] = nullptr;
+        delete m_entities[id];
+        m_entities[id] = nullptr;
 
         // Add this slot to the free list
-        m_FreeList.push_back(id);
+        m_free_list.push_back(id);
     }
-    m_DeletionList.clear();
+    m_deletion_list.clear();
 
-    for (auto it : m_Entities)
+    for (auto it : m_entities)
     {
         if (it)
         {
-            it->Update(dt);
+            it->update(dt);
         }
     }
 }
 
-bool World::IsHandleValid(EntityHandle const& handle)
+bool World::is_handle_valid(EntityHandle const& handle) const
 {
-    return handle.id < m_Generation.size() && m_Generation[handle.id] == handle.generation;
+    return handle.id < m_generation.size() && m_generation[handle.id] == handle.generation;
 }
 
-Entity* World::GetEntity(EntityHandle const& id)
+Entity* World::get_entity(EntityHandle const& id) const
 {
-    assert(id.id >= 0 && id.id < m_Entities.size());
-    if (id.generation != m_Generation[id.id])
+    assert(id.id < m_entities.size());
+    if (id.generation != m_generation[id.id])
         return nullptr;
 
-    return m_Entities[id.id];
+    return m_entities[id.id];
 }
 
 #ifdef ENABLE_RTTR
-Component* World::FindFirstComponent(rttr::type const& info) const
+Component* World::find_first_component(rttr::type const& info) const
 {
-    for (std::size_t i = 0; i < m_Entities.size(); ++i)
+    for (std::size_t i = 0; i < m_entities.size(); ++i)
     {
-        if (m_Entities[i])
+        if (m_entities[i])
         {
-            if (auto comp = m_Entities[i]->GetComponent(info); comp)
+            if (auto comp = m_entities[i]->get_component(info); comp)
             {
                 return comp;
             }
@@ -110,164 +110,166 @@ Component* World::FindFirstComponent(rttr::type const& info) const
 }
 #endif
 
-bool World::RemoveEntity(EntityHandle const& handle)
+bool World::remove_entity(EntityHandle const& handle)
 {
     // Check if this id hasn't been queued yet for debugging
     // and then queue it up for deletion in the update loop
-    auto it = std::find(m_DeletionList.begin(), m_DeletionList.end(), handle.id);
-    assert(it == m_DeletionList.end());
-    m_DeletionList.push_back(handle.id);
+    auto it = std::find(m_deletion_list.begin(), m_deletion_list.end(), handle.id);
+    assert(it == m_deletion_list.end());
+    m_deletion_list.push_back(handle.id);
 
-    m_EntitiesById[handle->GetId()].Clear();
+    m_entities_by_id[handle->get_id()].clear();
 
-    ++m_Generation[handle.id];
+    ++m_generation[handle.id];
 
     return true;
 }
 
-bool framework::World::AttachTo(EntityHandle const& AttachTo, EntityHandle const& child)
+bool World::attach_to(EntityHandle const& parent, EntityHandle const& child)
 {
-    auto current_parent = m_Entities[child.id]->m_Parent;
+    auto current_parent = m_entities[child.id]->m_parent;
     if (current_parent)
     {
-        current_parent->m_Children.erase(std::find(current_parent->m_Children.begin(), current_parent->m_Children.end(), child));
+        current_parent->m_children.erase(std::find(current_parent->m_children.begin(), current_parent->m_children.end(), child));
     }
 
-    m_Entities[child.id]->m_Parent = AttachTo;
+    m_entities[child.id]->m_parent = parent;
 
     // update parent
-    m_Entities[AttachTo.id]->m_Children.push_back(child);
+    m_entities[parent.id]->m_children.push_back(child);
 
     return true;
 }
 
-bool framework::World::AttachTo(EntityHandle const& AttachTo, Component* child)
+bool World::attach_to(EntityHandle const& parent, Component* child)
 {
-    if (child->m_Parent)
+    if (child->m_parent)
     {
-        child->OnDetach(child->m_Parent);
+        child->on_detach(child->m_parent);
     }
 
-    m_Entities[AttachTo.id]->AddComponent(child);
+    m_entities[parent.id]->add_component(child);
 
     // attach to new parent
-    child->m_Parent = m_Entities[AttachTo.id];
-    child->OnAttach(m_Entities[AttachTo.id]);
+    child->m_parent = m_entities[parent.id];
+    child->on_attach(m_entities[parent.id]);
 
     return true;
 }
 
-std::shared_ptr<framework::World> World::Create()
+std::shared_ptr<World> World::create()
 {
     auto world = std::make_shared<World>();
-    world->Init();
+    world->init();
     return world;
 }
 
-void framework::World::Init()
+void World::init()
 {
     // Create the root entity
     Entity* ent = new Entity();
 
-    std::size_t id = m_Entities.size();
+    std::size_t id = m_entities.size();
 
     // If we have free slots
-    if (!m_FreeList.empty())
+    if (!m_free_list.empty())
     {
-        id = m_FreeList[m_FreeList.size() - 1];
-        m_FreeList.pop_back();
+        id = m_free_list[m_free_list.size() - 1];
+        m_free_list.pop_back();
     }
     // No free slots means we need to create some
     else
     {
-        m_Entities.push_back(ent);
+        m_entities.push_back(ent);
     }
 
-    // Update our generation it's size
-    if (m_Generation.size() <= id)
+    // Update our generation vector size
+    if (m_generation.size() <= id)
     {
         // TODO: Abstract vector resizing to be more robust
-        m_Generation.resize(id + 1000, 0);
+        m_generation.resize(id + 1000, 0);
     }
 
     auto w = shared_from_this();
-    auto handle = EntityHandle(id, m_Generation[id], w);
-    m_Root = handle;
-    m_Root->SetName("Root");
+    auto handle = EntityHandle(id, m_generation[id], w);
+    m_root = handle;
+    m_root->set_name("Root");
 }
 
-void framework::World::Clear()
+void World::clear()
 {
-    m_DeletionList.clear();
-    m_FreeList.clear();
+    m_deletion_list.clear();
+    m_free_list.clear();
 
     // Clear all the children of our root
-    m_Root->m_Children.clear();
+    m_root->m_children.clear();
 
     // process each entity except our root
-    for (uint64_t id = 1; id < m_Entities.size(); ++id)
+    for (u64 id = 1; id < m_entities.size(); ++id)
     {
         // Free the entity
-        delete m_Entities[id];
-        m_Entities[id] = nullptr;
+        delete m_entities[id];
+        m_entities[id] = nullptr;
 
         // Invalidate the generation for all entities
-        ++m_Generation[id];
+        ++m_generation[id];
     }
 
-    m_EntitiesById.clear();
-    m_Entities.resize(1);
+    m_entities_by_id.clear();
+    m_entities.resize(1);
 }
 
-EntityHandle framework::World::CreateEntity(Identifier64 id)
+EntityHandle World::create_entity(Identifier64 id)
 {
     Entity* obj = new Entity();
-    obj->m_Id = id;
+    obj->m_id = id;
 
-    std::size_t idx = m_Entities.size();
+    std::size_t idx = m_entities.size();
 
     // If we have free slots
-    if (!m_FreeList.empty())
+    if (!m_free_list.empty())
     {
-        idx = m_FreeList[m_FreeList.size() - 1];
-        m_FreeList.pop_back();
+        idx = m_free_list[m_free_list.size() - 1];
+        m_free_list.pop_back();
 
         // If we end up asserting here this means something hasn't properly cleared our entity list
-        assert(m_Entities[idx] == nullptr);
-        m_Entities[idx] = obj;
+        assert(m_entities[idx] == nullptr);
+        m_entities[idx] = obj;
     }
     // No free slots means we need to create some
     else
     {
-        m_Entities.push_back(obj);
+        m_entities.push_back(obj);
     }
 
-    // Update our generation it's size
-    if (m_Generation.size() <= idx)
+    // Update our generation vector size
+    if (m_generation.size() <= idx)
     {
-        m_Generation.resize(idx + 1000, 0);
+        m_generation.resize(idx + 1000, 0);
     }
 
     auto w = shared_from_this();
-    auto handle = EntityHandle(idx, m_Generation[idx], w);
+    auto handle = EntityHandle(idx, m_generation[idx], w);
 
-    m_EntitiesById[obj->GetId()] = handle;
+    m_entities_by_id[obj->get_id()] = handle;
 
     return handle;
 }
 
-EntityHandle framework::World::FindById(Identifier64 const& id) const
+EntityHandle World::find_by_id(Identifier64 const& id) const
 {
-    auto it = m_EntitiesById.find(id);
-    if (it != m_EntitiesById.end())
+    auto it = m_entities_by_id.find(id);
+    if (it != m_entities_by_id.end())
     {
         return it->second;
     }
     return {};
 }
 
-u64 framework::World::GetNumberOfEntities() const
+u64 World::get_number_of_entities() const
 {
-    return std::count_if(m_Entities.begin(), m_Entities.end(), [](Entity* ent)
+    return std::count_if(m_entities.begin(), m_entities.end(), [](Entity* ent)
         { return ent; });
 }
+
+} // namespace Framework

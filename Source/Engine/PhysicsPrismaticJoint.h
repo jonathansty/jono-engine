@@ -15,24 +15,24 @@ public:
     //! @param anchorB: The local anchor point relative to actB's origin.
     //! @param jointAxis: The axis along which the physics actors will move according to each other. This axis is fixed in the two bodies and follows their motion.
     //! @param collide: if true the actors attached to this joint will collide
-    PhysicsPrismaticJoint(PhysicsActor* actAPtr, float2 anchorA, PhysicsActor* actBPtr, float2 anchorB, float2 jointAxis, bool collide = false);
+    PhysicsPrismaticJoint(PhysicsActor* act_a_ptr, float2 anchor_a, PhysicsActor* act_b_ptr, float2 anchor_b, float2 joint_axis, bool collide = false);
     virtual ~PhysicsPrismaticJoint();
 
     // C++11 make the class non-copyable
-    PhysicsPrismaticJoint(const PhysicsPrismaticJoint&) = delete;
-    PhysicsPrismaticJoint& operator=(const PhysicsPrismaticJoint&) = delete;
+    PhysicsPrismaticJoint(PhysicsPrismaticJoint const&) = delete;
+    PhysicsPrismaticJoint& operator=(PhysicsPrismaticJoint const&) = delete;
 
     //! A joint limit forces the joint angle to remain between a lower and upper bound. The limit will apply as	much torque as needed to make this happen. The limit range should include zero, otherwise the joint	will lurch when the simulation begins.
     //! @param enableLimits: enable or disable the translation limits
     //! @param lowerTranslation: if enabled, his specifies the lower translation
     //! @param upperTranslation: if enabled, his specifies the upper translation
-    void EnableJointLimits(bool enableLimits, double lowerTranslation, double upperTranslation);
+    void EnableJointLimits(bool enable_limits, double lower_translation, double upper_translation);
 
     //! A joint motor allows you to specify the joint speed (the time derivative of the angle). The speed can be negative or positive.A motor can have infinite force, but this is usually not desirable
     //! @param enableMotor: enable or disable the motor
     //! @param targetSpeed: if enabled, his specifies the target speed in pixels per second
     //! @param maxMotorForce: if enabled, his specifies the maximum force
-    void EnableMotor(bool enableMotor, double targetSpeed = 0, double maxMotorForce = 0);
+    void EnableMotor(bool enable_motor, double target_speed = 0, double max_motor_force = 0);
 
     //! returns the current translation of the motor
     double GetJointTranslation() const;
@@ -53,8 +53,8 @@ public:
     double GetMotorSpeed() const;
 
     //! returns the current motor force
-    double GetMotorForce(double deltaTime) const;
+    double GetMotorForce(double delta_time) const;
 
 private:
-    b2PrismaticJoint* m_PrismaticJointPtr = nullptr;
+    b2PrismaticJoint* m_prismatic_joint_ptr = nullptr;
 };

@@ -6,14 +6,14 @@ class RTTIDebugOverlay : public DebugOverlay
 public:
     RTTIDebugOverlay()
       : DebugOverlay(false, "RTTIOverlay") {}
-    ~RTTIDebugOverlay() {}
+    ~RTTIDebugOverlay() override = default;
 
-    virtual void RenderOverlay() override
+    void RenderOverlay() override
     {
 #ifdef ENABLE_RTTR
-        if (m_IsOpen)
+        if (m_is_open)
         {
-            ImGui::Begin("Types", &m_IsOpen);
+            ImGui::Begin("Types", &m_is_open);
 
             using namespace rttr;
             ImGui::Columns(5);

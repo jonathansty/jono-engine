@@ -13,27 +13,27 @@
 class AudioDecoder final
 {
 public:
-    AudioDecoder(const std::wstring& filenameRef, XAUDIO2_BUFFER& bufferRef, WAVEFORMATEXTENSIBLE* pWfx);
-    virtual ~AudioDecoder();
+    AudioDecoder(std::wstring const& filename_ref, XAUDIO2_BUFFER& buffer_ref, WAVEFORMATEXTENSIBLE* p_wfx);
+    ~AudioDecoder();
 
-    HRESULT Open(const std::wstring& wFilenameRef, XAUDIO2_BUFFER& bufferRef, WAVEFORMATEXTENSIBLE* pWfx);
+    HRESULT Open(std::wstring const& w_filename_ref, XAUDIO2_BUFFER& buffer_ref, WAVEFORMATEXTENSIBLE* p_wfx);
     // Pointer to the source reader.
     // Receives the audio format
 
-    HRESULT ConfigureAudioStream(IMFSourceReader* pReader, IMFMediaType** ppPCMAudio);
+    HRESULT ConfigureAudioStream(IMFSourceReader* p_reader, IMFMediaType** pp_pcm_audio);
 
     HRESULT WriteWaveData(
-        XAUDIO2_BUFFER& bufferRef, // Output
-        IMFSourceReader* pReader, // Source reader.
-        DWORD cbMaxAudioData, // Maximum amount of audio data (bytes).
-        DWORD* pcbDataWritten // Receives the amount of data written.
+        XAUDIO2_BUFFER& buffer_ref, // Output
+        IMFSourceReader* p_reader, // Source reader.
+        DWORD cb_max_audio_data, // Maximum amount of audio data (bytes).
+        DWORD* pcb_data_written // Receives the amount of data written.
     );
 
-    HRESULT GetDuration(IMFSourceReader* pReader, LONGLONG* phnsDuration) const;
+    HRESULT GetDuration(IMFSourceReader* p_reader, LONGLONG* phns_duration) const;
 
 private:
-    AudioDecoder(const AudioDecoder& t);
-    AudioDecoder& operator=(const AudioDecoder& t);
+    AudioDecoder(AudioDecoder const& t);
+    AudioDecoder& operator=(AudioDecoder const& t);
 };
 
 #endif

@@ -17,7 +17,7 @@ int main(int argcs, char** argvs)
     EngineLoop engine(c_game_type);
 
     Cli::CommandLine cmd = Cli::parse(argvs, argcs);
-    return engine.Run(cmd);
+    return engine.run(cmd);
 #else
 
     MemoryTracker::init();

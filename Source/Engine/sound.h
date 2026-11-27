@@ -11,26 +11,30 @@ class sound;
 class VoiceCallback final : public IXAudio2VoiceCallback
 {
 public:
-    HANDLE hBufferEndEvent;
+    HANDLE h_buffer_end_event;
     VoiceCallback()
-      : hBufferEndEvent(CreateEvent(NULL, FALSE, FALSE, NULL)) {}
-    ~VoiceCallback() { CloseHandle(hBufferEndEvent); }
+      : h_buffer_end_event(CreateEvent(NULL, FALSE, FALSE, NULL)) {}
+    ~VoiceCallback() override { CloseHandle(h_buffer_end_event); }
 
     // Called when the voice has just finished playing a contiguous audio stream.
-    void __stdcall OnStreamEnd();
+    void __stdcall OnStreamEnd() override;
 
     // Unused methods are stubs
-    void __stdcall OnVoiceProcessingPassEnd() {}
-    void __stdcall OnVoiceProcessingPassStart(UINT32 SamplesRequired) {}
-    void __stdcall OnBufferEnd(void* pBufferContext) {}
-    void __stdcall OnBufferStart(void* pBufferContext) {}
-    void __stdcall OnLoopEnd(void* pBufferContext) {}
-    void __stdcall OnVoiceError(void* pBufferContext, HRESULT Error) {}
+    void __stdcall OnVoiceProcessingPassEnd() override {}
+    void __stdcall OnVoiceProcessingPassStart(UINT32 samples_required) override { UNREFERENCED_PARAMETER(samples_required); }
+    void __stdcall OnBufferEnd(void* p_buffer_context) override { UNREFERENCED_PARAMETER(p_buffer_context); }
+    void __stdcall OnBufferStart(void* p_buffer_context) override { UNREFERENCED_PARAMETER(p_buffer_context); }
+    void __stdcall OnLoopEnd(void* p_buffer_context) override { UNREFERENCED_PARAMETER(p_buffer_context); }
+    void __stdcall OnVoiceError(void* p_buffer_context, HRESULT error) override
+    {
+        UNREFERENCED_PARAMETER(p_buffer_context);
+        UNREFERENCED_PARAMETER(error);
+    }
 
-    void SetVoice(sound* pXSound);
+    void SetVoice(sound* p_x_sound);
 
 private:
-    sound* m_pXSound = nullptr;
+    sound* m_p_x_sound = nullptr;
 };
 
 //-----------------------------------------------------------------
@@ -41,16 +45,16 @@ class sound final
 public:
     //! creates a playable sound.
     //! @param filenameRef is the file to be loaded
-    sound(const std::string& filenameRef);
+    sound(std::string const& filename_ref);
     //! creates a playable sound.
     //! @param resourceID is the resource to be loaded
-    sound(int resourceID);
+    sound(int resource_id);
 
-    virtual ~sound();
+    ~sound();
 
     // C++11 make the class non-copyable
-    sound(const sound&) = delete;
-    sound& operator=(const sound&) = delete;
+    sound(sound const&) = delete;
+    sound& operator=(sound const&) = delete;
 
     //! Playstate enumeration
     enum class PlayState
@@ -108,17 +112,17 @@ public:
     PlayState GetPlayState() const;
 
 private:
-    std::string m_FilePath;
-    void SetPlayState(PlayState playState);
-    void Create(const std::string& sFilename);
-    void Extract(int resourceID, const std::string& typeRef, std::string& resultingFilenameRef);
-    VoiceCallback m_VoiceCallback;
-    XAUDIO2_BUFFER m_Buffer;
-    WAVEFORMATEXTENSIBLE m_Wfx;
-    IXAudio2SourceVoice* m_pSourceVoice;
-    PlayState m_PlayState = PlayState::Stopped;
+    std::string m_file_path;
+    void SetPlayState(PlayState play_state);
+    void Create(std::string const& filename_ref);
+    void Extract(int resource_id, std::string const& type_ref, std::string& resulting_filename_ref);
+    VoiceCallback m_voice_callback;
+    XAUDIO2_BUFFER m_buffer{};
+    WAVEFORMATEXTENSIBLE m_wfx{};
+    IXAudio2SourceVoice* m_p_source_voice = nullptr;
+    PlayState m_play_state = PlayState::Stopped;
 
-    std::vector<IXAudio2SourceVoice*> m_OverlappingVoices;
+    std::vector<IXAudio2SourceVoice*> m_overlapping_voices;
 };
 
 #else

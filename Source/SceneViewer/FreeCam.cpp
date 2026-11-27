@@ -24,21 +24,21 @@ void FreeCam::tick(double delta_time)
     if (!has_viewport_focus)
         return;
 
-    if (manager->IsMouseButtonPressed(SDL_BUTTON_LEFT))
+    if (manager->is_mouse_button_pressed(SDL_BUTTON_LEFT))
     {
-        manager->SetCursorVisible(false);
+        manager->set_cursor_visible(false);
     }
-    if (manager->IsMouseButtonReleased(SDL_BUTTON_LEFT))
+    if (manager->is_mouse_button_released(SDL_BUTTON_LEFT))
     {
-        manager->SetCursorVisible(true);
+        manager->set_cursor_visible(true);
     }
 
-    if (!manager->IsMouseButtonDown(SDL_BUTTON_LEFT))
+    if (!manager->is_mouse_button_down(SDL_BUTTON_LEFT))
     {
         return;
     }
 
-    int2 mouse_delta = manager->GetMouseDelta();
+    int2 mouse_delta = manager->get_mouse_delta();
     std::shared_ptr<RenderWorldCamera> camera = m_world->get_view_camera();
 
     constexpr f32 c_rotation_speed = 1.0f;
@@ -52,32 +52,32 @@ void FreeCam::tick(double delta_time)
     float3 right = hlslpp::mul(Math::c_right, m_rotation);
 
     constexpr f32 c_speed = 10.0f;
-    if (manager->IsKeyDown(KeyCode::W))
+    if (manager->is_key_down(KeyCode::W))
     {
         pos += fwd * c_speed * delta_time;
     }
 
-    if (manager->IsKeyDown(KeyCode::S))
+    if (manager->is_key_down(KeyCode::S))
     {
         pos -= fwd * c_speed * delta_time;
     }
 
-    if (manager->IsKeyDown(KeyCode::D))
+    if (manager->is_key_down(KeyCode::D))
     {
         pos += right * c_speed * delta_time;
     }
 
-    if (manager->IsKeyDown(KeyCode::A))
+    if (manager->is_key_down(KeyCode::A))
     {
         pos -= right * c_speed * delta_time;
     }
 
-    if (manager->IsKeyDown(KeyCode::Space))
+    if (manager->is_key_down(KeyCode::Space))
     {
         pos += Math::c_up * c_speed * delta_time;
     }
 
-    if (manager->IsKeyDown(KeyCode::LControl))
+    if (manager->is_key_down(KeyCode::LControl))
     {
         pos -= Math::c_up * c_speed * delta_time;
     }

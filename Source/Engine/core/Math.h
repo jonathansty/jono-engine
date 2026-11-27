@@ -21,9 +21,9 @@ struct AABB
         return max - min;
     }
 
-    float width() const { return size().x; }
-    float height() const { return size().y; }
-    float depth() const { return size().z; }
+    f32 width() const { return size().x; }
+    f32 height() const { return size().y; }
+    f32 depth() const { return size().z; }
 
     float3 min;
     float3 max;
@@ -48,19 +48,19 @@ struct Frustum
     void transform(float4x4 const& mat);
 
     // The 8 corners of a frustum
-    enum FrustumPlanes
+    enum class FrustumPlaneId : u32
     {
-        FrustumPlane_Front = 0,
-        FrustumPlane_Back = 1,
-        FrustumPlane_Left = 2,
-        FrustumPlane_Right = 3,
-        FrustumPlane_Top = 4,
-        FrustumPlane_Bottom = 5,
-        FrustumPlane_Count
+        Front = 0,
+        Back = 1,
+        Left = 2,
+        Right = 3,
+        Top = 4,
+        Bottom = 5,
+        Count
     };
 
-    std::array<FrustumPlane, FrustumPlane_Count> _planes;
-    std::array<float4, 8> _corners;
+    std::array<FrustumPlane, static_cast<std::size_t>(FrustumPlaneId::Count)> m_planes;
+    std::array<float4, 8> m_corners;
 
 private:
     void calculate_planes();

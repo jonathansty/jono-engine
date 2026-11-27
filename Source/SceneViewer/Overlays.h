@@ -1,18 +1,18 @@
 #pragma once
 
-#include "Framework/framework.h"
+#include "framework/framework.h"
 #include "Debug/OverlayManager.h"
 
-namespace framework
+namespace Framework
 {
 
 class EntityDebugOverlay final : public DebugOverlay
 {
 public:
-    EntityDebugOverlay(framework::World* world);
+    EntityDebugOverlay(Framework::World* world);
     ~EntityDebugOverlay() {}
 
-    void render_tree(framework::EntityHandle ent);
+    void render_tree(Framework::EntityHandle ent);
 
 #ifdef ENABLE_RTTR
     void render_object(rttr::instance& obj);
@@ -23,8 +23,8 @@ public:
     void RenderViewport() override;
 
 private:
-    framework::EntityHandle m_selected;
-    framework::World* m_world;
+    Framework::EntityHandle m_selected;
+    Framework::World* m_world;
 };
 
-} // namespace framework
+} // namespace Framework

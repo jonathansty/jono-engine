@@ -9,16 +9,16 @@ REGISTER_TYPE("/Types/Core/GraphicsSettings", GraphicsSettings);
 
 SERIALIZE_FN(EngineCfg)
 {
-    SERIALIZE_PROPERTY(UseD2D);
-    SERIALIZE_PROPERTY(UseD2DAA);
-    SERIALIZE_PROPERTY(UseD3D);
-    SERIALIZE_PROPERTY(MSAA);
-    SERIALIZE_PROPERTY(MaxFrametime);
-    SERIALIZE_PROPERTY(GraphicsSettings);
-    SERIALIZE_CONTAINER(Values);
+    file_stream->read_property<bool>("UseD2D", use_d2d);
+    file_stream->read_property<bool>("UseD2DAA", use_d2d_aa);
+    file_stream->read_property<bool>("UseD3D", use_d3d);
+    file_stream->read_property<MSAAMode>("MSAA", msaa);
+    file_stream->read_property<f64>("MaxFrametime", max_frametime);
+    file_stream->read_property<GraphicsSettings>("GraphicsSettings", graphics_settings);
+    reinterpret_cast<YamlStream*>(file_stream)->read_container<u32>("Values", values);
 }
 
 SERIALIZE_FN(GraphicsSettings)
 {
-    SERIALIZE_PROPERTY(Foo);
+    file_stream->read_property<u32>("Foo", foo);
 }

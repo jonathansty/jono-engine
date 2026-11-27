@@ -7,9 +7,9 @@ class ContactListener;
 //! @enum Box2D enumerations
 enum class BodyType
 {
-    STATIC,
-    DYNAMIC,
-    KINEMATIC
+    Static,
+    Dynamic,
+    Kinematic
 };
 
 //-----------------------------------------------------------------
@@ -21,15 +21,15 @@ public:
     //! constructor
     //! @param pos the position of the actor
     //! @param angle the angle of rotation of this actor
-    //! @param bodyType BodyType is an Enumeration with three possible values. Eg. use BodyType::DYNAMIC
-    PhysicsActor(float2 pos, double angle, BodyType bodyType);
+    //! @param bodyType BodyType is an Enumeration with three possible values. Eg. use BodyType::Dynamic
+    PhysicsActor(float2 pos, double angle, BodyType body_type);
 
     //! Destructor
     virtual ~PhysicsActor();
 
     // C++11 make the class non-copyable
-    PhysicsActor(const PhysicsActor&) = delete;
-    PhysicsActor& operator=(const PhysicsActor&) = delete;
+    PhysicsActor(PhysicsActor const&) = delete;
+    PhysicsActor& operator=(PhysicsActor const&) = delete;
 
     //! Adds a box shape to this actor, the box is centered around the position of the actor
     //! @param width represents the width of the physics box
@@ -42,8 +42,8 @@ public:
     //! @param density represents the density of this shape.  The default density is 1
     //! @return true if the operation was successful
 
-    bool AddBoxShape(double width, double height, double restituion = 0.8, double friction = 0.7, double density = 1);
-    bool AddBoxShapeWithOffset(double width, double height, float2 offset = float2(0, 0), double restituion = 0.8, double friction = 0.7, double density = 1);
+    bool AddBoxShape(double width, double height, double restitution = 0.8, double friction = 0.7, double density = 1);
+    bool AddBoxShapeWithOffset(double width, double height, float2 offset = float2(0, 0), double restitution = 0.8, double friction = 0.7, double density = 1);
     //! Adds a circle shape to the actor, the circle is centered around the position of the actor
     //! @param radius is the radius of the circle
     //! @param offset is position, relative to the body position
@@ -65,7 +65,7 @@ public:
     //!	Box2D must combine the friction parameters of the two parent fixtures.
     //! @param density represents the density of this shape.  The default density is 1
     //! @return true if the operation was successful
-    bool AddPolygonShape(const std::vector<float2>& vertexArrRef, double restitution = 0.8, double friction = 0.7, double density = 1);
+    bool AddPolygonShape(std::vector<float2> const& vertex_arr_ref, double restitution = 0.8, double friction = 0.7, double density = 1);
 
     //! Adds a chain shape to the actor. A chain is a line list that provides two-sided collision.
     //! Torque can not be applied to this shape!!
@@ -77,7 +77,7 @@ public:
     //!	Box2D must combine the friction parameters of the two parent fixtures.
     //! @param density represents the density of this shape.  The default density is 1
     //! @return true if the operation was successful
-    bool AddChainShape(const std::vector<float2>& vertexArrRef, bool closed, double restitution = 0.8, double friction = 0.7, double density = 1);
+    bool AddChainShape(std::vector<float2> const& vertex_arr_ref, bool closed, double restitution = 0.8, double friction = 0.7, double density = 1);
 
     //! Sets the name of this actor
     //! @param name is the String containing the name
@@ -91,7 +91,7 @@ public:
 
     //! Sets the positon of this actor
     //! param position is the new position for this actor
-    void SetPosition(const float2& positionRef);
+    void SetPosition(float2 const& position_ref);
 
     //! Returns the angle of this actor
     double GetAngle();
@@ -120,7 +120,7 @@ public:
 
     //! Enables or disables rotation of this actor
     //! @param fixedRotation when set to true, it disables rotation of this actor
-    void SetFixedRotation(bool fixedRotation);
+    void SetFixedRotation(bool fixed_rotation);
 
     //! Returns the state of fixed rotation.
     //! true: rotation is fixed
@@ -144,10 +144,10 @@ public:
     // void AddContact(void* ptr);
 
     //! test a point for overlap
-    bool IsPointInActor(const float2& pointRef);
+    bool IsPointInActor(float2 const& point_ref);
 
     //! test a point for overlap
-    bool IsPointInActor(const POINT& pointRef);
+    bool IsPointInActor(POINT const& point_ref);
 
     //! setting to true will cause the actor to be like a ghost, no collisions with other actors.
     //! Trigger events will be generated when another actor overlaps.
@@ -171,12 +171,12 @@ public:
     //! @param fractionRef resulting fraction of the intersection is a value between 0 and 1 where
     //!        0 -> intersection at point1
     //!        1 -> intersection at point2
-    bool Raycast(float2 point1, float2 point2, float2& intersectionRef, float2& normalRef, double& fractionRef);
+    bool Raycast(float2 point1, float2 point2, float2& intersection_ref, float2& normal_ref, double& fraction_ref);
 
     //! forces act gradually over time to change the velocity of a body. Use this with the KeyboardKeyDown.
     //! @param force is the force vector that is to be applied on the actor
     //! @param offsetPoint is the point at which we apply the force/impulse in object space (according to the position of the physics actor)
-    void ApplyForce(float2 force, float2 offsetPoint = float2());
+    void ApplyForce(float2 force, float2 offset_point = float2());
 
     //! forces act gradually over time to change the velocity of a body. Use this with the KeyboardKeyDown.
     //! @param torque is the torque that is to be applied on the actor
@@ -185,7 +185,7 @@ public:
     //! impulses can change a body's velocity immediately. Use Impulse with KeyBoardKeyPressed.
     //! @param force is the force vector that is to be applied on the actor
     //! @param offsetPoint is the point at which we apply the force/impulse in object space (according to the position of the physics actor)
-    void ApplyLinearImpulse(float2 impulse, float2 offsetPoint = float2());
+    void ApplyLinearImpulse(float2 impulse, float2 offset_point = float2());
 
     //! impulses can change a body's velocity immediately. Use Impulse with KeyBoardKeyPressed.
     //! @param impulse is the impulse that is to be applied on the actor
@@ -193,7 +193,7 @@ public:
 
     //! if one of this actors shapes overlap with one of the other actor this will return true
     //! @param otherActor is the pointer of the other actor object
-    bool IsOverlapping(PhysicsActor* otherActor);
+    bool IsOverlapping(PhysicsActor* other_actor);
 
     //! retrieve a list of all the touching contact points
     //! @return a std::vector containing all the touching contact points
@@ -201,11 +201,11 @@ public:
 
     //! add this object to the contactlistener. This must be an object of a class that is derived from the ContactListener Class
     //! listener is "this": the pointer of the object derived from the contactlistener class
-    void AddContactListener(ContactListener* listenerPtr);
+    void AddContactListener(ContactListener* listener_ptr);
 
     //! remove this object from the contactlistener. This must be an object of a class that is derived from the ContactListener Class
     //! listener is "this": the pointer of the object derived from the contactlistener class
-    void RemoveContactListener(ContactListener* listenerPtr);
+    void RemoveContactListener(ContactListener* listener_ptr);
 
     //! return the ContactListener pointer that was stored through AddContactListener. This can be a nullptr.
     ContactListener* GetContactListener();
@@ -213,16 +213,16 @@ public:
     // TODOOOO
     //! Sets the category for a collision filtering
     //! see http://www.iforce2d.net/b2dtut/collision-filtering
-    void SetCollisionFilter(const b2Filter& filterRef);
+    void SetCollisionFilter(b2Filter const& filter_ref);
     b2Filter GetCollisionFilter();
 
     // Internal use. Box2D has constrains to dimensions of objects, pixels are not meters
-    static const int SCALE = 100;
+    static int const c_scale = 100;
 
 private:
     // apply the state of m_bGhost to this fixture
-    void ApplyGhost(b2Fixture* fixturePtr);
-    void ApplyTrigger(b2Fixture* fixturePtr);
+    void apply_ghost(b2Fixture* fixture_ptr);
+    void apply_trigger(b2Fixture* fixture_ptr);
     //! we have a lot of friends here
     friend class PhysicsRevoluteJoint;
     friend class PhysicsPrismaticJoint;
@@ -230,10 +230,10 @@ private:
     friend class PhysicsWeldJoint;
 
     //! private internal member function, not for students
-    bool SetBody(float2 pos, double angle, BodyType bodyType);
+    bool set_body(float2 pos, double angle, BodyType body_type);
 
-    bool m_bGhost = false, m_bTrigger = false;
-    std::string m_Name;
-    b2Body* m_BodyPtr = nullptr;
-    // pointer is held by body -> b2Fixture *m_FixturePtr = nullptr;
+    bool m_b_ghost = false;
+    bool m_b_trigger = false;
+    string m_name;
+    b2Body* m_body_ptr = nullptr;
 };

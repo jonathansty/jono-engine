@@ -11,7 +11,7 @@
 #include "DirectXTK/VertexTypes.h"
 
 #include "Debug/OverlayManager.h"
-#include "Core/Math.h"
+#include "core/Math.h"
 #include <DirectXColors.h>
 #include <DirectXCollision.h>
 
@@ -27,8 +27,8 @@
 #include "Graphics/RenderInterface.h"
 #include "Graphics/VertexLayout.h"
 
-#include "Core/TextureResource.h"
-#include "Core/ModelResource.h"
+#include "core/TextureResource.h"
+#include "core/ModelResource.h"
 
 class RenderWorld;
 class RenderWorldCamera;
@@ -217,8 +217,8 @@ public:
 
     ID3D11Device* get_raw_device() const { return _device; };
     // ID3D11DeviceContext*       get_raw_device_context() const { return m_DeviceCtx; };
-    GraphicsResourceHandle const& get_raw_output_rtv() const { return m_OutputTexture.GetRTV(); };
-    GraphicsResourceHandle const& get_raw_output_tex() const { return m_OutputTexture.GetResource(); };
+    GraphicsResourceHandle const& get_raw_output_rtv() const { return m_OutputTexture.get_rtv(); };
+    GraphicsResourceHandle const& get_raw_output_tex() const { return m_OutputTexture.get_resource(); };
     GraphicsResourceHandle const& get_raw_output_non_msaa_tex() const { return _non_msaa_output_tex; };
     GraphicsResourceHandle const& get_raw_output_non_msaa_srv() const { return _non_msaa_output_srv; };
 

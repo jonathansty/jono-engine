@@ -9,7 +9,7 @@
 
 struct IAudioSystem
 {
-    virtual ~IAudioSystem() {};
+    virtual ~IAudioSystem() = default;
 
     HRESULT intialize();
 
@@ -27,21 +27,21 @@ std::shared_ptr<IAudioSystem> create_audio_system();
 class XAudioSystem final : public IAudioSystem
 {
 public:
-    XAudioSystem() {}
-    virtual ~XAudioSystem(void) {}
+    XAudioSystem() = default;
+    ~XAudioSystem() override = default;
 
-    XAudioSystem(const XAudioSystem& t) = delete;
-    XAudioSystem& operator=(const XAudioSystem& t) = delete;
+    XAudioSystem(XAudioSystem const& t) = delete;
+    XAudioSystem& operator=(XAudioSystem const& t) = delete;
 
-    HRESULT init();
+    HRESULT init() override;
 
     void cleanup();
 
-    IXAudio2* get_xaudio() const { return m_pXAudio2; }
+    IXAudio2* get_xaudio() const { return m_p_xaudio2; }
 
 private:
-    IXAudio2* m_pXAudio2;
+    IXAudio2* m_p_xaudio2 = nullptr;
 
-    IXAudio2MasteringVoice* m_pMasterVoice;
+    IXAudio2MasteringVoice* m_p_master_voice = nullptr;
 };
 #endif

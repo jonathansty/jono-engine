@@ -6,21 +6,21 @@
 
 #include "Propvarutil.h"
 template <class T>
-void SafeRelease(T** ppT)
+void SafeRelease(T** pp_t)
 {
-    if (*ppT)
+    if (*pp_t)
     {
-        (*ppT)->Release();
-        *ppT = NULL;
+        (*pp_t)->Release();
+        *pp_t = NULL;
     }
 }
 
 //-----------------------------------------------------------------
 // AudioDecoder methods
 //-----------------------------------------------------------------
-AudioDecoder::AudioDecoder(const std::wstring& filenameRef, XAUDIO2_BUFFER& bufferRef, WAVEFORMATEXTENSIBLE* pWfx)
+AudioDecoder::AudioDecoder(std::wstring const& filename_ref, XAUDIO2_BUFFER& buffer_ref, WAVEFORMATEXTENSIBLE* p_wfx)
 {
-    HRESULT hr = Open(filenameRef, bufferRef, pWfx);
+    HRESULT hr = Open(filename_ref, buffer_ref, p_wfx);
     if (FAILED(hr))
     {
         assert("Error Loading sound.GameEngine says NO");
@@ -32,12 +32,12 @@ AudioDecoder::~AudioDecoder()
 {
 }
 
-HRESULT AudioDecoder::Open(const std::wstring& wFilenameRef, XAUDIO2_BUFFER& bufferRef, WAVEFORMATEXTENSIBLE* pWfx)
+HRESULT AudioDecoder::Open(std::wstring const& w_filename_ref, XAUDIO2_BUFFER& buffer_ref, WAVEFORMATEXTENSIBLE* p_wfx)
 {
     HRESULT hr = S_OK;
 
-    IMFSourceReader* pReader = NULL;
-    HANDLE hFile = INVALID_HANDLE_VALUE;
+    IMFSourceReader* p_reader = NULL;
+    HANDLE h_file = INVALID_HANDLE_VALUE;
 
     // Initialize the COM library.
     hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -51,63 +51,63 @@ HRESULT AudioDecoder::Open(const std::wstring& wFilenameRef, XAUDIO2_BUFFER& buf
     // Create the source reader to read the input file.
     if (SUCCEEDED(hr))
     {
-        hr = MFCreateSourceReaderFromURL(wFilenameRef.c_str(), NULL, &pReader);
+        hr = MFCreateSourceReaderFromURL(w_filename_ref.c_str(), NULL, &p_reader);
         if (FAILED(hr))
         {
-            printf("Error opening input file: %S (%d)\n", wFilenameRef.c_str(), (int)hr);
+            printf("Error opening input file: %S (%d)\n", w_filename_ref.c_str(), (int)hr);
             return hr;
         }
     }
 
-    DWORD cbMaxAudioData = 0;
+    DWORD cb_max_audio_data = 0;
 
-    IMFMediaType* pAudioType = nullptr; // Represents the PCM audio format.
+    IMFMediaType* p_audio_type = nullptr; // Represents the PCM audio format.
 
     // Configure the source reader to get uncompressed PCM audio from the source file.
-    hr = ConfigureAudioStream(pReader, &pAudioType);
+    hr = ConfigureAudioStream(p_reader, &p_audio_type);
     if (SUCCEEDED(hr))
     {
         // Get wave header WAVEFORMATEX
         hr = S_OK;
-        UINT32 cbFormat = 0;
+        UINT32 cb_format = 0;
 
-        WAVEFORMATEX* pWav = NULL;
+        WAVEFORMATEX* p_wav = NULL;
 
         // Convert the PCM audio format into a WAVEFORMATEX structure.
-        hr = MFCreateWaveFormatExFromMFMediaType(pAudioType, &pWav, &cbFormat);
+        hr = MFCreateWaveFormatExFromMFMediaType(p_audio_type, &p_wav, &cb_format);
         if (FAILED(hr))
         {
-            printf("Error converting the PCM audio format into a WAVEFORMATEX structure: %S\n", wFilenameRef.c_str());
+            printf("Error converting the PCM audio format into a WAVEFORMATEX structure: %S\n", w_filename_ref.c_str());
             return hr;
         }
-        pWfx->Format = *pWav;
+        p_wfx->Format = *p_wav;
 
         // Get the length of the source in nanoseconds
-        LONGLONG durationInNanoSecs = 0;
-        hr = GetDuration(pReader, &durationInNanoSecs);
+        LONGLONG duration_in_nano_secs = 0;
+        hr = GetDuration(p_reader, &duration_in_nano_secs);
         if (FAILED(hr))
         {
-            printf("Error Getting the duration of : %S\n", wFilenameRef.c_str());
+            printf("Error Getting the duration of : %S\n", w_filename_ref.c_str());
             return hr;
         }
         // The number of samples does not match the duration: can be a little larger
         // Workaround: round time to greater round number
-        cbMaxAudioData = (DWORD)((durationInNanoSecs / 10000000 + 1) * pWav->nSamplesPerSec * pWav->wBitsPerSample / 8 * pWav->nChannels);
+        cb_max_audio_data = (DWORD)((duration_in_nano_secs / 10000000 + 1) * p_wav->nSamplesPerSec * p_wav->wBitsPerSample / 8 * p_wav->nChannels);
 
         // Size of the audio data, in bytes. Must be no larger than XAUDIO2_MAX_BUFFER_BYTES
         // Corresponds with 4 hours
-        if (cbMaxAudioData > XAUDIO2_MAX_BUFFER_BYTES)
+        if (cb_max_audio_data > XAUDIO2_MAX_BUFFER_BYTES)
         {
-            cbMaxAudioData = XAUDIO2_MAX_BUFFER_BYTES;
+            cb_max_audio_data = XAUDIO2_MAX_BUFFER_BYTES;
             OutputDebugStringA("\nWARNING: Audio data exceeds maximum. Audio will be cropped.\n\n");
         }
 
         // Get wave data
-        DWORD cbDataWritten = 0;
-        hr = WriteWaveData(bufferRef, pReader, cbMaxAudioData, &cbDataWritten);
+        DWORD cb_data_written = 0;
+        hr = WriteWaveData(buffer_ref, p_reader, cb_max_audio_data, &cb_data_written);
         if (FAILED(hr))
         {
-            printf("Error Converting to PCM of: %S\n", wFilenameRef.c_str());
+            printf("Error Converting to PCM of: %S\n", w_filename_ref.c_str());
             return hr;
         }
     }
@@ -122,51 +122,51 @@ HRESULT AudioDecoder::Open(const std::wstring& wFilenameRef, XAUDIO2_BUFFER& buf
 //-------------------------------------------------------------------
 
 HRESULT AudioDecoder::ConfigureAudioStream(
-    IMFSourceReader* pReader, // Pointer to the source reader.
-    IMFMediaType** ppPCMAudio // Receives the audio format.
+    IMFSourceReader* p_reader, // Pointer to the source reader.
+    IMFMediaType** pp_pcm_audio // Receives the audio format.
 )
 {
     HRESULT hr = S_OK;
 
-    IMFMediaType* pUncompressedAudioType = NULL;
-    IMFMediaType* pPartialType = NULL;
+    IMFMediaType* p_uncompressed_audio_type = NULL;
+    IMFMediaType* p_partial_type = NULL;
 
     // Create a partial media type that specifies uncompressed PCM audio.
 
-    hr = MFCreateMediaType(&pPartialType);
+    hr = MFCreateMediaType(&p_partial_type);
 
     if (SUCCEEDED(hr))
     {
-        hr = pPartialType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+        hr = p_partial_type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
     }
 
     if (SUCCEEDED(hr))
     {
-        hr = pPartialType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+        hr = p_partial_type->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
     }
 
     // Set this type on the source reader. The source reader will
     // load the necessary decoder.
     if (SUCCEEDED(hr))
     {
-        hr = pReader->SetCurrentMediaType(
+        hr = p_reader->SetCurrentMediaType(
             (DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM,
             NULL,
-            pPartialType);
+            p_partial_type);
     }
 
     // Get the complete uncompressed format.
     if (SUCCEEDED(hr))
     {
-        hr = pReader->GetCurrentMediaType(
+        hr = p_reader->GetCurrentMediaType(
             (DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM,
-            &pUncompressedAudioType);
+            &p_uncompressed_audio_type);
     }
 
     // Ensure the stream is selected.
     if (SUCCEEDED(hr))
     {
-        hr = pReader->SetStreamSelection(
+        hr = p_reader->SetStreamSelection(
             (DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM,
             TRUE);
     }
@@ -174,12 +174,12 @@ HRESULT AudioDecoder::ConfigureAudioStream(
     // Return the PCM format to the caller.
     if (SUCCEEDED(hr))
     {
-        *ppPCMAudio = pUncompressedAudioType;
-        (*ppPCMAudio)->AddRef();
+        *pp_pcm_audio = p_uncompressed_audio_type;
+        (*pp_pcm_audio)->AddRef();
     }
 
-    SafeRelease(&pUncompressedAudioType);
-    SafeRelease(&pPartialType);
+    SafeRelease(&p_uncompressed_audio_type);
+    SafeRelease(&p_partial_type);
     return hr;
 }
 
@@ -191,54 +191,54 @@ HRESULT AudioDecoder::ConfigureAudioStream(
 //-------------------------------------------------------------------
 
 HRESULT AudioDecoder::WriteWaveData(
-    XAUDIO2_BUFFER& bufferRef, // Output
-    IMFSourceReader* pReader, // Source reader.
-    DWORD cbMaxAudioData, // Maximum amount of audio data (bytes).
-    DWORD* pcbDataWritten // Receives the amount of data written.
+    XAUDIO2_BUFFER& buffer_ref, // Output
+    IMFSourceReader* p_reader, // Source reader.
+    DWORD cb_max_audio_data, // Maximum amount of audio data (bytes).
+    DWORD* pcb_data_written // Receives the amount of data written.
 )
 {
     HRESULT hr = S_OK;
-    DWORD cbAudioData = 0;
-    DWORD cbBuffer = 0;
-    BYTE* pAudioData = NULL;
+    DWORD cb_audio_data = 0;
+    DWORD cb_buffer = 0;
+    BYTE* p_audio_data = NULL;
 
-    IMFSample* pSample = NULL;
-    IMFMediaBuffer* pBuffer = NULL;
+    IMFSample* p_sample = NULL;
+    IMFMediaBuffer* p_buffer = NULL;
 
     // Bart: store samples
-    BYTE* pXAudioData = new BYTE[cbMaxAudioData];
+    BYTE* p_x_audio_data = new BYTE[cb_max_audio_data];
 
     // Get audio samples from the source reader.
     while (true)
     {
-        DWORD dwFlags = 0;
+        DWORD dw_flags = 0;
 
         // Read the next sample.
-        hr = pReader->ReadSample(
+        hr = p_reader->ReadSample(
             (DWORD)MF_SOURCE_READER_FIRST_AUDIO_STREAM,
             0,
             NULL,
-            &dwFlags,
+            &dw_flags,
             NULL,
-            &pSample);
+            &p_sample);
 
         if (FAILED(hr))
         {
             break;
         }
 
-        if (dwFlags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)
+        if (dw_flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)
         {
             printf("Type change - not supported by WAVE file format.\n");
             break;
         }
-        if (dwFlags & MF_SOURCE_READERF_ENDOFSTREAM)
+        if (dw_flags & MF_SOURCE_READERF_ENDOFSTREAM)
         {
             // printf("End of input file.\n");
             break;
         }
 
-        if (pSample == NULL)
+        if (p_sample == NULL)
         {
             printf("No sample\n");
             continue;
@@ -246,14 +246,14 @@ HRESULT AudioDecoder::WriteWaveData(
 
         // Get a pointer to the audio data in the sample.
 
-        hr = pSample->ConvertToContiguousBuffer(&pBuffer);
+        hr = p_sample->ConvertToContiguousBuffer(&p_buffer);
 
         if (FAILED(hr))
         {
             break;
         }
 
-        hr = pBuffer->Lock(&pAudioData, NULL, &cbBuffer);
+        hr = p_buffer->Lock(&p_audio_data, NULL, &cb_buffer);
 
         if (FAILED(hr))
         {
@@ -261,22 +261,20 @@ HRESULT AudioDecoder::WriteWaveData(
         }
 
         // Make sure not to exceed the specified maximum size.
-        if (cbMaxAudioData - cbAudioData < cbBuffer)
+        if (cb_max_audio_data - cb_audio_data < cb_buffer)
         {
-            cbBuffer = cbMaxAudioData - cbAudioData;
+            cb_buffer = cb_max_audio_data - cb_audio_data;
         }
 
         // Append the data to the sample buffer
-        // memcpy_s(&pXAudioData[cbAudioData], cbMaxAudioData - cbAudioData, pAudioData, cbBuffer);
-        // memcpy is NOT faster than a for loop!!
-        for (size_t i = 0; i < cbBuffer; i++)
+        for (size_t i = 0; i < cb_buffer; i++)
         {
-            pXAudioData[i + cbAudioData] = pAudioData[i];
+            p_x_audio_data[i + cb_audio_data] = p_audio_data[i];
         }
 
         // Unlock the buffer.
-        hr = pBuffer->Unlock();
-        pAudioData = NULL;
+        hr = p_buffer->Unlock();
+        p_audio_data = NULL;
 
         if (FAILED(hr))
         {
@@ -284,48 +282,48 @@ HRESULT AudioDecoder::WriteWaveData(
         }
 
         // Update running total of audio data.
-        cbAudioData += cbBuffer;
+        cb_audio_data += cb_buffer;
 
-        if (cbAudioData >= cbMaxAudioData)
+        if (cb_audio_data >= cb_max_audio_data)
         {
             break;
         }
 
-        SafeRelease(&pSample);
-        SafeRelease(&pBuffer);
+        SafeRelease(&p_sample);
+        SafeRelease(&p_buffer);
     }
 
     if (SUCCEEDED(hr))
     {
         // printf("Wrote %d bytes of audio data.\n", cbAudioData);
 
-        *pcbDataWritten = cbAudioData;
+        *pcb_data_written = cb_audio_data;
     }
 
-    if (pAudioData)
+    if (p_audio_data)
     {
-        pBuffer->Unlock();
+        p_buffer->Unlock();
     }
 
-    SafeRelease(&pBuffer);
-    SafeRelease(&pSample);
+    SafeRelease(&p_buffer);
+    SafeRelease(&p_sample);
 
     // Populate an XAUDIO2_BUFFER structure.
-    bufferRef.AudioBytes = cbAudioData; // buffer containing audio data
-    bufferRef.pAudioData = pXAudioData; // size of the audio buffer in bytes
-    bufferRef.Flags = XAUDIO2_END_OF_STREAM; // tell the source voice not to expect any data after this buffer
+    buffer_ref.AudioBytes = cb_audio_data; // buffer containing audio data
+    buffer_ref.pAudioData = p_x_audio_data; // size of the audio buffer in bytes
+    buffer_ref.Flags = XAUDIO2_END_OF_STREAM; // tell the source voice not to expect any data after this buffer
 
     return hr;
 }
 
-HRESULT AudioDecoder::GetDuration(IMFSourceReader* pReader, LONGLONG* phnsDuration) const
+HRESULT AudioDecoder::GetDuration(IMFSourceReader* p_reader, LONGLONG* phns_duration) const
 {
     PROPVARIANT var;
-    HRESULT hr = pReader->GetPresentationAttribute((DWORD)MF_SOURCE_READER_MEDIASOURCE,
+    HRESULT hr = p_reader->GetPresentationAttribute((DWORD)MF_SOURCE_READER_MEDIASOURCE,
         MF_PD_DURATION, &var);
     if (SUCCEEDED(hr))
     {
-        hr = PropVariantToInt64(var, phnsDuration);
+        hr = PropVariantToInt64(var, phns_duration);
         PropVariantClear(&var);
     }
     return hr;

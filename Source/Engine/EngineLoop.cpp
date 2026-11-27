@@ -1,7 +1,7 @@
 #include "engine.pch.h"
 #include "EngineLoop.h"
-#include "GameEngine.h"
 #include "AbstractGame.h"
+#include "GameEngine.h"
 
 REGISTER_TYPE("/Types/EngineLoop", EngineLoop);
 REGISTER_TYPE("/Types/EditorLoop", EditorLoop);
@@ -9,100 +9,98 @@ REGISTER_TYPE("/Types/EditorLoop", EditorLoop);
 SERIALIZE_FN(EngineLoop) {}
 SERIALIZE_FN(EditorLoop) {}
 
-int EngineLoop::Run(Cli::CommandLine cmdLine)
+int EngineLoop::run(Cli::CommandLine cmd_line)
 {
-    Cli::set(cmdLine);
+    Cli::set(cmd_line);
 
     MemoryTracker::init();
 
     // Create global singletons
     // #TODO: Get rid of GameEngine instance
     GameEngine::create();
-    m_Engine = GameEngine::instance();
+    m_engine = GameEngine::instance();
 
     // Bind singletons to our global context
     GlobalContext* ctx = get_global_context();
     ctx->m_type_manager = TypeManager::instance();
 
     // Construct the game from type
-    AbstractGame* rawGame = ctx->m_type_manager->create_object<AbstractGame>(m_GameType);
-    m_Engine->m_Game = std::unique_ptr<AbstractGame>(rawGame);
-    m_Engine->m_CommandLine = cmdLine;
+    AbstractGame* raw_game = ctx->m_type_manager->create_object<AbstractGame>(m_game_type);
+    m_engine->m_Game = std::unique_ptr<AbstractGame>(raw_game);
+    m_engine->m_CommandLine = cmd_line;
 
-    Startup();
+    startup();
 
-    PrecisionTimer frameTimer{};
-    f64 timeElapsed = 0.0;
-    f64 timePrevious = 0.0;
-    f64 timeLag = 0.0;
+    PrecisionTimer frame_timer{};
+    f64 time_elapsed = 0.0;
 
-    while (m_Engine->m_IsRunning)
+    while (m_engine->m_IsRunning)
     {
-        f64 delta = frameTimer.get_delta_time();
-        frameTimer.start();
+        f64 delta = frame_timer.get_delta_time();
+        frame_timer.start();
 
-        Update(delta);
+        update(delta);
 
         // Update CPU only timings
         {
             JONO_EVENT("FrameLimiter");
 
-            EngineCfg const& cfg = m_Engine->m_EngineCfg;
-            if (cfg.m_MaxFrametime > 0.0)
+            EngineCfg const& cfg = m_engine->m_EngineCfg;
+            if (cfg.max_frametime > 0.0)
             {
-                f64 targetTimeMs = cfg.m_MaxFrametime;
+                f64 target_time_ms = cfg.max_frametime;
 
                 // Get the current frame time
-                f64 framet = frameTimer.get_delta_time();
-                f64 time_to_sleep = targetTimeMs - framet;
+                f64 framet = frame_timer.get_delta_time();
+                f64 time_to_sleep = target_time_ms - framet;
 
                 Perf::PreciseSleep(time_to_sleep);
             }
         }
 
-        frameTimer.stop();
-        timeElapsed += frameTimer.get_delta_time();
+        frame_timer.stop();
+        time_elapsed += frame_timer.get_delta_time();
     }
 
-    Shutdown();
+    shutdown();
     return 0;
 }
 
-void EngineLoop::Startup()
+void EngineLoop::startup()
 {
     // #TODO: Should we have some kind of base game? Or drive the game modes in a different way with engine features?
-    m_Engine->Startup();
+    m_engine->Startup();
 }
 
-void EngineLoop::Update(f64 dt)
+void EngineLoop::update(f64 dt)
 {
-    m_Engine->Update(dt);
+    m_engine->Update(dt);
 }
 
-void EngineLoop::Shutdown()
+void EngineLoop::shutdown()
 {
-    m_Engine->Shutdown();
+    m_engine->Shutdown();
 }
 
-EngineLoop::EngineLoop(const char* gameType)
-  : m_GameType(gameType)
-  , m_Engine(nullptr)
-  , m_IsRunning(false)
+EngineLoop::EngineLoop(char const* game_type)
+  : m_engine(nullptr)
+  , m_game_type(game_type)
+  , m_is_running(false)
 {
 }
 
 EngineLoop::EngineLoop()
-  : m_GameType()
-  , m_Engine(nullptr)
-  , m_IsRunning(false)
+  : m_engine(nullptr)
+  , m_game_type()
+  , m_is_running(false)
 {
 }
 
-void EditorLoop::Update(f64 dt)
+void EditorLoop::update(f64 dt)
 {
     // #TODO: Implement pre-update
 
-    Super::Update(dt);
+    Super::update(dt);
 
     // #TODO: Implement post-update
 }

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "CLI/CLI.h"
-#include "Core/Core.h"
+#include "cli/CLI.h"
+#include "core/Core.h"
 
 #ifdef WIN64
 // WindowsSDK
@@ -39,7 +39,7 @@ using Microsoft::WRL::ComPtr;
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
-#include <Assimp/Exporter.hpp>
+#include <assimp/Exporter.hpp>
 
 #include <box2d/b2_world_callbacks.h>
 #include <box2d/box2d.h>
@@ -70,4 +70,4 @@ using Microsoft::WRL::ComPtr;
 #define ENGINE_API
 #endif
 
-#include "Core/Types/TypeManager.h"
+#include "core/Types/TypeManager.h"

@@ -24,11 +24,11 @@ void OrbitCamera::tick(double dt)
 
     // Handle the input
     {
-        if (input_manager->IsKeyPressed(KeyCode::Right))
+        if (input_manager->is_key_pressed(KeyCode::Right))
         {
             m_timer -= 0.5f;
         }
-        if (input_manager->IsKeyPressed(KeyCode::Left))
+        if (input_manager->is_key_pressed(KeyCode::Left))
         {
             m_timer += 0.5f;
         }
@@ -37,7 +37,7 @@ void OrbitCamera::tick(double dt)
     bool has_viewport_focus = GameEngine::instance()->IsViewportFocused();
     if (has_viewport_focus)
     {
-        f32 scroll_delta = input_manager->GetScrollDelta();
+        f32 scroll_delta = input_manager->get_scroll_delta();
         f32 zoom_factor = m_zoom * 0.05f;
         if (scroll_delta != 0)
         {
@@ -46,8 +46,8 @@ void OrbitCamera::tick(double dt)
         }
 
         // Rotate camera
-        float2 mouse_delta = float2(input_manager->GetMouseDelta());
-        if (input_manager->IsMouseButtonDown(SDL_BUTTON_LEFT))
+        float2 mouse_delta = float2(input_manager->get_mouse_delta());
+        if (input_manager->is_mouse_button_down(SDL_BUTTON_LEFT))
         {
             m_timer -= mouse_delta.x * f32_dt * 0.5f;
             m_up_timer += mouse_delta.y * f32_dt * 0.5f;
@@ -58,7 +58,7 @@ void OrbitCamera::tick(double dt)
         float3 pos = camera->get_position();
 
         float3 local_pan = float3(0.0f, 0.0f, 0.0f);
-        if (input_manager->IsMouseButtonDown(SDL_BUTTON_RIGHT))
+        if (input_manager->is_mouse_button_down(SDL_BUTTON_RIGHT))
         {
             float4x4 view = camera->get_view();
 
@@ -69,7 +69,7 @@ void OrbitCamera::tick(double dt)
         }
         m_center += local_pan;
 
-        if (input_manager->IsKeyPressed(KeyCode::Z))
+        if (input_manager->is_key_pressed(KeyCode::Z))
         {
             LOG_INFO(Input, "Resetting view.");
             m_timer = 0.0f;

@@ -6,510 +6,510 @@
 // http://www.iforce2d.net/b2dtut
 // http://box2d.org/manual.pdf
 
-PhysicsActor::PhysicsActor(float2 pos, double angle, BodyType bodyType)
-  : m_BodyPtr(nullptr)
+PhysicsActor::PhysicsActor(float2 pos, double angle, BodyType body_type)
+  : m_body_ptr(nullptr)
 {
-    SetBody(pos, angle, bodyType);
+    set_body(pos, angle, body_type);
 }
 
 PhysicsActor::~PhysicsActor()
 {
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
-        fixturePtr->GetUserData().pointer = 0;
+        fixture_ptr->GetUserData().pointer = 0;
     }
 
     // remove the body from the scene
-    (GameEngine::instance())->GetBox2DWorld()->DestroyBody(m_BodyPtr);
+    (GameEngine::instance())->GetBox2DWorld()->DestroyBody(m_body_ptr);
     // from here, there can be a jump to GameEngine::EndContact !!
-    m_BodyPtr = nullptr;
+    m_body_ptr = nullptr;
 }
 
 void PhysicsActor::SetName(string const& name)
 {
-    m_Name = name.c_str();
+    m_name = name.c_str();
 }
 
 string PhysicsActor::GetName()
 {
-    return m_Name;
+    return m_name;
 }
 
-bool PhysicsActor::SetBody(float2 pos, double angle, BodyType bodyType)
+bool PhysicsActor::set_body(float2 pos, double angle, BodyType body_type)
 {
-    b2BodyDef bodyDef;
+    b2BodyDef body_def;
     // Define the dynamic body. We set its position and call the body factory.
-    switch (bodyType)
+    switch (body_type)
     {
-        case BodyType::DYNAMIC:
-            bodyDef.type = b2_dynamicBody;
+        case BodyType::Dynamic:
+            body_def.type = b2_dynamicBody;
             break;
-        case BodyType::STATIC:
-            bodyDef.type = b2_staticBody;
+        case BodyType::Static:
+            body_def.type = b2_staticBody;
             break;
-        case BodyType::KINEMATIC:
-            bodyDef.type = b2_kinematicBody;
+        case BodyType::Kinematic:
+            body_def.type = b2_kinematicBody;
             break;
     }
 
     // rescale to Box2D coordinates
-    pos /= SCALE;
+    pos /= c_scale;
 
-    bodyDef.position.Set((float)(pos.x), (float)(pos.y));
-    bodyDef.angle = (float)angle;
+    body_def.position.Set((float)(pos.x), (float)(pos.y));
+    body_def.angle = (float)angle;
 
-    m_BodyPtr = (GameEngine::instance())->GetBox2DWorld()->CreateBody(&bodyDef);
+    m_body_ptr = (GameEngine::instance())->GetBox2DWorld()->CreateBody(&body_def);
 
-    if (m_BodyPtr == nullptr)
+    if (m_body_ptr == nullptr)
         return false;
     return true;
 }
 
 bool PhysicsActor::AddBoxShape(double width, double height, double restitution, double friction, double density)
 {
-    b2FixtureDef fixtureDef;
-    width /= SCALE;
-    height /= SCALE;
+    b2FixtureDef fixture_def;
+    width /= c_scale;
+    height /= c_scale;
 
     // The extents are the half-widths of the box.
     b2PolygonShape shape;
     shape.SetAsBox((float)width / 2, (float)height / 2);
     // Define the dynamic body fixture.
-    fixtureDef.shape = &shape;
+    fixture_def.shape = &shape;
 
-    fixtureDef.restitution = (float)restitution;
+    fixture_def.restitution = (float)restitution;
     // Set the box density to be non-zero, so it will be dynamic.
-    if (m_BodyPtr->GetType() == b2_dynamicBody)
-        fixtureDef.density = (float)density;
+    if (m_body_ptr->GetType() == b2_dynamicBody)
+        fixture_def.density = (float)density;
     else
-        fixtureDef.density = 0.0f;
+        fixture_def.density = 0.0f;
 
     // Override the default friction.
-    fixtureDef.friction = (float)friction;
+    fixture_def.friction = (float)friction;
 
     // store this for contact information
-    fixtureDef.userData.pointer = (uintptr_t)this;
+    fixture_def.userData.pointer = (uintptr_t)this;
 
     // Add the shape to the body.
-    b2Fixture* fixturePtr = m_BodyPtr->CreateFixture(&fixtureDef);
-    if (fixturePtr == nullptr)
+    b2Fixture* fixture_ptr = m_body_ptr->CreateFixture(&fixture_def);
+    if (fixture_ptr == nullptr)
         return false;
-    ApplyGhost(fixturePtr);
-    ApplyTrigger(fixturePtr);
+    apply_ghost(fixture_ptr);
+    apply_trigger(fixture_ptr);
     return true;
 }
 bool PhysicsActor::AddBoxShapeWithOffset(double width, double height, float2 offset, double restitution, double friction, double density)
 {
-    b2FixtureDef fixtureDef;
-    width /= SCALE;
-    height /= SCALE;
+    b2FixtureDef fixture_def;
+    width /= c_scale;
+    height /= c_scale;
 
     // The extents are the half-widths of the box.
     b2PolygonShape shape;
     shape.SetAsBox((float)width / 2, (float)height / 2, b2Vec2((float)offset.x, (float)offset.y), 0);
     // Define the dynamic body fixture.
-    fixtureDef.shape = &shape;
+    fixture_def.shape = &shape;
 
-    fixtureDef.restitution = (float)restitution;
+    fixture_def.restitution = (float)restitution;
     // Set the box density to be non-zero, so it will be dynamic.
-    if (m_BodyPtr->GetType() == b2_dynamicBody)
-        fixtureDef.density = (float)density;
+    if (m_body_ptr->GetType() == b2_dynamicBody)
+        fixture_def.density = (float)density;
     else
-        fixtureDef.density = 0.0f;
+        fixture_def.density = 0.0f;
 
     // Override the default friction.
-    fixtureDef.friction = (float)friction;
+    fixture_def.friction = (float)friction;
 
     // store this for contact information
-    fixtureDef.userData.pointer = (uintptr_t)this;
+    fixture_def.userData.pointer = (uintptr_t)this;
 
     // Add the shape to the body.
-    b2Fixture* fixturePtr = m_BodyPtr->CreateFixture(&fixtureDef);
-    if (fixturePtr == nullptr)
+    b2Fixture* fixture_ptr = m_body_ptr->CreateFixture(&fixture_def);
+    if (fixture_ptr == nullptr)
         return false;
-    ApplyGhost(fixturePtr);
-    ApplyTrigger(fixturePtr);
+    apply_ghost(fixture_ptr);
+    apply_trigger(fixture_ptr);
     return true;
 }
 
 bool PhysicsActor::AddCircleShape(double radius, float2 offset, double restitution, double friction, double density)
 {
-    b2FixtureDef fixtureDef;
-    radius /= SCALE;
+    b2FixtureDef fixture_def;
+    radius /= c_scale;
     // The extents are the half-widths of the box.
     b2CircleShape circle;
     // position, relative to body position
-    circle.m_p.Set((float)offset.x / SCALE, (float)offset.y / SCALE);
+    circle.m_p.Set((float)offset.x / c_scale, (float)offset.y / c_scale);
     // radius
     circle.m_radius = (float)radius;
 
     // Define the dynamic body fixture.
-    fixtureDef.shape = &circle;
+    fixture_def.shape = &circle;
 
-    fixtureDef.restitution = (float)restitution;
+    fixture_def.restitution = (float)restitution;
     // Set the box density to be non-zero, so it will be dynamic.
-    if (m_BodyPtr->GetType() == b2_dynamicBody)
-        fixtureDef.density = (float)density;
+    if (m_body_ptr->GetType() == b2_dynamicBody)
+        fixture_def.density = (float)density;
     else
-        fixtureDef.density = 0.0f;
+        fixture_def.density = 0.0f;
 
     // Override the default friction.
-    fixtureDef.friction = (float)friction;
+    fixture_def.friction = (float)friction;
 
     // store this for contact information
-    fixtureDef.userData.pointer = (uintptr_t)this;
+    fixture_def.userData.pointer = (uintptr_t)this;
 
     // Add the shape to the body.
-    b2Fixture* fixturePtr = m_BodyPtr->CreateFixture(&fixtureDef);
-    if (fixturePtr == nullptr)
+    b2Fixture* fixture_ptr = m_body_ptr->CreateFixture(&fixture_def);
+    if (fixture_ptr == nullptr)
         return false;
-    ApplyGhost(fixturePtr);
-    ApplyTrigger(fixturePtr);
+    apply_ghost(fixture_ptr);
+    apply_trigger(fixture_ptr);
     return true;
 }
 
-bool PhysicsActor::AddPolygonShape(const std::vector<float2>& vertexArrRef, double restitution, double friction, double density)
+bool PhysicsActor::AddPolygonShape(std::vector<float2> const& vertex_arr_ref, double restitution, double friction, double density)
 {
-    b2FixtureDef fixtureDef;
-    std::vector<b2Vec2> vecArr;
+    b2FixtureDef fixture_def;
+    std::vector<b2Vec2> vec_arr;
     // scale to phyics units
-    for (size_t i = 0; i < vertexArrRef.size(); i++)
+    for (size_t i = 0; i < vertex_arr_ref.size(); i++)
     {
-        vecArr.push_back(b2Vec2((float)vertexArrRef[i].x / SCALE, (float)vertexArrRef[i].y / SCALE));
+        vec_arr.push_back(b2Vec2((float)vertex_arr_ref[i].x / c_scale, (float)vertex_arr_ref[i].y / c_scale));
     }
 
     // pass array to the shape
-    b2PolygonShape polygonShape;
-    polygonShape.Set(vecArr.data(), int32(vecArr.size()));
+    b2PolygonShape polygon_shape;
+    polygon_shape.Set(vec_arr.data(), int32(vec_arr.size()));
 
     // Define the dynamic body fixture.
-    fixtureDef.shape = &polygonShape;
+    fixture_def.shape = &polygon_shape;
 
-    fixtureDef.restitution = (float)restitution;
+    fixture_def.restitution = (float)restitution;
     // Set the box density to be non-zero, so it will be dynamic.
-    if (m_BodyPtr->GetType() == b2_dynamicBody)
-        fixtureDef.density = (float)density;
+    if (m_body_ptr->GetType() == b2_dynamicBody)
+        fixture_def.density = (float)density;
     else
-        fixtureDef.density = 0.0f;
+        fixture_def.density = 0.0f;
 
     // Override the default friction.
-    fixtureDef.friction = (float)friction;
+    fixture_def.friction = (float)friction;
 
     // store this for contact information
-    fixtureDef.userData.pointer = (uintptr_t)this;
+    fixture_def.userData.pointer = (uintptr_t)this;
 
     // Add the shape to the body.
-    b2Fixture* fixturePtr = m_BodyPtr->CreateFixture(&fixtureDef);
-    if (fixturePtr == nullptr)
+    b2Fixture* fixture_ptr = m_body_ptr->CreateFixture(&fixture_def);
+    if (fixture_ptr == nullptr)
         return false;
-    ApplyGhost(fixturePtr);
-    ApplyTrigger(fixturePtr);
+    apply_ghost(fixture_ptr);
+    apply_trigger(fixture_ptr);
     return true;
 }
 
-bool PhysicsActor::AddChainShape(const std::vector<float2>& vertexArrRef, bool closed, double restitution, double friction, double density)
+bool PhysicsActor::AddChainShape(std::vector<float2> const& vertex_arr_ref, bool closed, double restitution, double friction, double density)
 {
-    b2FixtureDef fixtureDef;
-    std::vector<b2Vec2> vecArr;
+    b2FixtureDef fixture_def;
+    std::vector<b2Vec2> vec_arr;
 
     // seems that svg start vectex and end vertex are sometimes too close together or coincide,
     // causing a crash in Box2D -> remove the last element
     // check the distance between begin and end points, omit the end point
-    int omitLastVertex = 0;
-    float2 v = vertexArrRef[0] - vertexArrRef[vertexArrRef.size() - 1];
-    if (float(hlslpp::sqrt(hlslpp::dot(v, v))) < 0.1)
+    int omit_last_vertex = 0;
+    float2 v = vertex_arr_ref[0] - vertex_arr_ref[vertex_arr_ref.size() - 1];
+    if (float(hlslpp::sqrt(hlslpp::dot(v, v))) < 0.1f)
     {
-        omitLastVertex = 1;
+        omit_last_vertex = 1;
     }
 
-    for (size_t i = 0; i < (vertexArrRef.size() - omitLastVertex); i++)
+    for (size_t i = 0; i < (vertex_arr_ref.size() - omit_last_vertex); i++)
     {
-        vecArr.push_back(b2Vec2((float)vertexArrRef[i].x / SCALE, (float)vertexArrRef[i].y / SCALE));
+        vec_arr.push_back(b2Vec2((float)vertex_arr_ref[i].x / c_scale, (float)vertex_arr_ref[i].y / c_scale));
     }
 
     // pass array to the shape
-    b2ChainShape chainShape;
+    b2ChainShape chain_shape;
     if (closed)
     {
-        chainShape.CreateLoop(vecArr.data(), int32(vecArr.size()));
+        chain_shape.CreateLoop(vec_arr.data(), int32(vec_arr.size()));
     }
     else
     {
-        chainShape.CreateChain(vecArr.data(), int32(vecArr.size()), vecArr[0], vecArr[vecArr.size() - 1]);
+        chain_shape.CreateChain(vec_arr.data(), int32(vec_arr.size()), vec_arr[0], vec_arr[vec_arr.size() - 1]);
     };
 
     // Define the dynamic body fixture.
-    fixtureDef.shape = &chainShape;
+    fixture_def.shape = &chain_shape;
 
-    fixtureDef.restitution = (float)restitution;
+    fixture_def.restitution = (float)restitution;
     // Set the box density to be non-zero, so it will be dynamic.
-    if (m_BodyPtr->GetType() == b2_dynamicBody)
-        fixtureDef.density = (float)density;
+    if (m_body_ptr->GetType() == b2_dynamicBody)
+        fixture_def.density = (float)density;
     else
-        fixtureDef.density = 0.0f;
+        fixture_def.density = 0.0f;
 
     // Override the default friction.
-    fixtureDef.friction = (float)friction;
+    fixture_def.friction = (float)friction;
 
     // store this for contact information
-    fixtureDef.userData.pointer = (uintptr_t)this;
+    fixture_def.userData.pointer = (uintptr_t)this;
 
     // Add the shape to the body.
-    b2Fixture* fixturePtr = m_BodyPtr->CreateFixture(&fixtureDef);
-    if (fixturePtr == nullptr)
+    b2Fixture* fixture_ptr = m_body_ptr->CreateFixture(&fixture_def);
+    if (fixture_ptr == nullptr)
         return false;
 
-    ApplyGhost(fixturePtr);
-    ApplyTrigger(fixturePtr);
+    apply_ghost(fixture_ptr);
+    apply_trigger(fixture_ptr);
 
     return true;
 }
 
 float2 PhysicsActor::GetPosition()
 {
-    b2Vec2 position = m_BodyPtr->GetPosition();
-    return float2(position.x, position.y) * SCALE;
+    b2Vec2 position = m_body_ptr->GetPosition();
+    return float2(position.x, position.y) * c_scale;
 }
 
-void PhysicsActor::SetPosition(float2 const& positionRef)
+void PhysicsActor::SetPosition(float2 const& position_ref)
 {
-    m_BodyPtr->SetTransform(b2Vec2((float)(positionRef.x / SCALE), (float)(positionRef.y / SCALE)), m_BodyPtr->GetAngle());
-    m_BodyPtr->SetAwake(true);
+    m_body_ptr->SetTransform(b2Vec2((float)(position_ref.x / c_scale), (float)(position_ref.y / c_scale)), m_body_ptr->GetAngle());
+    m_body_ptr->SetAwake(true);
 }
 
 double PhysicsActor::GetAngle()
 {
-    float angle = m_BodyPtr->GetAngle();
+    float angle = m_body_ptr->GetAngle();
     return angle;
 }
 
 void PhysicsActor::SetAngle(double angle)
 {
-    m_BodyPtr->SetTransform(m_BodyPtr->GetPosition(), (float)angle);
-    m_BodyPtr->SetAwake(true);
+    m_body_ptr->SetTransform(m_body_ptr->GetPosition(), (float)angle);
+    m_body_ptr->SetAwake(true);
 }
 
 void PhysicsActor::SetLinearVelocity(float2 const& velocity)
 {
-    float2 vel = velocity / SCALE;
-    m_BodyPtr->SetLinearVelocity(b2Vec2((float)velocity.x, (float)velocity.y));
-    m_BodyPtr->SetAwake(true);
+    float2 vel = velocity / c_scale;
+    m_body_ptr->SetLinearVelocity(b2Vec2((float)velocity.x, (float)velocity.y));
+    m_body_ptr->SetAwake(true);
 }
 
 float2 PhysicsActor::GetLinearVelocity()
 {
-    b2Vec2 v = m_BodyPtr->GetLinearVelocity();
-    return float2(v.x, v.y) * SCALE;
+    b2Vec2 v = m_body_ptr->GetLinearVelocity();
+    return float2(v.x, v.y) * c_scale;
 }
 
 void PhysicsActor::SetAngularVelocity(double velocity)
 {
-    m_BodyPtr->SetAngularVelocity((float)velocity);
-    m_BodyPtr->SetAwake(true);
+    m_body_ptr->SetAngularVelocity((float)velocity);
+    m_body_ptr->SetAwake(true);
 }
 
 double PhysicsActor::GetAngularVelocity()
 {
-    return m_BodyPtr->GetAngularVelocity();
+    return m_body_ptr->GetAngularVelocity();
 }
 
 double PhysicsActor::GetMass()
 {
-    return m_BodyPtr->GetMass() * SCALE;
+    return m_body_ptr->GetMass() * c_scale;
 }
 
-void PhysicsActor::SetFixedRotation(bool fixedRotation)
+void PhysicsActor::SetFixedRotation(bool fixed_rotation)
 {
-    m_BodyPtr->SetFixedRotation(fixedRotation);
+    m_body_ptr->SetFixedRotation(fixed_rotation);
 }
 
 bool PhysicsActor::IsFixedRotation()
 {
-    return m_BodyPtr->IsFixedRotation();
+    return m_body_ptr->IsFixedRotation();
 }
 
 void PhysicsActor::SetBullet(bool bullet)
 {
-    m_BodyPtr->SetBullet(bullet);
+    m_body_ptr->SetBullet(bullet);
 }
 
 void PhysicsActor::SetActive(bool active)
 {
-    m_BodyPtr->SetEnabled(active);
+    m_body_ptr->SetEnabled(active);
 }
 
 void PhysicsActor::SetGravityScale(double scale)
 {
-    m_BodyPtr->SetGravityScale((float)scale);
+    m_body_ptr->SetGravityScale((float)scale);
 }
 
-bool PhysicsActor::Raycast(float2 point1, float2 point2, float2& intersectionRef, float2& normalRef, double& fractionRef)
+bool PhysicsActor::Raycast(float2 point1, float2 point2, float2& intersection_ref, float2& normal_ref, double& fraction_ref)
 {
-    point1 /= SCALE;
-    point2 /= SCALE;
+    point1 /= c_scale;
+    point2 /= c_scale;
     b2Transform transform;
     // transform.SetIdentity();
-    transform.Set(m_BodyPtr->GetPosition(), m_BodyPtr->GetAngle());
+    transform.Set(m_body_ptr->GetPosition(), m_body_ptr->GetAngle());
     b2RayCastInput input;
     input.p1.Set((float)point1.x, (float)point1.y);
     input.p2.Set((float)point2.x, (float)point2.y);
     input.maxFraction = 1.0f;
-    b2RayCastOutput output{}, closestOutput{};
-    closestOutput.fraction = 1; // start with end of line as p2
+    b2RayCastOutput output{}, closest_output{};
+    closest_output.fraction = 1; // start with end of line as p2
     // check every fixture of every body to find closest
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
         // A child index is included for chain shapes because the ray cast will only	check a single edge at a time.
-        for (int edgeIndex = 0; edgeIndex < fixturePtr->GetShape()->GetChildCount(); ++edgeIndex)
+        for (int edge_index = 0; edge_index < fixture_ptr->GetShape()->GetChildCount(); ++edge_index)
         {
-            bool hit = fixturePtr->GetShape()->RayCast(&output, input, transform, edgeIndex);
+            bool hit = fixture_ptr->GetShape()->RayCast(&output, input, transform, edge_index);
             if (hit)
             {
-                if (output.fraction < closestOutput.fraction)
-                    closestOutput = output;
+                if (output.fraction < closest_output.fraction)
+                    closest_output = output;
             }
         }
     }
-    if (closestOutput.fraction < 1)
+    if (closest_output.fraction < 1)
     {
-        b2Vec2 hitPoint = input.p1 + closestOutput.fraction * (input.p2 - input.p1);
-        intersectionRef = float2(hitPoint.x, hitPoint.y) * SCALE;
-        normalRef = float2(output.normal.x, output.normal.y);
-        fractionRef = output.fraction;
+        b2Vec2 hit_point = input.p1 + closest_output.fraction * (input.p2 - input.p1);
+        intersection_ref = float2(hit_point.x, hit_point.y) * c_scale;
+        normal_ref = float2(output.normal.x, output.normal.y);
+        fraction_ref = output.fraction;
         return true;
     }
     // no intersection
     return false;
 }
 
-void PhysicsActor::ApplyForce(float2 force, float2 offsetPoint)
+void PhysicsActor::ApplyForce(float2 force, float2 offset_point)
 {
-    force /= (SCALE * SCALE);
-    if (offsetPoint.x == 0 && offsetPoint.y == 0)
+    force /= (c_scale * c_scale);
+    if (offset_point.x == 0 && offset_point.y == 0)
     {
-        m_BodyPtr->ApplyForceToCenter(b2Vec2((float)force.x, (float)force.y), true);
+        m_body_ptr->ApplyForceToCenter(b2Vec2((float)force.x, (float)force.y), true);
     }
     else
     {
-        b2Vec2 p = m_BodyPtr->GetWorldPoint(b2Vec2((float)offsetPoint.x / SCALE, (float)offsetPoint.y / SCALE));
-        m_BodyPtr->ApplyForce(b2Vec2((float)force.x, (float)force.y), p, true);
+        b2Vec2 p = m_body_ptr->GetWorldPoint(b2Vec2((float)offset_point.x / c_scale, (float)offset_point.y / c_scale));
+        m_body_ptr->ApplyForce(b2Vec2((float)force.x, (float)force.y), p, true);
     }
 }
 
 void PhysicsActor::ApplyTorque(double torque)
 {
-    torque /= (SCALE * SCALE);
-    m_BodyPtr->ApplyTorque((float)torque, true);
+    torque /= (c_scale * c_scale);
+    m_body_ptr->ApplyTorque((float)torque, true);
 }
 
-void PhysicsActor::ApplyLinearImpulse(float2 impulse, float2 offsetPoint)
+void PhysicsActor::ApplyLinearImpulse(float2 impulse, float2 offset_point)
 {
-    impulse /= (SCALE * SCALE);
-    b2Vec2 p = m_BodyPtr->GetWorldPoint(b2Vec2((float)offsetPoint.x / SCALE, (float)offsetPoint.y / SCALE));
-    m_BodyPtr->ApplyLinearImpulse(b2Vec2((float)impulse.x, (float)impulse.y), p, true);
+    impulse /= (c_scale * c_scale);
+    b2Vec2 p = m_body_ptr->GetWorldPoint(b2Vec2((float)offset_point.x / c_scale, (float)offset_point.y / c_scale));
+    m_body_ptr->ApplyLinearImpulse(b2Vec2((float)impulse.x, (float)impulse.y), p, true);
 }
 
 void PhysicsActor::ApplyAngularImpulse(double impulse)
 {
-    impulse /= (SCALE * SCALE);
-    m_BodyPtr->ApplyAngularImpulse((float)impulse, true);
+    impulse /= (c_scale * c_scale);
+    m_body_ptr->ApplyAngularImpulse((float)impulse, true);
 }
 void PhysicsActor::SetFriction(double friction)
 {
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
         if (friction > 0)
         {
-            fixturePtr->SetFriction((float)friction);
+            fixture_ptr->SetFriction((float)friction);
         }
     }
 }
 double PhysicsActor::GetFriction()
 {
     double friction = 0;
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
-        friction = fixturePtr->GetFriction();
+        friction = fixture_ptr->GetFriction();
     }
     return friction;
 }
 void PhysicsActor::SetTrigger(bool trigger)
 {
-    m_bTrigger = trigger;
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    m_b_trigger = trigger;
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
-        ApplyTrigger(fixturePtr);
+        apply_trigger(fixture_ptr);
     }
 }
 
-void PhysicsActor::ApplyTrigger(b2Fixture* fixturePtr)
+void PhysicsActor::apply_trigger(b2Fixture* fixture_ptr)
 {
-    fixturePtr->SetSensor(m_bTrigger);
+    fixture_ptr->SetSensor(m_b_trigger);
 }
 
 void PhysicsActor::SetGhost(bool ghost)
 {
-    m_bGhost = ghost;
+    m_b_ghost = ghost;
 
     // apply the setting to all fixtures
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
-        ApplyGhost(fixturePtr);
+        apply_ghost(fixture_ptr);
     }
 }
 
-void PhysicsActor::ApplyGhost(b2Fixture* fixturePtr)
+void PhysicsActor::apply_ghost(b2Fixture* fixture_ptr)
 {
-    if (m_bGhost)
+    if (m_b_ghost)
     {
         b2Filter filter;
         filter.maskBits = 0;
-        fixturePtr->SetFilterData(filter);
+        fixture_ptr->SetFilterData(filter);
     }
     else
     {
         b2Filter filter;
         filter.maskBits = 0xFFFF;
-        fixturePtr->SetFilterData(filter);
+        fixture_ptr->SetFilterData(filter);
     }
 }
 
-bool PhysicsActor::IsPointInActor(const float2& pointRef)
+bool PhysicsActor::IsPointInActor(float2 const& point_ref)
 {
     bool hit = false;
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr && !hit; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr && !hit; fixture_ptr = fixture_ptr->GetNext())
     {
-        hit = fixturePtr->TestPoint(b2Vec2((float)pointRef.x / SCALE, (float)pointRef.y / SCALE));
+        hit = fixture_ptr->TestPoint(b2Vec2((float)point_ref.x / c_scale, (float)point_ref.y / c_scale));
     }
     return hit;
 }
 
-bool PhysicsActor::IsPointInActor(const POINT& pointRef)
+bool PhysicsActor::IsPointInActor(POINT const& point_ref)
 {
     bool hit = false;
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr && !hit; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr && !hit; fixture_ptr = fixture_ptr->GetNext())
     {
-        hit = fixturePtr->TestPoint(b2Vec2((float)pointRef.x / SCALE, (float)pointRef.y / SCALE));
+        hit = fixture_ptr->TestPoint(b2Vec2((float)point_ref.x / c_scale, (float)point_ref.y / c_scale));
     }
     return hit;
 }
 
-bool PhysicsActor::IsOverlapping(PhysicsActor* otherActor)
+bool PhysicsActor::IsOverlapping(PhysicsActor* other_actor)
 {
     b2Transform transform;
-    transform.Set(m_BodyPtr->GetPosition(), m_BodyPtr->GetAngle());
-    b2Transform otherTransform;
-    otherTransform.Set(otherActor->m_BodyPtr->GetPosition(), otherActor->m_BodyPtr->GetAngle());
+    transform.Set(m_body_ptr->GetPosition(), m_body_ptr->GetAngle());
+    b2Transform other_transform;
+    other_transform.Set(other_actor->m_body_ptr->GetPosition(), other_actor->m_body_ptr->GetAngle());
 
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
-        for (int edgeIndex = 0; edgeIndex < fixturePtr->GetShape()->GetChildCount(); ++edgeIndex)
+        for (int edge_index = 0; edge_index < fixture_ptr->GetShape()->GetChildCount(); ++edge_index)
         {
-            for (b2Fixture* otherfixturePtr = otherActor->m_BodyPtr->GetFixtureList(); otherfixturePtr != nullptr; otherfixturePtr = otherfixturePtr->GetNext())
+            for (b2Fixture* other_fixture_ptr = other_actor->m_body_ptr->GetFixtureList(); other_fixture_ptr != nullptr; other_fixture_ptr = other_fixture_ptr->GetNext())
             {
-                for (int otherEdgeIndex = 0; otherEdgeIndex < otherfixturePtr->GetShape()->GetChildCount(); ++otherEdgeIndex)
+                for (int other_edge_index = 0; other_edge_index < other_fixture_ptr->GetShape()->GetChildCount(); ++other_edge_index)
                 {
-                    if (b2TestOverlap(fixturePtr->GetShape(), edgeIndex, otherfixturePtr->GetShape(), otherEdgeIndex, transform, otherTransform))
+                    if (b2TestOverlap(fixture_ptr->GetShape(), edge_index, other_fixture_ptr->GetShape(), other_edge_index, transform, other_transform))
                     {
                         return true;
                     }
@@ -522,52 +522,52 @@ bool PhysicsActor::IsOverlapping(PhysicsActor* otherActor)
 
 std::vector<float2> PhysicsActor::GetContactList()
 {
-    std ::vector<float2> contactPoints;
-    for (b2ContactEdge* edgePtr = m_BodyPtr->GetContactList(); edgePtr; edgePtr = edgePtr->next)
+    std::vector<float2> contact_points;
+    for (b2ContactEdge* edge_ptr = m_body_ptr->GetContactList(); edge_ptr; edge_ptr = edge_ptr->next)
     {
-        if (edgePtr->contact->IsTouching())
+        if (edge_ptr->contact->IsTouching())
         {
             //...world manifold is helpful for getting locations
-            b2WorldManifold worldManifold;
-            edgePtr->contact->GetWorldManifold(&worldManifold);
+            b2WorldManifold world_manifold;
+            edge_ptr->contact->GetWorldManifold(&world_manifold);
 
-            int numPoints = edgePtr->contact->GetManifold()->pointCount;
+            int num_points = edge_ptr->contact->GetManifold()->pointCount;
 
-            for (int i = 0; i < numPoints; i++)
+            for (int i = 0; i < num_points; i++)
             {
-                contactPoints.push_back(float2(worldManifold.points[i].x * SCALE, worldManifold.points[i].y * SCALE));
+                contact_points.push_back(float2(world_manifold.points[i].x * c_scale, world_manifold.points[i].y * c_scale));
             }
         }
     }
-    return contactPoints;
+    return contact_points;
 }
 
-void PhysicsActor::AddContactListener(ContactListener* listenerPtr)
+void PhysicsActor::AddContactListener(ContactListener* listener_ptr)
 {
     // store the pointer in userdata to be used by the ContactCaller
-    m_BodyPtr->GetUserData().pointer = ((uintptr_t)listenerPtr);
+    m_body_ptr->GetUserData().pointer = ((uintptr_t)listener_ptr);
 }
 
 void PhysicsActor::RemoveContactListener(ContactListener*)
 {
     // reset the pointer in userdata to be used by the ContactCaller
-    m_BodyPtr->GetUserData().pointer = 0;
+    m_body_ptr->GetUserData().pointer = 0;
 }
 
 ContactListener* PhysicsActor::GetContactListener()
 {
-    return reinterpret_cast<ContactListener*>(m_BodyPtr->GetUserData().pointer);
+    return reinterpret_cast<ContactListener*>(m_body_ptr->GetUserData().pointer);
 }
 
-void PhysicsActor::SetCollisionFilter(const b2Filter& filterRef)
+void PhysicsActor::SetCollisionFilter(b2Filter const& filter_ref)
 {
-    for (b2Fixture* fixturePtr = m_BodyPtr->GetFixtureList(); fixturePtr != nullptr; fixturePtr = fixturePtr->GetNext())
+    for (b2Fixture* fixture_ptr = m_body_ptr->GetFixtureList(); fixture_ptr != nullptr; fixture_ptr = fixture_ptr->GetNext())
     {
-        fixturePtr->SetFilterData(filterRef);
+        fixture_ptr->SetFilterData(filter_ref);
     }
 }
 
 b2Filter PhysicsActor::GetCollisionFilter()
 {
-    return m_BodyPtr->GetFixtureList()->GetFilterData();
+    return m_body_ptr->GetFixtureList()->GetFilterData();
 }

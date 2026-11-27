@@ -2,7 +2,7 @@
 
 #include "GameEngine.h"
 #include "RenderWorld.h"
-#include "Core/Material.h"
+#include "core/Material.h"
 
 RenderWorld::RenderWorld(RenderWorld const& rhs)
 {
@@ -236,13 +236,13 @@ void RenderWorldInstance::finalise()
     if (!_finalised)
     {
         Model const* res = _model->get();
-        _material_overrides.resize(res->GetMaterialCount());
+        _material_overrides.resize(res->get_material_count());
 
-        for (u32 i = 0; i < res->GetMaterialCount(); ++i)
+        for (u32 i = 0; i < res->get_material_count(); ++i)
         {
             if (_material_overrides[i])
             {
-                _material_overrides[i]->bind(res->GetMaterial(i));
+                _material_overrides[i]->bind(res->get_material(i));
             }
         }
 
@@ -263,7 +263,7 @@ void RenderWorldInstance::update()
         return;
     }
 
-    for (u32 i = 0; i < res->GetMaterialCount(); ++i)
+    for (u32 i = 0; i < res->get_material_count(); ++i)
     {
         GetMaterialInstance(i)->update();
     }
@@ -282,7 +282,7 @@ MaterialInstance const* RenderWorldInstance::GetMaterialInstance(u32 idx) const
         return _material_overrides[idx].get();
     }
 
-    return _model->get()->GetMaterial(idx);
+    return _model->get()->get_material(idx);
 }
 
 MaterialInstance* RenderWorldInstance::GetMaterialInstance(u32 idx)
@@ -292,10 +292,10 @@ MaterialInstance* RenderWorldInstance::GetMaterialInstance(u32 idx)
         return _material_overrides[idx].get();
     }
 
-    return _model->get()->GetMaterial(idx);
+    return _model->get()->get_material(idx);
 }
 
 VertexLayoutFlags RenderWorldInstance::GetElementUsages(u32 idx) const
 {
-    return _model->get()->GetElementUsages(idx);
+    return _model->get()->get_element_usages(idx);
 }

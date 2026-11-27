@@ -15,8 +15,8 @@ public:
     static unique_ptr<Bitmap> load(string const& filename);
 
     // C++11 make the class non-copyable
-    Bitmap(const Bitmap&) = delete;
-    Bitmap& operator=(const Bitmap&) = delete;
+    Bitmap(Bitmap const&) = delete;
+    Bitmap& operator=(Bitmap const&) = delete;
 
     //-------------------------------------------------
     // Methods
@@ -41,7 +41,7 @@ public:
     //! Scans all pixels and turns the pixels with the given color transparent.
     //! Be carefull!! this is a very expensive operation. Use it in the GameStart only.
     //! alpha is ignored
-    void SetTransparencyColor(u32 transparentColor);
+    void SetTransparencyColor(u32 transparent_color);
 
     //! Gets the filename of the bitmap.
     string GetFileName();
@@ -54,12 +54,9 @@ private:
     //-------------------------------------------------
     // Datamembers
     //-------------------------------------------------
-    std::shared_ptr<TextureHandle> m_Resource;
+    std::shared_ptr<TextureHandle> m_resource;
 
-    // ComPtr<ID2D1Bitmap>			m_BitmapPtr;
-    // ComPtr<IWICFormatConverter>	m_ConvertorPtr;
-    double m_Opacity; // range: between 0 and 1
-    string m_FileName;
-    // int						m_ResourceID;
+    double m_opacity = 1.0; // range: between 0 and 1
+    string m_file_name;
 };
 #endif

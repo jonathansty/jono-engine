@@ -14,7 +14,7 @@ public:
     ~PrecisionTimer();
 
     // Returns the elapsed time since Tick was called
-    double get_delta_time(); // in seconds
+    f64 get_delta_time(); // in seconds
 
     void reset();
     void start();
@@ -24,54 +24,47 @@ public:
     bool is_stopped() const;
 
 private:
-    f64 _seconds_per_tick;
+    f64 m_seconds_per_tick = 0.0;
 
-    u64 _start_time;
-    u64 _stop_time;
-    u64 _delta_time;
+    u64 m_start_time = 0;
+    u64 m_stop_time = 0;
+    u64 m_delta_time = 0;
 
-    bool _stopped;
+    bool m_is_stopped = false;
 };
 
 class Timer final
 {
 public:
-    // -------------------------
-    // Constructors & Destructor
-    // -------------------------
     Timer();
     ~Timer();
 
-    // -------------------------
-    // General Methods
-    // -------------------------
+    Timer(Timer const&) = delete;
+    Timer& operator=(Timer const&) = delete;
 
     // Stores the start time
-    void Start(); // Call when unpaused.
+    void start(); // Call when unpaused.
     // Stores the current time
-    void Stop(); // Call when paused.
+    void stop(); // Call when paused.
 
     // Returns the state
-    bool IsStopped() const { return m_StopTime; }
+    bool is_stopped() const { return m_is_stopped; }
 
-    double GetTime() const
+    f64 get_time() const
     {
         LARGE_INTEGER freq;
         ::QueryPerformanceFrequency(&freq);
-        return (double)(m_StopTime - m_BaseTime) / freq.QuadPart;
+        return static_cast<f64>(m_stop_time - m_base_time) / freq.QuadPart;
     }
 
-    double GetTimeInMS() const
+    f64 get_time_in_ms() const
     {
-        return GetTime() * 1000.0;
+        return get_time() * 1000.0;
     }
 
 private:
-    __int64 m_BaseTime;
-    __int64 m_StopTime;
+    s64 m_base_time = 0;
+    s64 m_stop_time = 0;
 
-    bool m_bStopped;
-
-    Timer(const Timer& sRef);
-    Timer& operator=(const Timer& sRef);
+    bool m_is_stopped = true;
 };

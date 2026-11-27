@@ -1,47 +1,37 @@
 #include "engine.pch.h"
+#include "InputManager.h"
 
 #include "GameEngine.h"
-#include "InputManager.h"
 
 // Only enable when debugging the input manager
 #define VERBOSE_LOGGING 0
 
-bool is_mouse_event(UINT msg)
-{
-    return msg >= WM_MOUSEFIRST && msg < WM_MOUSELAST;
-}
-
-bool is_key_event(UINT msg)
-{
-    return msg >= WM_KEYFIRST && msg < WM_KEYLAST;
-}
-
-bool is_mouse_event(SDL_Event& msg)
+static bool is_mouse_event(SDL_Event const& msg)
 {
     return msg.type == SDL_MOUSEBUTTONDOWN || msg.type == SDL_MOUSEBUTTONUP || msg.type == SDL_MOUSEWHEEL || msg.type == SDL_MOUSEMOTION;
 }
 
-bool is_key_event(SDL_Event& msg)
+static bool is_key_event(SDL_Event const& msg)
 {
     return msg.type == SDL_KEYDOWN || msg.type == SDL_KEYUP;
 }
 
-bool InputManager::HandleEvents(SDL_Event& e)
+bool InputManager::handle_events(SDL_Event& e)
 {
     if (is_key_event(e))
     {
-        if (m_KeyHandlers[e.type - SDL_KEYDOWN])
+        if (m_key_handlers[e.type - SDL_KEYDOWN])
         {
-            m_KeyHandlers[e.type - SDL_KEYDOWN](e);
+            m_key_handlers[e.type - SDL_KEYDOWN](e);
         }
 
         return false;
     }
     else if (is_mouse_event(e))
     {
-        if (m_MouseHandlers[e.type - SDL_MOUSEMOTION])
+        if (m_mouse_handlers[e.type - SDL_MOUSEMOTION])
         {
-            m_MouseHandlers[e.type - SDL_MOUSEMOTION](e);
+            m_mouse_handlers[e.type - SDL_MOUSEMOTION](e);
         }
 
         return false;
@@ -50,142 +40,134 @@ bool InputManager::HandleEvents(SDL_Event& e)
     return false;
 }
 
-void InputManager::RegisterKeyHandler(UINT msg, KeyHandler handler)
+void InputManager::register_key_handler(u32 msg, KeyHandler handler)
 {
-    RegisterKeyHandler(std::vector<UINT>{ msg }, handler);
+    register_key_handler(std::vector<u32>{ msg }, handler);
 }
 
-void InputManager::RegisterKeyHandler(std::vector<UINT> msgs, KeyHandler handler)
+void InputManager::register_key_handler(std::vector<u32> const& msgs, KeyHandler handler)
 {
-    std::for_each(msgs.begin(), msgs.end(), [this, handler](UINT msg)
-        { m_KeyHandlers[msg - SDL_KEYDOWN] = handler; });
+    std::for_each(msgs.begin(), msgs.end(), [this, handler](u32 msg)
+        { m_key_handlers[msg - SDL_KEYDOWN] = handler; });
 }
 
-void InputManager::RegisterMouseHandler(UINT msg, MouseHandler handler)
+void InputManager::register_mouse_handler(u32 msg, MouseHandler handler)
 {
-    RegisterMouseHandler(std::vector<UINT>{ msg }, handler);
+    register_mouse_handler(std::vector<u32>{ msg }, handler);
 }
 
-void InputManager::RegisterMouseHandler(std::vector<UINT> msgs, MouseHandler handler)
+void InputManager::register_mouse_handler(std::vector<u32> const& msgs, MouseHandler handler)
 {
-    std::for_each(msgs.begin(), msgs.end(), [this, handler](UINT msg)
-        { m_MouseHandlers[msg - SDL_MOUSEMOTION] = handler; });
+    std::for_each(msgs.begin(), msgs.end(), [this, handler](u32 msg)
+        { m_mouse_handlers[msg - SDL_MOUSEMOTION] = handler; });
 }
 
-InputManager::InputManager(void)
-  : m_MousePos()
-  , m_MouseDelta()
-  , m_Keys()
-  , m_MouseWheel(0.0f)
-  , m_MouseButtons()
-{
-}
+InputManager::InputManager() = default;
 
-InputManager::~InputManager(void)
-{
-}
+InputManager::~InputManager() = default;
 
-void InputManager::Init()
+void InputManager::init()
 {
     auto handle_base_keys = [this](SDL_Event& e)
     {
 #if VERBOSE_LOGGING
         LOG_INFO(Input, "VK: {} | Scan: {} | repeat ({}): {} | up: {}", vk_code, scan_code, repeat_flag ? "Y" : "N", repeat_count, up_flag);
 #endif
-        m_Keys[e.key.keysym.scancode].pressed = e.key.state == SDL_PRESSED;
+        m_keys[e.key.keysym.scancode].pressed = e.key.state == SDL_PRESSED;
     };
-    RegisterKeyHandler({ SDL_KEYDOWN, SDL_KEYUP }, handle_base_keys);
+    register_key_handler({ SDL_KEYDOWN, SDL_KEYUP }, handle_base_keys);
 
     auto handle_mbuttons = [this](SDL_Event& e)
     {
-        m_MouseButtons[e.button.button].pressed = e.button.state == SDL_PRESSED;
+        m_mouse_buttons[e.button.button].pressed = e.button.state == SDL_PRESSED;
 #if VERBOSE_LOGGING
         LOG_INFO(Input, "B0: {} | B1: {} | B2: {} | B3: {} | B4: {}",
-            m_MouseButtons[0][s_curr_frame],
-            m_MouseButtons[1][s_curr_frame],
-            m_MouseButtons[2][s_curr_frame],
-            m_MouseButtons[3][s_curr_frame],
-            m_MouseButtons[4][s_curr_frame]);
+            m_mouse_buttons[0].pressed,
+            m_mouse_buttons[1].pressed,
+            m_mouse_buttons[2].pressed,
+            m_mouse_buttons[3].pressed,
+            m_mouse_buttons[4].pressed);
 #endif
     };
-    RegisterMouseHandler(
+    register_mouse_handler(
         {
             SDL_MOUSEBUTTONDOWN,
             SDL_MOUSEBUTTONUP,
         },
         handle_mbuttons);
 
-    RegisterMouseHandler(SDL_MOUSEWHEEL, [this](SDL_Event& e)
+    register_mouse_handler(SDL_MOUSEWHEEL, [this](SDL_Event& e)
         {
-            m_MouseWheel = e.wheel.preciseY;
+            m_mouse_wheel = e.wheel.preciseY;
 #if VERBOSE_LOGGING
-            LOG_INFO(Input, "Wheel: {}", delta);
+            LOG_INFO(Input, "Wheel: {}", m_mouse_wheel);
 #endif
         });
 }
 
-void InputManager::Update()
+void InputManager::update()
 {
-    for (KeyState& it : m_Keys)
+    for (KeyState& it : m_keys)
     {
-        it.prevPressed = it.pressed;
+        it.prev_pressed = it.pressed;
     }
 
-    for (auto& button : m_MouseButtons)
+    for (KeyState& button : m_mouse_buttons)
     {
-        button.prevPressed = button.pressed;
+        button.prev_pressed = button.pressed;
     }
 
     // Update the previous mouse position
-    m_MousePos[s_prev_frame] = m_MousePos[s_curr_frame];
+    m_mouse_pos[c_prev_frame] = m_mouse_pos[c_curr_frame];
 
-    int x, y;
-    Uint32 buttonState = SDL_GetMouseState(&x, &y);
-    m_MousePos[s_curr_frame] = { x, y };
-    m_MouseDelta = m_MousePos[s_curr_frame] - m_MousePos[s_prev_frame];
+    int x = 0;
+    int y = 0;
+    SDL_GetMouseState(&x, &y);
+    m_mouse_pos[c_curr_frame] = { x, y };
+    m_mouse_delta = m_mouse_pos[c_curr_frame] - m_mouse_pos[c_prev_frame];
 
-    // Calculate the delta
-    m_MouseWheel = 0;
+    // Reset scroll wheel delta
+    m_mouse_wheel = 0.0f;
 }
 
-bool InputManager::IsKeyDown(KeyCode key) const
+bool InputManager::is_key_down(KeyCode key) const
 {
-    SDL_Scancode code = SDL_GetScancodeFromKey((SDL_KeyCode)key);
-    return m_Keys[code].pressed;
+    SDL_Scancode code = SDL_GetScancodeFromKey(static_cast<SDL_KeyCode>(key));
+    return m_keys[code].pressed;
 }
 
-bool InputManager::IsMouseButtonDown(int button) const
+bool InputManager::is_mouse_button_down(int button) const
 {
-    return m_MouseButtons[button].pressed;
+    return m_mouse_buttons[button].pressed;
 }
 
-bool InputManager::IsKeyPressed(KeyCode key) const
+bool InputManager::is_key_pressed(KeyCode key) const
 {
-    SDL_Scancode code = SDL_GetScancodeFromKey((SDL_KeyCode)key);
-    return m_Keys[code].pressed && !m_Keys[code].prevPressed;
+    SDL_Scancode code = SDL_GetScancodeFromKey(static_cast<SDL_KeyCode>(key));
+    return m_keys[code].pressed && !m_keys[code].prev_pressed;
 }
 
-bool InputManager::IsMouseButtonPressed(int button) const
+bool InputManager::is_mouse_button_pressed(int button) const
 {
-    KeyState const& button_state = m_MouseButtons[button];
-    return button_state.pressed && !button_state.prevPressed;
+    KeyState const& button_state = m_mouse_buttons[button];
+    return button_state.pressed && !button_state.prev_pressed;
 }
 
-bool InputManager::IsKeyReleased(KeyCode key) const
+bool InputManager::is_key_released(KeyCode key) const
 {
-    SDL_Scancode code = SDL_GetScancodeFromKey((SDL_KeyCode)key);
-    KeyState const& state = m_Keys[code];
-    return !state.pressed && state.prevPressed;
+    SDL_Scancode code = SDL_GetScancodeFromKey(static_cast<SDL_KeyCode>(key));
+    KeyState const& state = m_keys[code];
+    return !state.pressed && state.prev_pressed;
 }
 
-bool InputManager::IsMouseButtonReleased(int button) const
+bool InputManager::is_mouse_button_released(int button) const
 {
-    KeyState const& button_state = m_MouseButtons[button];
-    return !button_state.pressed && button_state.prevPressed;
+    KeyState const& button_state = m_mouse_buttons[button];
+    return !button_state.pressed && button_state.prev_pressed;
 }
 
-void InputManager::SetCursorVisible(bool visible)
+void InputManager::set_cursor_visible(bool visible)
 {
-    m_CaptureMouse = !visible;
+    m_capture_mouse = !visible;
     SDL_ShowCursor(visible);
 }

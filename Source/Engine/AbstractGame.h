@@ -12,26 +12,20 @@ class AbstractGame
 public:
     CLASS_BASE(AbstractGame)
 
-    AbstractGame()
-    {
-    }
+    AbstractGame() = default;
+    virtual ~AbstractGame() = default;
 
-    virtual ~AbstractGame()
-    {
-    }
+    AbstractGame(AbstractGame const&) = delete;
+    AbstractGame& operator=(AbstractGame const&) = delete;
 
-    AbstractGame(const AbstractGame&) = delete;
-    AbstractGame& operator=(const AbstractGame&) = delete;
+    virtual void configure_engine(EngineCfg&) {}
+    virtual void configure_game(GameCfg& game_settings) { UNREFERENCED_PARAMETER(game_settings); }
 
-    virtual void ConfigureEngine(EngineCfg&) {};
-
-    virtual void ConfigureGame(GameCfg& gameSettings) { UNREFERENCED_PARAMETER(gameSettings); } // empty definition
-
-    virtual void OnStartup(void) {} // empty definition
-    virtual void OnShutdown(void) {} // empty definition
+    virtual void on_startup() {}
+    virtual void on_shutdown() {}
 #if FEATURE_D2D
-    virtual void OnPaint2D(Graphics::D2DRenderContext& ctx) { UNREFERENCED_PARAMETER(ctx); } // empty definition
+    virtual void on_paint_2d(Graphics::D2DRenderContext& ctx) { UNREFERENCED_PARAMETER(ctx); }
 #endif
-    virtual void OnUpdate(double deltaTime) { UNREFERENCED_PARAMETER(deltaTime); } // empty definition
-    virtual void OnDebugUI() {}
+    virtual void on_update(f64 delta_time) { UNREFERENCED_PARAMETER(delta_time); }
+    virtual void on_debug_ui() {}
 };

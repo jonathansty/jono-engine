@@ -1,40 +1,38 @@
 #pragma once
 
-struct CompletionActionMarkLoaded : enki::ICompletable
+struct CompletionActionMarkLoaded final : enki::ICompletable
 {
-    enki::Dependency _dependency;
+    enki::Dependency m_dependency;
 
     // Resource to mark as loaded
-    std::shared_ptr<Resource> _resource;
+    std::shared_ptr<Resource> m_resource;
 
-    void OnDependenciesComplete(enki::TaskScheduler* pTaskScheduler_, uint32_t threadNum_) override;
+    void OnDependenciesComplete(enki::TaskScheduler* task_scheduler, u32 thread_num) override;
 };
 
 template <typename T>
-struct LoadResourceTask : public enki::ITaskSet
+struct LoadResourceTask final : public enki::ITaskSet
 {
     LoadResourceTask(std::shared_ptr<T> resource)
-      : _resource(resource)
+      : m_resource(resource)
     {
     }
 
-    ~LoadResourceTask()
-    {
-    }
+    ~LoadResourceTask() override = default;
 
-    std::shared_ptr<T> _resource;
-    std::function<void(std::shared_ptr<T>)> _complete;
+    std::shared_ptr<T> m_resource;
+    std::function<void(std::shared_ptr<T>)> m_complete;
 
-    void ExecuteRange(enki::TaskSetPartition range_, uint32_t threadnum_) override
+    void ExecuteRange(enki::TaskSetPartition range, u32 thread_num) override
     {
         MEMORY_TAG(MemoryCategory::ResourceLoading);
-        _resource->SetStatus(ResourceStatus::Loading);
-        _resource->load(this);
-        _resource->SetStatus(ResourceStatus::Loaded);
+        m_resource->set_status(ResourceStatus::Loading);
+        m_resource->load(this);
+        m_resource->set_status(ResourceStatus::Loaded);
 
-        if (_complete)
+        if (m_complete)
         {
-            _complete(_resource);
+            m_complete(m_resource);
         }
     }
 };

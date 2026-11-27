@@ -5,5 +5,5 @@
 
 // Include other engine layer dependencies
 #include "Engine/Bitmap.h"
-#include "Engine/Framework/framework.h"
+#include "Engine/framework/framework.h"
 #include "Engine/GameEngine.h"

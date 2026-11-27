@@ -10,45 +10,45 @@ enum class TextureType
     Tex3D
 };
 
-class Texture
+class Texture final
 {
 public:
     Texture() = default;
     ~Texture();
 
-    bool Load(std::string const& path);
-    void LoadFromMemory(uint32_t width, uint32_t height, DXGI_FORMAT format, TextureType type, void* data, const char* debug_name = nullptr);
-    void LoadFromRaw(GraphicsResourceHandle resource, bool createSRV = true, bool createRTV = true, bool createUAV = true, std::string_view debug_name = "");
+    bool load(std::string const& path);
+    void load_from_memory(u32 width, u32 height, DXGI_FORMAT format, TextureType type, void* data, char const* debug_name = nullptr);
+    void load_from_raw(GraphicsResourceHandle resource, bool create_srv = true, bool create_rtv = true, bool create_uav = true, std::string_view debug_name = "");
 
-    void Create(D3D11_TEXTURE2D_DESC desc, bool createSRV = true, bool createRTV = true, bool createUAV = true, std::string_view debug_name = "");
+    void create(D3D11_TEXTURE2D_DESC desc, bool create_srv = true, bool create_rtv = true, bool create_uav = true, std::string_view debug_name = "");
 
-    u32 GetWidth() const { return m_Desc.Width; };
-    u32 GetHeight() const { return m_Desc.Height; };
+    u32 get_width() const { return m_desc.Width; }
+    u32 get_height() const { return m_desc.Height; }
 
     // #TODO: Abstract texture descriptors to be cross platform
-    D3D11_TEXTURE2D_DESC GetDesc() const { return m_Desc; }
+    D3D11_TEXTURE2D_DESC get_desc() const { return m_desc; }
 
-    GraphicsResourceHandle const& GetRTV() const { return m_RTV; }
-    GraphicsResourceHandle const& GetSRV() const { return m_SRV; }
-    GraphicsResourceHandle const& GetUAV() const { return m_UAV; }
-    GraphicsResourceHandle const& GetResource() const { return m_Resource; }
+    GraphicsResourceHandle const& get_rtv() const { return m_rtv; }
+    GraphicsResourceHandle const& get_srv() const { return m_srv; }
+    GraphicsResourceHandle const& get_uav() const { return m_uav; }
+    GraphicsResourceHandle const& get_resource() const { return m_resource; }
 
 private:
-    GraphicsResourceHandle m_Resource;
-    GraphicsResourceHandle m_RTV;
-    GraphicsResourceHandle m_SRV;
-    GraphicsResourceHandle m_UAV;
+    GraphicsResourceHandle m_resource;
+    GraphicsResourceHandle m_rtv;
+    GraphicsResourceHandle m_srv;
+    GraphicsResourceHandle m_uav;
 
-    D3D11_TEXTURE2D_DESC m_Desc;
+    D3D11_TEXTURE2D_DESC m_desc{};
 };
 
-class TextureHandle : public TCachedResource<Texture, FromFileResourceParameters>
+class TextureHandle final : public TCachedResource<Texture, FromFileResourceParameters>
 {
 public:
     TextureHandle() = default;
     TextureHandle(FromFileResourceParameters params);
 
-    virtual ~TextureHandle() {}
+    ~TextureHandle() override = default;
 
     static TextureHandle const& invalid()
     {
@@ -56,11 +56,11 @@ public:
         return s_invalid;
     }
 
-    bool IsValid() const { return _resource.get(); }
+    bool is_valid() const { return m_resource != nullptr; }
 
-    bool operator==(TextureHandle const& rhs)
+    bool operator==(TextureHandle const& rhs) const
     {
-        return _resource == rhs._resource;
+        return m_resource == rhs.m_resource;
     }
 
     static void init_default();
@@ -74,19 +74,16 @@ public:
 
     bool load(enki::ITaskSet* parent) override;
 
-    void create_from_memory(uint32_t width, uint32_t height, DXGI_FORMAT format, TextureType type, void* data);
+    void create_from_memory(u32 width, u32 height, DXGI_FORMAT format, TextureType type, void* data);
 
 private:
-    struct DefaultTexture
+    enum class DefaultTexture : u32
     {
-        enum Enum : u32
-        {
-            Black,
-            White,
-            Normal,
-            Roughness,
-            Count
-        };
+        Black,
+        White,
+        Normal,
+        Roughness,
+        Count
     };
-    static std::array<TextureHandle, DefaultTexture::Count> s_default_textures;
+    static std::array<TextureHandle, static_cast<std::size_t>(DefaultTexture::Count)> s_default_textures;
 };

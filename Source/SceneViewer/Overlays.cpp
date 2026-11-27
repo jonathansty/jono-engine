@@ -1,35 +1,35 @@
-#include "sceneviewer.pch.h"
+#include "SceneViewer.pch.h"
 
-#include "Core/Math.h"
+#include "core/Math.h"
 #include "Overlays.h"
 
-namespace framework
+namespace Framework
 {
-EntityDebugOverlay::EntityDebugOverlay(framework::World* world)
+EntityDebugOverlay::EntityDebugOverlay(Framework::World* world)
   : DebugOverlay(false, "EntityDebugOverlay")
   , m_world(world)
   , m_selected()
 {
 }
 
-void EntityDebugOverlay::render_tree(framework::EntityHandle ent)
+void EntityDebugOverlay::render_tree(Framework::EntityHandle ent)
 {
     ImGuiTreeNodeFlags flags = (m_selected == ent ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanFullWidth;
 
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
-    if (ent->m_Children.size() == 0)
+    if (ent->m_children.size() == 0)
         flags |= ImGuiTreeNodeFlags_Leaf;
 
-    if (ImGui::TreeNodeEx(ent, flags, ent->GetName()))
+    if (ImGui::TreeNodeEx(ent, flags, ent->get_name()))
     {
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
         {
             m_selected = ent;
         }
 
-        for (framework::EntityHandle child : ent->m_Children)
+        for (Framework::EntityHandle child : ent->m_children)
         {
-            if (child.IsValid())
+            if (child.is_valid())
                 render_tree(child);
         }
 
@@ -43,9 +43,9 @@ void EntityDebugOverlay::render_tree(framework::EntityHandle ent)
         }
     }
 
-    if (m_selected && m_selected.Get() != m_world->m_Root && ImGui::IsKeyPressed(ImGui::GetKeyIndex(ImGuiKey_Delete)))
+    if (m_selected && m_selected.get() != m_world->m_root && ImGui::IsKeyPressed(ImGui::GetKeyIndex(ImGuiKey_Delete)))
     {
-        m_world->RemoveEntity(m_selected);
+        m_world->remove_entity(m_selected);
     }
 }
 
@@ -149,14 +149,14 @@ void EntityDebugOverlay::render_object(rttr::instance& obj)
 
 void EntityDebugOverlay::RenderOverlay()
 {
-    if (!m_IsOpen)
+    if (!m_is_open)
         return;
 #ifdef ENABLE_RTTR
 
     static int s_current = 0;
-    if (ImGui::Begin("Scene Outliner", &m_IsOpen))
+    if (ImGui::Begin("Scene Outliner", &m_is_open))
     {
-        ImGui::Text("Number Of Entities: %d", m_world->m_Entities.size());
+        ImGui::Text("Number Of Entities: %d", m_world->m_entities.size());
 
         static char tmp[255]{};
         ImGui::PushID("#EntityName");
@@ -165,27 +165,27 @@ void EntityDebugOverlay::RenderOverlay()
         ImGui::SameLine();
         if (ImGui::Button("Create"))
         {
-            auto handle = m_world->CreateEntity();
+            auto handle = m_world->create_entity();
             handle->set_name(tmp);
 
             if (m_selected)
             {
-                m_world->AttachTo(m_selected, handle);
+                m_world->attach_to(m_selected, handle);
             }
         }
 
         std::vector<const char*> names{};
-        std::vector<framework::Entity*> entities{};
-        for (framework::Entity* ent : m_world->m_Entities)
+        std::vector<Framework::Entity*> entities{};
+        for (Framework::Entity* ent : m_world->m_entities)
         {
             if (ent)
             {
-                names.push_back(ent->GetName());
+                names.push_back(ent->get_name());
                 entities.push_back(ent);
             }
         }
 
-        render_tree(m_world->m_Root);
+        render_tree(m_world->m_root);
     }
     ImGui::End();
 
@@ -196,10 +196,10 @@ void EntityDebugOverlay::RenderOverlay()
         if (m_selected)
         {
             ImGui::Separator();
-            framework::Entity* rot = m_selected;
+            Framework::Entity* rot = m_selected;
             rttr::type const& i = rttr::type::get(*rot);
 
-            ImGui::LabelText("Entity", rot->GetName());
+            ImGui::LabelText("Entity", rot->get_name());
             ImGui::LabelText("Id", "%d", m_selected.id);
             ImGui::LabelText("Generation", "%d", m_selected.generation);
             rttr::instance ent_inst = *rot;
@@ -220,16 +220,16 @@ void EntityDebugOverlay::RenderOverlay()
             {
                 auto t = rttr::type::get_by_name(type_names[s_selected_type]);
                 rttr::variant obj = t.create();
-                rot->CreateComponent(t);
+                rot->create_component(t);
             }
 
             ImGui::Indent();
-            for (framework::Component* comp : rot->m_Components)
+            for (Framework::Component* comp : rot->m_components)
             {
                 ImGui::PushID(comp);
 
                 rttr::type t = rttr::type::get(*comp);
-                ImGui::Checkbox("", &comp->m_Active);
+                ImGui::Checkbox("", &comp->m_active);
                 ImGui::SameLine();
 
                 ImGui::Text(t.get_name().to_string().c_str());
@@ -266,7 +266,7 @@ void EntityDebugOverlay::RenderViewport()
 		hlslpp::store(camera->get_proj(), proj);
 
 		f32 matrix[16];
-		hlslpp::store(m_selected->GetLocalTransform(), matrix);
+		hlslpp::store(m_selected->get_local_transform(), matrix);
 
 		ImGuizmo::Manipulate(view, proj, op, ImGuizmo::MODE::WORLD, matrix);
 
@@ -275,9 +275,9 @@ void EntityDebugOverlay::RenderViewport()
 
 		float3 t;
 		hlslpp::load(t, translation);
-		m_selected->SetLocalPosition(t);
+		m_selected->set_local_position(t);
 	}
 #endif
 }
 
-} // namespace framework
+} // namespace Framework

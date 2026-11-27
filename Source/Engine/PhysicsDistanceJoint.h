@@ -16,11 +16,11 @@ public:
     //! @param length: The natural length between the anchor points.
     //! @param frequencyHz: The mass-spring-damper frequency in Hertz. A value of 0
     //! @param dampingRatio: disables softness. The damping ratio. 0 = no damping, 1 = critical damping.
-    PhysicsDistanceJoint(PhysicsActor* actAPtr, float2 anchorA, PhysicsActor* actBPtr, float2 anchorB, double length = 1, double dampingRatio = 0);
+    PhysicsDistanceJoint(PhysicsActor* act_a_ptr, float2 anchor_a, PhysicsActor* act_b_ptr, float2 anchor_b, double length = 1, double damping_ratio = 0);
     virtual ~PhysicsDistanceJoint();
     // C++11 make the class non-copyable
-    PhysicsDistanceJoint(const PhysicsDistanceJoint&) = delete;
-    PhysicsDistanceJoint& operator=(const PhysicsDistanceJoint&) = delete;
+    PhysicsDistanceJoint(PhysicsDistanceJoint const&) = delete;
+    PhysicsDistanceJoint& operator=(PhysicsDistanceJoint const&) = delete;
 
     //! Get the distance between the two anchor locations
     double GetLength() const;
@@ -30,19 +30,19 @@ public:
     void SetLength(double length);
 
     double GetDampingRatio() const;
-    void SetDampingRatio(double dampingRatio);
+    void SetDampingRatio(double damping_ratio);
 
     //! Get the reaction force applied to actorA at the anchor point in Newton.
     //! This reaction force can be used to break joints or trigger other game events
     //! @param deltaTime is the time as given by the GameTick method
-    float2 GetReactionForce(double deltaTime) const;
+    float2 GetReactionForce(double delta_time) const;
 
     //! Get the reaction torque applied to actorA at the anchor point in Newton.
     //! This reaction force can be used to break joints or trigger other game events
     //! Unit is N*m. This is always zero for a distance joint.
     //! @param deltaTime is the time as given by the GameTick method
-    double GetReactionTorque(double deltaTime) const;
+    double GetReactionTorque(double delta_time) const;
 
 private:
-    b2DistanceJoint* m_DistanceJointPtr = nullptr;
+    b2DistanceJoint* m_distance_joint_ptr = nullptr;
 };

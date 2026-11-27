@@ -5,7 +5,7 @@
 #include "Renderer.h"
 
 #include "Bitmap.h"
-#include "Core/TextureResource.h"
+#include "core/TextureResource.h"
 #include "Font.h"
 #include "GameEngine.h"
 #include "ShaderCache.h"

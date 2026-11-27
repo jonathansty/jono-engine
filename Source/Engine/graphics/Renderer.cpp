@@ -2,8 +2,8 @@
 #include "Renderer.h"
 
 #include "CommandLine.h"
-#include "Core/Material.h"
-#include "Core/MaterialResource.h"
+#include "core/Material.h"
+#include "core/MaterialResource.h"
 #include "Graphics/ShaderCache.h"
 #include "Logging.h"
 #include "RenderWorld.h"
@@ -35,7 +35,7 @@ void Renderer::Init(RenderInterface* renderInterface, EngineCfg const& settings,
 
     m_FrameStats = {};
 
-    _msaa = settings.m_MSAA;
+    _msaa = settings.msaa;
     _engine_settings = settings;
     _game_settings = game_settings;
 
@@ -211,10 +211,10 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
         case MSAAMode::Off:
             aa_desc.Count = 1;
             break;
-        case MSAAMode::MSAA_2x:
+        case MSAAMode::Msaa2x:
             aa_desc.Count = 2;
             break;
-        case MSAAMode::MSAA_4x:
+        case MSAAMode::Msaa4x:
             aa_desc.Count = 4;
             break;
         default:
@@ -242,7 +242,7 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
             D3D11_USAGE_DEFAULT, 0, aa_desc.Count, aa_desc.Quality);
 
-        m_OutputTexture.Create(output_desc, true, true, false);
+        m_OutputTexture.create(output_desc, true, true, false);
 
         // This texture is used to output to a image in imgui
         output_desc.SampleDesc.Count = 1;
@@ -309,7 +309,7 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
 
         SDL_PixelFormatEnum pixelFormat = (SDL_PixelFormatEnum)SDL_GetWindowPixelFormat(m_Window);
 
-        if (_game_settings.m_FullscreenMode == GameCfg::FullScreenMode::Windowed || _game_settings.m_FullscreenMode == GameCfg::FullScreenMode::BorderlessWindowed)
+        if (_game_settings.fullscreen_mode == GameCfg::FullScreenMode::Windowed || _game_settings.fullscreen_mode == GameCfg::FullScreenMode::BorderlessWindowed)
         {
             desc.Windowed = TRUE;
         }
@@ -345,7 +345,7 @@ void Renderer::ResizeSwapchain(u32 w, u32 h)
     D2D1_RENDER_TARGET_PROPERTIES rtp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, D2D1_ALPHA_MODE_PREMULTIPLIED), (FLOAT)hdpi, (FLOAT)vdpi);
 
     ComPtr<IDXGISurface> surface;
-    m_RI->get_raw_resource(m_OutputTexture.GetResource())->QueryInterface(surface.GetAddressOf());
+    m_RI->get_raw_resource(m_OutputTexture.get_resource())->QueryInterface(surface.GetAddressOf());
 
     if (_d2d_factory)
     {
@@ -422,12 +422,12 @@ void Renderer::PreRender(RenderContext& ctx, RenderWorld const& world)
                 box_light.transform(light_space);
 
                 // Calculate the extents(in light  space)
-                float4 min_extents = box_light._corners[0];
-                float4 max_extents = box_light._corners[0];
+                float4 min_extents = box_light.m_corners[0];
+                float4 max_extents = box_light.m_corners[0];
 
-                for (u32 j = 1; j < box_light._corners.size(); ++j)
+                for (u32 j = 1; j < box_light.m_corners.size(); ++j)
                 {
-                    float4 pos_light = box_light._corners[j];
+                    float4 pos_light = box_light.m_corners[j];
                     min_extents = hlslpp::min(pos_light, min_extents);
                     max_extents = hlslpp::max(pos_light, max_extents);
                 }
@@ -742,18 +742,18 @@ void Renderer::DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParam
             if (inst->is_ready())
             {
                 Model const* model = inst->_model->get();
-                for (Mesh const& mesh : model->GetMeshes())
+                for (Mesh const& mesh : model->get_meshes())
                 {
                     DrawCall dc{};
                     dc._transform = inst->_transform;
-                    dc._index_buffer = model->GetIndexBuffer();
-                    dc._vertex_buffer = model->GetVertexBuffer();
-                    dc._input_layout_flags = model->GetElementUsages(mesh.material_index);
-                    dc._input_layout = model->GetVertexLayout(mesh.material_index);
+                    dc._index_buffer = model->get_index_buffer();
+                    dc._vertex_buffer = model->get_vertex_buffer();
+                    dc._input_layout_flags = model->get_element_usages(mesh.material_index);
+                    dc._input_layout = model->get_vertex_layout(mesh.material_index);
                     dc._material = inst->GetMaterialInstance(mesh.material_index);
-                    dc._first_index = mesh.firstIndex;
-                    dc._first_vertex = mesh.firstVertex;
-                    dc._index_count = mesh.indexCount;
+                    dc._first_index = mesh.first_index;
+                    dc._first_vertex = mesh.first_vertex;
+                    dc._index_count = mesh.index_count;
 #ifdef _DEBUG
                     dc._model = model;
 #endif
@@ -878,7 +878,7 @@ void Renderer::BeginFrame(RenderContext& ctx)
 
     ctx.begin_frame();
     ctx.set_viewport(vp);
-    ctx.clear_targets(m_OutputTexture.GetRTV(), _output_dsv, float4(0.05f, 0.05f, 0.05f, 1.0f), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+    ctx.clear_targets(m_OutputTexture.get_rtv(), _output_dsv, float4(0.05f, 0.05f, 0.05f, 1.0f), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 }
 
 void Renderer::EndFrame(RenderContext& ctx)
@@ -1037,7 +1037,7 @@ void Renderer::DrawOpaquePass(RenderContext& ctx, RenderWorld const& world)
     // Do a copy to our dsv tex for sampling during the opaque pass
     CopyDepth(ctx);
 
-    ctx.set_target(m_OutputTexture.GetRTV(), _output_dsv);
+    ctx.set_target(m_OutputTexture.get_rtv(), _output_dsv);
     DrawView(ctx, world, Graphics::RenderPass::Opaque);
 }
 
@@ -1103,7 +1103,7 @@ void Renderer::DrawPost(RenderContext& ctx, RenderWorld const& world, shared_ptr
     ctx.set_viewport(vp);
 
     // Resolve msaa to non msaa for imgui render
-    deviceCtx->ResolveSubresource(get_ri()->get_raw_resource(_non_msaa_output_tex), 0, get_ri()->get_raw_resource(m_OutputTexture.GetResource()), 0, _swapchain_format);
+    deviceCtx->ResolveSubresource(get_ri()->get_raw_resource(_non_msaa_output_tex), 0, get_ri()->get_raw_resource(m_OutputTexture.get_resource()), 0, _swapchain_format);
 
     // Copy the non-msaa world render so we can sample from it in the post pass
     deviceCtx->CopyResource(get_ri()->get_raw_resource(_non_msaa_output_tex_copy), get_ri()->get_raw_resource(_non_msaa_output_tex));

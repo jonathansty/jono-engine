@@ -4,30 +4,30 @@
 
 struct SDL_Window;
 
-class ENGINE_API EngineWindow
+class ENGINE_API EngineWindow final
 {
 public:
     EngineWindow() = default;
     ~EngineWindow();
 
-    EngineWindow(const EngineWindow&) = delete;
-    EngineWindow& operator=(const EngineWindow&) = delete;
+    EngineWindow(EngineWindow const&) = delete;
+    EngineWindow& operator=(EngineWindow const&) = delete;
 
-    bool Create(GameCfg const& gameCfg);
-    void Destroy();
+    bool create(GameCfg const& game_cfg);
+    void destroy();
 
-    void RefreshState();
+    void refresh_state();
 
-    SDL_Window* GetNativeHandle() const { return m_Window; }
+    SDL_Window* get_native_handle() const { return m_window; }
 
-    string const& GetTitle() const { return m_Title; }
-    s32 GetWidth() const { return m_Width; }
-    s32 GetHeight() const { return m_Height; }
+    std::string const& get_title() const { return m_title; }
+    s32 get_width() const { return m_width; }
+    s32 get_height() const { return m_height; }
 
 private:
-    SDL_Window* m_Window = nullptr;
+    SDL_Window* m_window = nullptr;
 
-    string m_Title;
-    s32 m_Width = 0;
-    s32 m_Height = 0;
+    std::string m_title;
+    s32 m_width = 0;
+    s32 m_height = 0;
 };

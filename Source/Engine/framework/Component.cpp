@@ -4,7 +4,7 @@
 #ifdef ENABLE_RTTR
 #include <rttr/policy.h>
 
-using namespace framework;
+using namespace Framework;
 
 RTTR_REGISTRATION
 {
@@ -12,19 +12,12 @@ RTTR_REGISTRATION
     registration::class_<Component>("Component")
         .constructor<>()(
             rttr::policy::ctor::as_raw_ptr)
-        .property("Active", &Component::m_Active);
+        .property("Active", &Component::m_active);
 }
 #endif
 
-namespace framework
+namespace Framework
 {
-Component::~Component()
-{
-}
-
-Component::Component()
-  : m_Active(true)
-  , m_Parent(nullptr)
-{
-}
-} // namespace framework
+Component::Component() = default;
+Component::~Component() = default;
+} // namespace Framework

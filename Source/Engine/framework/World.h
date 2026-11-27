@@ -2,7 +2,7 @@
 
 #include "Identifier.h"
 
-namespace framework
+namespace Framework
 {
 class EntityDebugOverlay;
 class Entity;
@@ -10,50 +10,49 @@ class Component;
 
 struct ENGINE_API EntityHandle
 {
-    static constexpr uint64_t c_InvalidId = std::numeric_limits<uint64_t>::max();
+    static constexpr u64 c_invalid_id = std::numeric_limits<u64>::max();
 
-    EntityHandle()
-      : id(c_InvalidId), generation(c_InvalidId) {};
+    EntityHandle() = default;
     ~EntityHandle() = default;
 
-    uint64_t id;
-    uint64_t generation;
+    u64 id = c_invalid_id;
+    u64 generation = c_invalid_id;
 
-    bool operator==(EntityHandle const& rhs)
+    bool operator==(EntityHandle const& rhs) const
     {
-        return this->id == rhs.id && this->generation == rhs.generation;
+        return id == rhs.id && generation == rhs.generation;
     }
 
-    bool operator!=(EntityHandle const& rhs)
+    bool operator!=(EntityHandle const& rhs) const
     {
         return !(*this == rhs);
     }
 
-    void Clear()
+    void clear()
     {
         *this = EntityHandle();
     }
 
     operator bool() const
     {
-        return IsValid();
+        return is_valid();
     }
 
-    bool IsValid() const;
+    bool is_valid() const;
 
     Entity* operator->() const;
-    Entity* Get() const;
+    Entity* get() const;
 
-    operator Entity*()
+    operator Entity*() const
     {
-        return Get();
+        return get();
     }
 
 private:
-    EntityHandle(uint64_t id, uint64_t generation, std::weak_ptr<class World> world);
+    EntityHandle(u64 id, u64 generation, std::weak_ptr<class World> world);
 
-    // Non-Owning pointer to the world
-    std::weak_ptr<class World> world;
+    // Non-owning pointer to the world
+    std::weak_ptr<class World> m_world;
 
     friend class World;
 };
@@ -63,71 +62,70 @@ class ENGINE_API World final : public std::enable_shared_from_this<World>
 public:
     using EntityId = EntityHandle;
 
-    static std::shared_ptr<World> Create();
+    static std::shared_ptr<World> create();
 
     World();
     ~World();
 
     World(World const&) = delete;
+    World& operator=(World const&) = delete;
 
-    void Init();
+    void init();
 
-    void Update(float dt);
+    void update(f32 dt);
 
-    bool IsHandleValid(EntityHandle const& handle);
+    bool is_handle_valid(EntityHandle const& handle) const;
 
-    EntityHandle FindById(Identifier64 const& id) const;
+    EntityHandle find_by_id(Identifier64 const& id) const;
 
-    EntityHandle GetRoot() const { return m_Root; }
+    EntityHandle get_root() const { return m_root; }
 
-    EntityHandle CreateEntity(Identifier64 id = Identifier64::create_guid());
+    EntityHandle create_entity(Identifier64 id = Identifier64::create_guid());
 
-    Entity* GetEntity(EntityHandle const& id);
+    Entity* get_entity(EntityHandle const& id) const;
 
 #ifdef ENABLE_RTTR
     template <typename T>
-    T* FindFirstComponent() const
+    T* find_first_component() const
     {
         auto t = rttr::type::get<T>();
-        return reinterpret_cast<T*>(FindFirstComponent(t));
-    }
-#endif
-
-#ifdef ENABLE_RTTR
-    Component* FindFirstComponent(rttr::type const& info) const;
-#endif
-
-    bool RemoveEntity(EntityHandle const& handle);
-
-    void Clear();
-
-    std::vector<Entity*> GetEntities() const
-    {
-        return m_Entities;
+        return reinterpret_cast<T*>(find_first_component(t));
     }
 
-    u64 GetNumberOfEntities() const;
+    Component* find_first_component(rttr::type const& info) const;
+#endif
 
-    bool AttachTo(EntityHandle const& AttachTo, EntityHandle const& child);
-    bool AttachTo(EntityHandle const& AttachTo, Component* child);
+    bool remove_entity(EntityHandle const& handle);
 
-    inline bool AttachToRoot(EntityHandle const& ent)
+    void clear();
+
+    std::vector<Entity*> get_entities() const
     {
-        return AttachTo(m_Root, ent);
+        return m_entities;
+    }
+
+    u64 get_number_of_entities() const;
+
+    bool attach_to(EntityHandle const& parent, EntityHandle const& child);
+    bool attach_to(EntityHandle const& parent, Component* child);
+
+    bool attach_to_root(EntityHandle const& ent)
+    {
+        return attach_to(m_root, ent);
     }
 
 private:
-    EntityHandle m_Root;
+    EntityHandle m_root;
 
-    std::vector<uint64_t> m_FreeList;
-    std::vector<uint64_t> m_DeletionList;
+    std::vector<u64> m_free_list;
+    std::vector<u64> m_deletion_list;
 
     // Storage
-    std::vector<Entity*> m_Entities;
-    std::vector<uint64_t> m_Generation;
+    std::vector<Entity*> m_entities;
+    std::vector<u64> m_generation;
 
-    std::unordered_map<Identifier64, EntityHandle> m_EntitiesById;
+    std::unordered_map<Identifier64, EntityHandle> m_entities_by_id;
 
     friend class EntityDebugOverlay;
 };
-} // namespace framework
+} // namespace Framework

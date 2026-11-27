@@ -3,13 +3,15 @@
 #include <rttr/registration>
 #endif
 
-namespace framework
+namespace Framework
 {
 class Entity;
+class EntityDebugOverlay;
 
 class ENGINE_API Component
 {
     friend class World;
+    friend class EntityDebugOverlay;
 
 #ifdef ENABLE_RTTR
     RTTR_REGISTRATION_FRIEND
@@ -18,26 +20,20 @@ class ENGINE_API Component
 
 public:
     Component();
-
     virtual ~Component();
 
-    virtual void OnAttach(Entity* ent) { m_Parent = ent; }
-    virtual void OnDetach(Entity* ent) { m_Parent = nullptr; }
+    virtual void on_attach(Entity* ent) { m_parent = ent; }
+    virtual void on_detach(Entity* ent) { m_parent = nullptr; }
 
-    virtual void Update(float dt) {}
-    virtual void Render() {}
+    virtual void update(f32 dt) {}
+    virtual void render() {}
 
-    bool IsActive() const { return m_Active; }
-    Entity* GetEntity() const
-    {
-        return m_Parent;
-    }
+    bool is_active() const { return m_active; }
+    Entity* get_entity() const { return m_parent; }
 
 private:
-    bool m_Active;
-    Entity* m_Parent;
-
-    friend class EntityDebugOverlay;
+    bool m_active = true;
+    Entity* m_parent = nullptr;
 };
 
-} // namespace framework
+} // namespace Framework

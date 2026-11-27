@@ -2,7 +2,7 @@
 
 #include "Graphics.h"
 #include "Shader.h"
-#include "Core/ModelResource.h"
+#include "core/ModelResource.h"
 
 #include "Graphics/RenderInterface.h"
 #include "Graphics/VertexLayout.h"

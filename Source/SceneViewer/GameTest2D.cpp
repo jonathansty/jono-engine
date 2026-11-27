@@ -6,13 +6,13 @@
 #include "Components.h"
 #include "Overlays.h"
 
-void GameTest2D::ConfigureEngine(EngineCfg& engine_settings)
+void GameTest2D::configure_engine(EngineCfg& engine_settings)
 {
-    engine_settings.m_UseD2D = true;
-    engine_settings.m_UseD2DAA = true;
+    engine_settings.use_d2d = true;
+    engine_settings.use_d2d_aa = true;
 }
 
-void GameTest2D::OnStartup()
+void GameTest2D::on_startup()
 {
     m_bitmaps.reserve(100);
     m_bitmaps.push_back({ float4x4::identity(), Bitmap::load("Tests/Bitmaps/coinBronze.png") });
@@ -45,11 +45,11 @@ void GameTest2D::OnStartup()
     }
 }
 
-void GameTest2D::OnShutdown()
+void GameTest2D::on_shutdown()
 {
 }
 
-void GameTest2D::OnPaint2D(Graphics::D2DRenderContext& ctx)
+void GameTest2D::on_paint_2d(Graphics::D2DRenderContext& ctx)
 {
     ctx.draw_background(MK_COLOR(153, 217, 234, 255));
 
@@ -59,7 +59,7 @@ void GameTest2D::OnPaint2D(Graphics::D2DRenderContext& ctx)
 		ctx.draw_bitmap(el.bmp.get()); });
 }
 
-void GameTest2D::OnUpdate(double delta_time)
+void GameTest2D::on_update(f64 delta_time)
 {
 }
 #endif

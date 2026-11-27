@@ -1,4 +1,4 @@
-#include "sceneviewer.pch.h"
+#include "SceneViewer.pch.h"
 #include "Components.h"
 
 #include "Core/TextureResource.h"
@@ -59,25 +59,25 @@ SimpleMovement2D::~SimpleMovement2D()
 {
 }
 
-void SimpleMovement2D::OnAttach(framework::Entity* ent)
+void SimpleMovement2D::on_attach(Framework::Entity* ent)
 {
-    __super::OnAttach(ent);
+    __super::on_attach(ent);
 
-    m_offset = ent->GetLocalPosition();
+    m_offset = ent->get_local_position();
 }
 
-void SimpleMovement2D::Update(float dt)
+void SimpleMovement2D::update(f32 dt)
 {
     m_elapsed += dt * m_speed;
-    framework::Entity* ent = GetEntity();
+    Framework::Entity* ent = get_entity();
     float3 up{ 0.0f, 0.0f, 1.0f };
 
-    quaternion rot = ent->GetRotation();
+    quaternion rot = ent->get_rotation();
     quaternion added = quaternion::rotation_axis(up, hlslpp::radians(hlslpp::float1(dt * m_speed)));
     // rot = hlslpp::mul(rot, added);
     rot = hlslpp::mul(rot, added);
-    ent->SetRotation(rot);
-    // ent->SetLocalPosition(m_offset.x + cos(m_elapsed) * 100.0, m_offset.y + sin(m_elapsed) * 100.0);
+    ent->set_rotation(rot);
+    // ent->set_local_position(m_offset.x + cos(m_elapsed) * 100.0, m_offset.y + sin(m_elapsed) * 100.0);
 }
 
 ModelComponent::ModelComponent()
@@ -88,17 +88,17 @@ ModelComponent::~ModelComponent()
 {
 }
 
-void ModelComponent::OnAttach(Entity* ent)
+void ModelComponent::on_attach(Entity* ent)
 {
-    __super::OnAttach(ent);
+    __super::on_attach(ent);
 
     RenderWorldRef render_world = GameEngine::instance()->get_render_world();
-    m_instance = render_world->create_instance(ent->GetWorldTransform(), get_model_path());
+    m_instance = render_world->create_instance(ent->get_world_transform(), get_model_path());
 }
 
-void ModelComponent::OnDetach(Entity* ent)
+void ModelComponent::on_detach(Entity* ent)
 {
-    __super::OnDetach(ent);
+    __super::on_detach(ent);
 
     RenderWorldRef render_world = GameEngine::instance()->get_render_world();
     render_world->remove_instance(m_instance);
@@ -122,7 +122,7 @@ std::string const& ModelComponent::get_model_path()
 const float CameraComponent::c_default_fov = 45.0f;
 
 CameraComponent::CameraComponent()
-  : framework::Component()
+  : Framework::Component()
   , m_fov(c_default_fov)
   , m_near_plane(0.5f)
   , m_far_plane(1200.0f)
@@ -146,30 +146,30 @@ void CameraComponent::look_at(float3 eye, float3 target, float3 up /*= { 0.0,0.0
 
     float4x4 matrix = hlslpp::float4x4(float4(t_right, 0.0f), float4(t_up, 0.0f), float4(t_right, 0.0f), float4(0.0f));
 
-    this->GetEntity()->SetLocalPosition(eye);
+    this->get_entity()->set_local_position(eye);
 
     quaternion quat = quaternion::rotation_euler_zxy(float3{ 0.0f, 0.0f, 0.0f });
-    this->GetEntity()->SetRotation(quat);
+    this->get_entity()->set_rotation(quat);
     // XMVECTOR quat = XMQuaternionRotationMatrix(XMLoadFloat4x4(&matrix));
-    // this->GetEntity()->SetRotation(quat);
+    // this->get_entity()->set_rotation(quat);
 }
 
-void CameraComponent::Update(float dt)
+void CameraComponent::update(f32 dt)
 {
     // Ignore any input if ImGui is focused
     InputManager* input = get_global_context()->m_input_manager;
 
     bool skip = GameEngine::instance()->WantCaptureMouse() || GameEngine::instance()->WantCaptureKeyboard();
-    if (skip || !GameEngine::instance()->IsViewportFocused() || !input->IsMouseButtonDown(VK_LBUTTON))
+    if (skip || !GameEngine::instance()->IsViewportFocused() || !input->is_mouse_button_down(VK_LBUTTON))
     {
         m_prev_position = GameEngine::instance()->GetMousePosInViewport();
         return;
     }
 
-    if (input->IsKeyPressed(KeyCode::R))
+    if (input->is_key_pressed(KeyCode::R))
     {
-        GetEntity()->SetLocalPosition(float3{ 0, 0, 0 });
-        GetEntity()->SetRotation(quaternion::identity());
+        get_entity()->set_local_position(float3{ 0, 0, 0 });
+        get_entity()->set_rotation(quaternion::identity());
         return;
     }
 
@@ -177,54 +177,54 @@ void CameraComponent::Update(float dt)
     float4 up = { 0.0f, 1.0f, 0.0f, 0.0f };
     float4 forward = { 0.0f, 0.0f, 1.0f, 0.0f };
 
-    float4x4 world = GetEntity()->GetLocalTransform();
+    float4x4 world = get_entity()->get_local_transform();
 
     // Update forward to be the world forward
     forward = hlslpp::mul(forward, world);
     right = hlslpp::mul(right, world);
 
-    Entity* ent = GetEntity();
+    Entity* ent = get_entity();
     float4 movement = float4(0.0f);
     float fly_speed = m_fly_speed;
 
-    if (input->IsKeyDown(KeyCode::LShift))
+    if (input->is_key_down(KeyCode::LShift))
     {
         fly_speed *= 1.5f;
     }
 
-    if (input->IsKeyDown(KeyCode::W))
+    if (input->is_key_down(KeyCode::W))
     {
         movement += movement + forward * fly_speed * dt;
     }
 
-    if (input->IsKeyDown(KeyCode::S))
+    if (input->is_key_down(KeyCode::S))
     {
         movement += movement + forward * -fly_speed * dt;
     }
 
-    if (input->IsKeyDown(KeyCode::D))
+    if (input->is_key_down(KeyCode::D))
     {
         movement += right * -fly_speed * dt;
     }
 
-    if (input->IsKeyDown(KeyCode::A))
+    if (input->is_key_down(KeyCode::A))
     {
         movement += right * fly_speed * dt;
     }
 
-    if (input->IsKeyDown(KeyCode::Space))
+    if (input->is_key_down(KeyCode::Space))
     {
         movement += up * (fly_speed * 0.5f) * dt;
     }
 
-    if (input->IsKeyDown(KeyCode::LControl))
+    if (input->is_key_down(KeyCode::LControl))
     {
         movement -= up * (fly_speed * 0.5f) * dt;
     }
 
-    float4 pos = ent->GetLocalPosition();
+    float4 pos = ent->get_local_position();
     pos += movement;
-    ent->SetLocalPosition(pos);
+    ent->set_local_position(pos);
 
     // Handle rotation
     {
@@ -246,6 +246,6 @@ void CameraComponent::Update(float dt)
         right = float4(hlslpp::mul(x_quat, right.xyz), 0.0);
         quaternion y_quat = quaternion::rotation_axis(right.xyz, y_angle);
         quaternion transform_result = hlslpp::mul(y_quat, x_quat);
-        ent->SetRotation(transform_result);
+        ent->set_rotation(transform_result);
     }
 }

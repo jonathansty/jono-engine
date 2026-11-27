@@ -4,8 +4,8 @@
 #include "AbstractGame.h"
 #include "framework/World.h"
 
-using framework::EntityHandle;
-using framework::World;
+using Framework::EntityHandle;
+using Framework::World;
 
 class GameTest2D final : public AbstractGame
 {
@@ -13,16 +13,16 @@ public:
     GameTest2D() = default;
     ~GameTest2D() override = default;
 
-    void ConfigureEngine(EngineCfg& engine_settings) override;
-    void ConfigureGame(GameCfg& game_settings) override {}
+    void configure_engine(EngineCfg& engine_settings) override;
+    void configure_game(GameCfg& game_settings) override {}
 
-    void OnStartup() override;
+    void on_startup() override;
 
-    void OnShutdown() override;
+    void on_shutdown() override;
 
-    void OnPaint2D(Graphics::D2DRenderContext& ctx) override;
+    void on_paint_2d(Graphics::D2DRenderContext& ctx) override;
 
-    void OnUpdate(double delta_time) override;
+    void on_update(f64 delta_time) override;
 
 private:
     struct DrawElement

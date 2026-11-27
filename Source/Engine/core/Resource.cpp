@@ -3,7 +3,7 @@
 #include "Resource.h"
 
 Resource::Resource()
-  : m_Status(ResourceStatus::Error)
+  : m_status(ResourceStatus::Error)
 {
 }
 
@@ -13,28 +13,28 @@ Resource::~Resource()
 
 ResourceStatus Resource::get_status() const
 {
-    return m_Status;
+    return m_status;
 }
 
-void Resource::SetStatus(ResourceStatus status)
+void Resource::set_status(ResourceStatus status)
 {
-    if (status == m_Status)
+    if (status == m_status)
     {
         return;
     }
 
-    m_Status = status;
+    m_status = status;
     if (status == ResourceStatus::Loaded)
     {
-        m_LoadedCV.notify_all();
+        m_loaded_cv.notify_all();
     }
 }
 
-void Resource::WaitForLoad()
+void Resource::wait_for_load()
 {
-    if (m_Status != ResourceStatus::Loaded)
+    if (m_status != ResourceStatus::Loaded)
     {
-        std::unique_lock<std::mutex> lk{ m_LoadedMtx };
-        m_LoadedCV.wait(lk);
+        std::unique_lock<std::mutex> lk{ m_loaded_mtx };
+        m_loaded_cv.wait(lk);
     }
 }

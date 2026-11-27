@@ -7,7 +7,7 @@
 #include "GameSettings.h"
 #include "EngineWindow.h"
 #include "PlatformIO.h"
-#include "Framework/World.h"
+#include "framework/World.h"
 #include "EngineCfg.h"
 #include <TaskScheduler.h>
 #include <memory>
@@ -42,7 +42,7 @@ class Timer;
 using Graphics::bitmap_interpolation_mode;
 #endif
 
-namespace framework
+namespace Framework
 {
 class Entity;
 }
@@ -124,7 +124,7 @@ public:
     std::shared_ptr<RenderWorld> get_render_world() const { return m_RenderWorld; }
 
     // Returns the current game world
-    std::shared_ptr<framework::World> get_world() const { return m_World; }
+    std::shared_ptr<Framework::World> get_world() const { return m_World; }
 
     enum class BuildMenuOrder
     {
@@ -243,7 +243,7 @@ private:
     // Game world and render world should be in sync!
     std::shared_ptr<RenderWorld> m_RenderWorld;
 
-    std::shared_ptr<framework::World> m_World;
+    std::shared_ptr<Framework::World> m_World;
     unique_ptr<AbstractGame> m_Game;
 
 #if FEATURE_2D

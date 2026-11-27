@@ -8,7 +8,7 @@
 #include "Graphics/2DRenderContext.h"
 #include "Graphics/ShaderCache.h"
 #include "Graphics/Shader.h"
-#include "Core/TextureResource.h"
+#include "core/TextureResource.h"
 #include "AbstractGame.h"
 
 GraphicsThread::GraphicsThread()
@@ -258,7 +258,7 @@ void GraphicsThread::Render(RenderContext& ctx)
 
     // Render 3D before 2D
     EngineCfg const& cfg = m_FrameData.m_EngineCfg;
-    if (cfg.m_UseD3D)
+    if (cfg.use_d3d)
     {
         renderer->PreRender(ctx, world);
 
@@ -277,7 +277,7 @@ void GraphicsThread::Render(RenderContext& ctx)
     }
 
     // Render Direct2D to the swapchain
-    if (cfg.m_UseD2D)
+    if (cfg.use_d2d)
     {
 #if FEATURE_D2D
         this->RenderD2D(ctx);
@@ -288,7 +288,7 @@ void GraphicsThread::Render(RenderContext& ctx)
     }
 
     shared_ptr<OverlayManager> overlayManager = nullptr;
-    if (cfg.m_UseD3D)
+    if (cfg.use_d3d)
     {
         overlayManager = engine->m_OverlayManager;
     }
@@ -431,7 +431,7 @@ void GraphicsThread::RenderD2D(RenderContext& ctx)
             {
                 if (cmd.m_Type == DrawCmd::DC_MESH)
                 {
-                    GraphicsResourceHandle srv = cmd.m_TextureSRV ? cmd.m_TextureSRV : TextureHandle::white()->GetSRV();
+                    GraphicsResourceHandle srv = cmd.m_TextureSRV ? cmd.m_TextureSRV : TextureHandle::white()->get_srv();
                     ctx.set_shader_resources(ShaderStage::Pixel, 0, { srv });
 
                     float4x4 wv = cmd.m_WorldViewMatrix;

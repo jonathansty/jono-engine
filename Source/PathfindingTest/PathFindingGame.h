@@ -146,19 +146,19 @@ class PathFindingGame : public AbstractGame
 public:
     CLASS(PathFindingGame, AbstractGame);
 
-    void ConfigureEngine(EngineCfg&) override;
+    void configure_engine(EngineCfg&) override;
 
-    void ConfigureGame(GameCfg& gameSettings) override;
+    void configure_game(GameCfg& game_settings) override;
 
-    void OnStartup(void) override;
+    void on_startup() override;
 
-    void OnShutdown(void) override;
+    void on_shutdown() override;
 
-    void OnPaint2D(Graphics::D2DRenderContext& ctx) override;
+    void on_paint_2d(Graphics::D2DRenderContext& ctx) override;
 
-    void OnUpdate(double deltaTime) override;
+    void on_update(f64 delta_time) override;
 
-    void OnDebugUI() override;
+    void on_debug_ui() override;
 
 private:
     std::unique_ptr<Bitmap> m_bitmap;

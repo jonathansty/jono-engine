@@ -137,12 +137,12 @@ bool GameEngine::Startup()
         if (m_Game)
         {
             MEMORY_TAG(MemoryCategory::Game);
-            m_Game->ConfigureEngine(this->m_EngineCfg);
+            m_Game->configure_engine(this->m_EngineCfg);
         }
     }
 
     // Validate engine settings
-    ASSERTMSG(!(m_EngineCfg.m_UseD2D && (m_EngineCfg.m_UseD3D && m_EngineCfg.m_MSAA != MSAAMode::Off)), " Currently the engine does not support rendering D2D with MSAA because DrawText does not respond correctly!");
+    ASSERTMSG(!(m_EngineCfg.use_d2d && (m_EngineCfg.use_d3d && m_EngineCfg.msaa != MSAAMode::Off)), " Currently the engine does not support rendering D2D with MSAA because DrawText does not respond correctly!");
 
     s_MainThreadID = std::this_thread::get_id();
 
@@ -189,7 +189,7 @@ bool GameEngine::Startup()
     m_FrameTimer->reset();
 
     m_InputManager = make_unique<InputManager>();
-    m_InputManager->Init();
+    m_InputManager->init();
 
     ASSERT(!get_global_context()->m_input_manager);
     get_global_context()->m_input_manager = m_InputManager.get();
@@ -225,7 +225,7 @@ bool GameEngine::Startup()
     if (m_Game)
     {
         MEMORY_TAG(MemoryCategory::Game);
-        m_Game->ConfigureGame(m_GameCfg);
+        m_Game->configure_game(m_GameCfg);
     }
     ApplyGameCfg(m_GameCfg);
 
@@ -251,7 +251,7 @@ bool GameEngine::Startup()
         return false;
     }
 
-    m_Renderer->InitForWindow(m_Window->GetNativeHandle());
+    m_Renderer->InitForWindow(m_Window->get_native_handle());
     Graphics::init();
 
     m_ViewportWidth = m_Renderer->GetDrawableWidth();
@@ -264,8 +264,8 @@ bool GameEngine::Startup()
 
     LOG_INFO(System, "Initialising worlds...");
     {
-        m_World = std::make_shared<framework::World>();
-        m_World->Init();
+        m_World = std::make_shared<Framework::World>();
+        m_World->init();
 
         m_RenderWorld = std::make_shared<RenderWorld>();
         m_RenderWorld->Init();
@@ -341,7 +341,7 @@ bool GameEngine::Startup()
             colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.35f);
         }
 
-        ImGui_ImplSDL2_InitForD3D(m_Window->GetNativeHandle());
+        ImGui_ImplSDL2_InitForD3D(m_Window->get_native_handle());
 
         // #TODO: Build ImGui on top of the RI abstraction instead
         get_ri()->init_imgui();
@@ -372,7 +372,7 @@ bool GameEngine::Startup()
     if (m_Game)
     {
         MEMORY_TAG(MemoryCategory::Game);
-        m_Game->OnStartup();
+        m_Game->on_startup();
     }
 
     // Ensure world has default setup
@@ -421,7 +421,7 @@ void GameEngine::Update(f64 dt)
         JONO_EVENT("PollInput");
 
         Timer t{};
-        t.Start();
+        t.start();
         // Process all window messages
 
         SDL_Event e;
@@ -437,8 +437,8 @@ void GameEngine::Update(f64 dt)
             DispatchMessage(&msg);
         }
 
-        t.Stop();
-        m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::EventHandlingCPU, t.GetTimeInMS());
+        t.stop();
+        m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::EventHandlingCPU, t.get_time_in_ms());
     }
 
     // Running might have been updated by the windows message loop. Handle this here.
@@ -460,14 +460,14 @@ void GameEngine::Update(f64 dt)
             m_TimeT = 0.0;
 
             Timer t{};
-            t.Start();
+            t.start();
             while (m_TimeAccum >= c_FixedPhysicsTimestep)
             {
                 // Call the Game Tick method
                 if (m_Game)
                 {
                     MEMORY_TAG(MemoryCategory::Game);
-                    m_Game->OnUpdate(c_FixedPhysicsTimestep);
+                    m_Game->on_update(c_FixedPhysicsTimestep);
                 }
 
                 int32 velocityIterations = 6;
@@ -483,14 +483,14 @@ void GameEngine::Update(f64 dt)
                 m_TimeT += c_FixedPhysicsTimestep;
 
                 // Input manager update takes care of swapping the state
-                m_InputManager->Update();
+                m_InputManager->update();
             }
-            t.Stop();
-            m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::GameUpdateCPU, (float)t.GetTimeInMS());
+            t.stop();
+            m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::GameUpdateCPU, (float)t.get_time_in_ms());
         }
 
         // Run 2D rendering on the app thread, merely populates the 2D drawing data
-        if (m_EngineCfg.m_UseD2D && !m_RecreateSwapchainRequested)
+        if (m_EngineCfg.use_d2d && !m_RecreateSwapchainRequested)
         {
             RenderD2D();
         }
@@ -510,7 +510,7 @@ void GameEngine::Update(f64 dt)
             if (m_Game)
             {
                 MEMORY_TAG(MemoryCategory::Debug);
-                m_Game->OnDebugUI();
+                m_Game->on_debug_ui();
             }
             m_OverlayManager->RenderOverlay();
 
@@ -538,7 +538,7 @@ void GameEngine::Shutdown()
     if (m_Game)
     {
         MEMORY_TAG(MemoryCategory::Game);
-        m_Game->OnShutdown();
+        m_Game->on_shutdown();
     }
     m_Game.reset();
 
@@ -635,14 +635,14 @@ bool GameEngine::InitSubSystems()
 bool GameEngine::InitWindow()
 {
     m_Window = std::make_unique<EngineWindow>();
-    if (!m_Window->Create(m_GameCfg))
+    if (!m_Window->create(m_GameCfg))
     {
         return false;
     }
 
-    m_WindowWidth = m_Window->GetWidth();
-    m_WindowHeight = m_Window->GetHeight();
-    m_WindowTitle = m_Window->GetTitle();
+    m_WindowWidth = m_Window->get_width();
+    m_WindowHeight = m_Window->get_height();
+    m_WindowTitle = m_Window->get_title();
     return true;
 }
 
@@ -663,7 +663,7 @@ void GameEngine::SetPhysicsDebugRendering(bool isEnabled)
 
 SDL_Window* GameEngine::GetWindow() const
 {
-    return m_Window ? m_Window->GetNativeHandle() : nullptr;
+    return m_Window ? m_Window->get_native_handle() : nullptr;
 }
 string GameEngine::GetWindowTitle() const
 {
@@ -682,7 +682,7 @@ ImVec2 GameEngine::GetViewportSize(int) const
 
 ImVec2 GameEngine::GetViewportPos(int id /*= 0*/) const
 {
-    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_Window->GetNativeHandle());
+    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_Window->get_native_handle());
     return ImVec2((float)m_ViewportPos.x - rect->x, (float)m_ViewportPos.y - rect->y);
 }
 
@@ -708,13 +708,13 @@ bool GameEngine::WantCaptureKeyboard() const
 
 float2 GameEngine::GetMousePosInWindow() const
 {
-    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_Window->GetNativeHandle());
-    return float2{ (float)m_InputManager->GetMousePosition().x, (float)m_InputManager->GetMousePosition().y } - float2(rect->x, rect->y);
+    SDL_Rect const* rect = SDL_GetWindowMouseRect(m_Window->get_native_handle());
+    return float2{ (float)m_InputManager->get_mouse_position().x, (float)m_InputManager->get_mouse_position().y } - float2(rect->x, rect->y);
 }
 
 float2 GameEngine::GetMousePosInViewport() const
 {
-    float2 tmp = float2(m_InputManager->GetMousePosition());
+    float2 tmp = float2(m_InputManager->get_mouse_position());
     return float2{ (float)tmp.x, (float)tmp.y } - m_ViewportPos;
 }
 
@@ -740,10 +740,10 @@ bool GameEngine::IsInputCaptured() const
 
 void GameEngine::ApplyGameCfg(GameCfg& game_settings)
 {
-    m_WindowWidth = game_settings.m_WindowWidth;
-    m_WindowHeight = game_settings.m_WindowHeight;
-    m_WindowTitle = game_settings.m_WindowTitle;
-    m_VSyncEnabled = (game_settings.m_WindowFlags & GameCfg::WindowFlags::EnableVSync);
+    m_WindowWidth = game_settings.window_width;
+    m_WindowHeight = game_settings.window_height;
+    m_WindowTitle = game_settings.window_title;
+    m_VSyncEnabled = any(game_settings.window_flags & GameCfg::WindowFlags::EnableVSync);
 }
 
 void GameEngine::SetVSyncEnabled(bool vsync)
@@ -769,9 +769,9 @@ void GameEngine::ProcessEvent(SDL_Event& e)
     {
         case SDL_WINDOWEVENT:
         {
-            m_Window->RefreshState();
-            m_WindowWidth = m_Window->GetWidth();
-            m_WindowHeight = m_Window->GetHeight();
+            m_Window->refresh_state();
+            m_WindowWidth = m_Window->get_width();
+            m_WindowHeight = m_Window->get_height();
 
             if (e.window.event == SDL_WINDOWEVENT_CLOSE)
             {
@@ -784,9 +784,9 @@ void GameEngine::ProcessEvent(SDL_Event& e)
             }
             else if (e.window.event == SDL_WINDOWEVENT_RESIZED)
             {
-                m_Window->RefreshState();
-                m_WindowWidth = m_Window->GetWidth();
-                m_WindowHeight = m_Window->GetHeight();
+                m_Window->refresh_state();
+                m_WindowWidth = m_Window->get_width();
+                m_WindowHeight = m_Window->get_height();
                 this->m_RecreateSwapchainRequested = true;
                 return;
             }
@@ -819,7 +819,7 @@ void GameEngine::ProcessEvent(SDL_Event& e)
     if (!handled)
     {
         // Input manager doesn't consume the inputs
-        handled |= m_InputManager->HandleEvents(e);
+        handled |= m_InputManager->handle_events(e);
     }
 
     if (handled)
@@ -1304,7 +1304,7 @@ int GameEngine::Run(HINSTANCE hInstance, Cli::CommandLine const& cmdLine, int iC
     int result = 0;
 
     EngineLoop loop = EngineLoop(game->get_type()->m_path);
-    result = loop.Run(cmdLine);
+    result = loop.run(cmdLine);
 
 #if defined(DEBUG) | defined(_DEBUG)
     if (pDXGIDebug)
@@ -1345,7 +1345,7 @@ void GameEngine::RenderD2D()
         if (engine->m_Game)
         {
             MEMORY_TAG(MemoryCategory::Game);
-            engine->m_Game->OnPaint2D(context);
+            engine->m_Game->on_paint_2d(context);
         }
     }
 

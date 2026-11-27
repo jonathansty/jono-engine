@@ -11,7 +11,7 @@
 #include "Components.h"
 #include "Engine/Core/Material.h"
 #include "Engine/Graphics/Graphics.h"
-#include "Framework/framework.h"
+#include "framework/framework.h"
 #include "Graphics/Graphics.h"
 #include "InputManager.h"
 #include "Overlays.h"
@@ -20,8 +20,8 @@
 #include "FreeCam.h"
 #include "OrbitCamera.h"
 
-using framework::Component;
-using framework::Entity;
+using Framework::Component;
+using Framework::Entity;
 
 using hlslpp::float4;
 using hlslpp::float4x4;
@@ -67,18 +67,18 @@ SceneViewer::~SceneViewer()
 {
 }
 
-void SceneViewer::ConfigureEngine(EngineCfg& engine_settings)
+void SceneViewer::configure_engine(EngineCfg& engine_settings)
 {
-    AbstractGame::ConfigureEngine(engine_settings);
+    AbstractGame::configure_engine(engine_settings);
 }
 
-void SceneViewer::ConfigureGame(GameCfg& game_settings)
+void SceneViewer::configure_game(GameCfg& game_settings)
 {
-    AbstractGame::ConfigureGame(game_settings);
+    AbstractGame::configure_game(game_settings);
 
-    game_settings.m_FullscreenMode = GameCfg::FullScreenMode::Windowed;
-    game_settings.m_WindowWidth = 1920;
-    game_settings.m_WindowHeight = 1080;
+    game_settings.fullscreen_mode = GameCfg::FullScreenMode::Windowed;
+    game_settings.window_width = 1920;
+    game_settings.window_height = 1080;
 }
 
 std::string show_file_dialog(SDL_Window* owner)
@@ -109,11 +109,11 @@ std::string show_file_dialog(SDL_Window* owner)
     return {};
 }
 
-void SceneViewer::OnStartup()
+void SceneViewer::on_startup()
 {
-    using namespace framework;
+    using namespace Framework;
 
-    AbstractGame::OnStartup();
+    AbstractGame::on_startup();
 
     GameEngine* ge = get_game_engine();
     InputManager* im = get_input_manager();
@@ -145,7 +145,7 @@ void SceneViewer::OnStartup()
 			}
 		} });
 
-    im->SetCursorVisible(false);
+    im->set_cursor_visible(false);
 
     m_world = ge->get_world();
 
@@ -158,7 +158,7 @@ void SceneViewer::OnStartup()
     }
 
     // Disabled for now as this app is not using the entity system
-    // framework::EntityDebugOverlay* overlay = new framework::EntityDebugOverlay(m_world.get());
+    // Framework::EntityDebugOverlay* overlay = new Framework::EntityDebugOverlay(m_world.get());
     // GameEngine::instance()->get_overlay_manager()->register_overlay(overlay);
 
 #if 0 
@@ -308,9 +308,9 @@ void SceneViewer::open_scene(const char* path)
     m_sun_light = l;
 }
 
-void SceneViewer::OnShutdown()
+void SceneViewer::on_shutdown()
 {
-    AbstractGame::OnShutdown();
+    AbstractGame::on_shutdown();
 
     delete m_orbit_camera;
     m_orbit_camera = nullptr;
@@ -320,42 +320,42 @@ void SceneViewer::OnShutdown()
 }
 
 #if FEATURE_D2D
-void SceneViewer::OnPaint2D(Graphics::D2DRenderContext& ctx)
+void SceneViewer::on_paint_2d(Graphics::D2DRenderContext& ctx)
 {
-    AbstractGame::OnPaint2D(ctx);
+    AbstractGame::on_paint_2d(ctx);
 }
 #endif
 
 int* s_data = nullptr;
 
-void SceneViewer::OnUpdate(double delta_time)
+void SceneViewer::on_update(f64 delta_time)
 {
-    AbstractGame::OnUpdate(delta_time);
+    AbstractGame::on_update(delta_time);
 
     f32 f32_dt = (f32)delta_time;
     InputManager* input_manager = get_global_context()->m_input_manager;
 
-    float2 mouse_delta = float2(input_manager->GetMouseDelta());
+    float2 mouse_delta = float2(input_manager->get_mouse_delta());
 
-    if (input_manager->IsKeyPressed(KeyCode::Up))
+    if (input_manager->is_key_pressed(KeyCode::Up))
     {
         m_light_t += 0.5f;
     }
-    if (input_manager->IsKeyPressed(KeyCode::Down))
+    if (input_manager->is_key_pressed(KeyCode::Down))
     {
         m_light_t -= 0.5f;
     }
 
-    if (input_manager->IsKeyPressed(KeyCode::R) && input_manager->IsKeyDown(KeyCode::LControl))
+    if (input_manager->is_key_pressed(KeyCode::R) && input_manager->is_key_down(KeyCode::LControl))
     {
         rebuild_all_shaders();
     }
 
-    if (input_manager->IsKeyPressed(KeyCode::O) && input_manager->IsKeyDown(KeyCode::LControl))
+    if (input_manager->is_key_pressed(KeyCode::O) && input_manager->is_key_down(KeyCode::LControl))
     {
         open_file();
     }
-    if (input_manager->IsKeyPressed(KeyCode::P) && input_manager->IsKeyDown(KeyCode::LControl))
+    if (input_manager->is_key_pressed(KeyCode::P) && input_manager->is_key_down(KeyCode::LControl))
     {
         open_scene(m_scene_path.c_str());
     }
@@ -376,7 +376,7 @@ void SceneViewer::OnUpdate(double delta_time)
     if (has_viewport_focus)
     {
         // rotate light
-        if (input_manager->IsMouseButtonDown(2))
+        if (input_manager->is_mouse_button_down(2))
         {
             m_light_t -= mouse_delta.x * f32_dt * 0.5f;
         }
@@ -395,11 +395,11 @@ void SceneViewer::OnUpdate(double delta_time)
 
     if (m_world)
     {
-        m_world->Update((float)delta_time);
+        m_world->update((f32)delta_time);
     }
 }
 
-void SceneViewer::OnDebugUI()
+void SceneViewer::on_debug_ui()
 {
     static bool s_open = true;
 
@@ -534,15 +534,15 @@ void SceneViewer::rebuild_all_shaders()
 
     ShaderCache::instance()->clear();
 
-    for (auto const& res : MaterialHandle::s_Resources)
+    for (auto const& res : MaterialHandle::s_resources)
     {
-        res->SetStatus(ResourceStatus::Loading);
+        res->set_status(ResourceStatus::Loading);
         if (!res->load(nullptr))
         {
-            res->SetStatus(ResourceStatus::Error);
+            res->set_status(ResourceStatus::Error);
             continue;
         }
-        res->SetStatus(ResourceStatus::Loaded);
+        res->set_status(ResourceStatus::Loaded);
     }
 }
 
@@ -558,7 +558,7 @@ bool SceneViewer::load_world(const char* path)
     //	// Phase 1: Read in the entire world
     //	struct ReadData {
     //		Identifier64 parent_id;
-    //		framework::EntityHandle ent;
+    //		Framework::EntityHandle ent;
     //	};
     //	std::vector<ReadData> handles;
     //	handles.reserve(number_of_entities);
@@ -568,7 +568,7 @@ bool SceneViewer::load_world(const char* path)
     //		Identifier64 id = serialization::read<Identifier64>(file);
     //		Identifier64 parent_id = serialization::read<Identifier64>(file);
 
-    //		framework::EntityHandle ent = m_world->CreateEntity(id);
+    //		Framework::EntityHandle ent = m_world->create_entity(id);
     //		rttr::instance obj = rttr::instance(ent.get());
 
     //		serialization::serialize_instance<IO::Mode::Read>(file, obj);
@@ -585,7 +585,7 @@ bool SceneViewer::load_world(const char* path)
     //			serialization::serialize_instance<IO::Mode::Read>(file, inst);
 
     //			Component* comp = inst.get_value<Component*>();
-    //			m_world->AttachTo(ent, inst.get_value<Component*>());
+    //			m_world->attach_to(ent, inst.get_value<Component*>());
     //		}
 
     //		// Store for resolving later
@@ -595,11 +595,11 @@ bool SceneViewer::load_world(const char* path)
     //	// Phase 2: Fixup the parent IDs
     //	std::for_each(handles.begin(), handles.end(), [&](ReadData const& h) {
 
-    //		framework::EntityHandle parent = m_world->FindById(h.parent_id);
-    //		if (!parent.IsValid()) {
-    //			parent = m_world->GetRoot();
+    //		Framework::EntityHandle parent = m_world->find_by_id(h.parent_id);
+    //		if (!parent.is_valid()) {
+    //			parent = m_world->get_root();
     //		}
-    //		m_world->AttachTo(parent, h.ent);
+    //		m_world->attach_to(parent, h.ent);
     //	});
     //}
     return true;
@@ -613,9 +613,9 @@ void SceneViewer::save_world(const char* path)
     // std::shared_ptr<IO::IFile> file = io->open(path, IO::Mode::Write, true);
     // assert(file);
 
-    // std::vector<Entity*> all_entities = m_world->GetEntities();
+    // std::vector<Entity*> all_entities = m_world->get_entities();
 
-    // u32 number_of_entities = static_cast<u32>(m_world->GetNumberOfEntities());
+    // u32 number_of_entities = static_cast<u32>(m_world->get_number_of_entities());
     // serialization::write<u32>(file, number_of_entities);
 
     //// Skip the root entity
@@ -634,7 +634,7 @@ void SceneViewer::save_world(const char* path)
 
     //	// Serialize parent id
     //	Identifier64 parent_id;
-    //	if (ent->get_parent() && ent->get_parent() != m_world->GetRoot())
+    //	if (ent->get_parent() && ent->get_parent() != m_world->get_root())
     //	{
     //		parent_id = ent->get_parent()->get_id();
     //	}
@@ -643,9 +643,9 @@ void SceneViewer::save_world(const char* path)
     //	serialization::serialize_instance<IO::Mode::Write>(file, obj);
 
     //	// Write components manually
-    //	u32 n_components = static_cast<u32>(all_entities[i]->GetComponents().size());
+    //	u32 n_components = static_cast<u32>(all_entities[i]->get_components().size());
     //	write<u32>(file, n_components);
-    //	for (Component* comp : all_entities[i]->GetComponents())
+    //	for (Component* comp : all_entities[i]->get_components())
     //	{
     //		rttr::instance inst = comp;
     //		serialization::serialize_instance<IO::Mode::Write>(file, inst);

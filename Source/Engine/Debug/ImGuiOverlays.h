@@ -9,9 +9,9 @@ public:
     {
     }
 
-    virtual void RenderOverlay() override
+    void RenderOverlay() override
     {
-        ImGui::ShowDemoWindow(&m_IsOpen);
+        ImGui::ShowDemoWindow(&m_is_open);
     }
 };
 
@@ -23,8 +23,8 @@ public:
     {
     }
 
-    virtual void RenderOverlay() override
+    void RenderOverlay() override
     {
-        ImGui::ShowAboutWindow(&m_IsOpen);
+        ImGui::ShowAboutWindow(&m_is_open);
     }
 };

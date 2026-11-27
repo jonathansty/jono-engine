@@ -21,17 +21,17 @@ struct ENGINE_API IOverlay
 class ENGINE_API DebugOverlay : public IOverlay
 {
 public:
-    DebugOverlay(bool isOpen, std::string name);
-    virtual ~DebugOverlay() = default;
+    DebugOverlay(bool is_open, std::string name);
+    ~DebugOverlay() override = default;
 
-    const char* GetName() const;
+    char const* GetName() const;
 
-    bool GetVisible() const { return m_IsOpen; }
+    bool GetVisible() const { return m_is_open; }
     void SetVisible(bool visible);
 
 protected:
-    bool m_IsOpen;
-    std::string m_Name;
+    bool m_is_open = false;
+    std::string m_name;
 
 private:
     friend class OverlayManager;
@@ -40,9 +40,9 @@ private:
 class OverlayManager : public DebugOverlay
 {
 public:
-    OverlayManager(bool isOpen = false)
-      : DebugOverlay(isOpen, "Overlays") {}
-    ~OverlayManager();
+    OverlayManager(bool is_open = false)
+      : DebugOverlay(is_open, "Overlays") {}
+    ~OverlayManager() override;
 
     void RenderOverlay() override;
     void RenderViewport() override;
@@ -56,5 +56,5 @@ public:
     std::vector<DebugOverlay*> get_overlays() const;
 
 private:
-    std::unordered_map<std::string, DebugOverlay*> _overlays;
+    std::unordered_map<std::string, DebugOverlay*> m_overlays;
 };

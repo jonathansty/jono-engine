@@ -7,8 +7,8 @@
 
 Box2DDebugRenderer::Box2DDebugRenderer()
 {
-    m_Color = MK_COLOR(255, 255, 255, 187);
-    _mat_scale = float4x4::scale(PhysicsActor::SCALE);
+    m_color = MK_COLOR(255, 255, 255, 187);
+    m_mat_scale = float4x4::scale((float)PhysicsActor::c_scale);
 }
 
 Box2DDebugRenderer::~Box2DDebugRenderer()
@@ -16,102 +16,103 @@ Box2DDebugRenderer::~Box2DDebugRenderer()
 }
 
 /// Draw a closed polygon provided in CCW order.
-void Box2DDebugRenderer::DrawPolygon(const b2Vec2* vertices, int32 vertexCount, const b2Color& color)
+void Box2DDebugRenderer::DrawPolygon(b2Vec2 const* vertices, int32 vertex_count, b2Color const& color)
 {
-    std::vector<float2> vertexsArr;
-    for (int i = 0; i < vertexCount; i++)
+    std::vector<float2> vertexs_arr;
+    for (int i = 0; i < vertex_count; i++)
     {
-        vertexsArr.push_back(float2(vertices[i].x, vertices[i].y));
+        vertexs_arr.push_back(float2(vertices[i].x, vertices[i].y));
     }
-    _context->set_world_matrix(_mat_scale);
-    _context->set_color(MK_COLOR((byte)color.r, (byte)color.g, (byte)color.b, (m_Color & 0xFF)));
-    _context->draw_polygon(vertexsArr, vertexCount, true, 1 / PhysicsActor::SCALE);
+    m_context->set_world_matrix(m_mat_scale);
+    m_context->set_color(MK_COLOR((byte)color.r, (byte)color.g, (byte)color.b, (m_color & 0xFF)));
+    m_context->draw_polygon(vertexs_arr, vertex_count, true, 1.0f / (float)PhysicsActor::c_scale);
 }
 
 //------------------------------------------------------------------------------
 // Box2DDebugRenderer class definitions. Encapsulated the user defined game settings
 //------------------------------------------------------------------------------
 /// Draw a solid closed polygon provided in CCW order.
-void Box2DDebugRenderer::DrawSolidPolygon(const b2Vec2* vertices, int32 vertexCount, const b2Color& color)
+void Box2DDebugRenderer::DrawSolidPolygon(b2Vec2 const* vertices, int32 vertex_count, b2Color const& color)
 {
     UNREFERENCED_PARAMETER(color);
-    std::vector<float2> vertexsArr;
-    for (int i = 0; i < vertexCount; i++)
+    std::vector<float2> vertexs_arr;
+    for (int i = 0; i < vertex_count; i++)
     {
-        vertexsArr.push_back(float2(vertices[i].x, vertices[i].y));
+        vertexs_arr.push_back(float2(vertices[i].x, vertices[i].y));
     }
-    _context->set_world_matrix(_mat_scale);
-    _context->set_color(m_Color);
-    _context->fill_polygon(vertexsArr, vertexCount);
+    m_context->set_world_matrix(m_mat_scale);
+    m_context->set_color(m_color);
+    m_context->fill_polygon(vertexs_arr, vertex_count);
 }
 
 /// Draw a circle.
-void Box2DDebugRenderer::DrawCircle(const b2Vec2& center, float radius, const b2Color& color)
+void Box2DDebugRenderer::DrawCircle(b2Vec2 const& center, float radius, b2Color const& color)
 {
     UNREFERENCED_PARAMETER(color);
 
-    _context->set_world_matrix(_mat_scale);
-    _context->set_color(m_Color);
-    _context->draw_ellipse(float2(center.x, center.y), radius, radius, (double)1 / PhysicsActor::SCALE);
+    m_context->set_world_matrix(m_mat_scale);
+    m_context->set_color(m_color);
+    m_context->draw_ellipse(float2(center.x, center.y), radius, radius, (double)1.0 / (double)PhysicsActor::c_scale);
 }
 
 /// Draw a solid circle.
-void Box2DDebugRenderer::DrawSolidCircle(const b2Vec2& center, float radius, const b2Vec2& axis, const b2Color& color)
+void Box2DDebugRenderer::DrawSolidCircle(b2Vec2 const& center, float radius, b2Vec2 const& axis, b2Color const& color)
 {
     UNREFERENCED_PARAMETER(color);
     UNREFERENCED_PARAMETER(axis);
 
-    _context->set_world_matrix(_mat_scale);
-    _context->set_color(m_Color);
-    _context->fill_ellipse(float2(center.x, center.y), radius, radius);
+    m_context->set_world_matrix(m_mat_scale);
+    m_context->set_color(m_color);
+    m_context->fill_ellipse(float2(center.x, center.y), radius, radius);
 }
 
 /// Draw a line segment.
-void Box2DDebugRenderer::DrawSegment(const b2Vec2& p1, const b2Vec2& p2, const b2Color& color)
+void Box2DDebugRenderer::DrawSegment(b2Vec2 const& p1, b2Vec2 const& p2, b2Color const& color)
 {
     UNREFERENCED_PARAMETER(color);
 
-    _context->set_world_matrix(_mat_scale);
-    _context->set_color(m_Color);
-    _context->draw_line(float2(p1.x, p1.y), float2(p2.x, p2.y), (double)1 / PhysicsActor::SCALE);
+    m_context->set_world_matrix(m_mat_scale);
+    m_context->set_color(m_color);
+    m_context->draw_line(float2(p1.x, p1.y), float2(p2.x, p2.y), (double)1.0 / (double)PhysicsActor::c_scale);
 }
 
 /// Draw a transform. Choose your own length scale.
 /// @param xf a transform.
-void Box2DDebugRenderer::DrawTransform(const b2Transform& xf)
+void Box2DDebugRenderer::DrawTransform(b2Transform const& xf)
 {
-    _context->set_world_matrix(_mat_scale);
-    _context->set_color(m_Color);
+    m_context->set_world_matrix(m_mat_scale);
+    m_context->set_color(m_color);
     // the position
-    _context->set_color(MK_COLOR(0, 0, 0, 255));
-    _context->draw_ellipse(float2(xf.p.x, xf.p.y), (double)2 / PhysicsActor::SCALE, (double)2 / PhysicsActor::SCALE, (double)1 / PhysicsActor::SCALE); // float2(p2.x, p2.y), (double)1 / PhysicsActor::SCALE);
+    m_context->set_color(MK_COLOR(0, 0, 0, 255));
+    m_context->draw_ellipse(float2(xf.p.x, xf.p.y), (double)2.0 / (double)PhysicsActor::c_scale, (double)2.0 / (double)PhysicsActor::c_scale, (double)1.0 / (double)PhysicsActor::c_scale);
     // the x axis
     float2 x(xf.q.GetXAxis().x, xf.q.GetXAxis().y);
-    x = x / PhysicsActor::SCALE * 20;
-    _context->set_color(MK_COLOR(255, 0, 187, 255));
-    _context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + x, (double)1 / PhysicsActor::SCALE);
+    x = x / (float)PhysicsActor::c_scale * 20.0f;
+    m_context->set_color(MK_COLOR(255, 0, 187, 255));
+    m_context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + x, (double)1.0 / (double)PhysicsActor::c_scale);
 
     // the y axis
     float2 y(xf.q.GetYAxis().x, xf.q.GetYAxis().y);
-    y = y / PhysicsActor::SCALE * 20;
-    _context->set_color(MK_COLOR(0, 255, 187, 255));
-    _context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + y, (double)1 / PhysicsActor::SCALE);
+    y = y / (float)PhysicsActor::c_scale * 20.0f;
+    m_context->set_color(MK_COLOR(0, 255, 187, 255));
+    m_context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + y, (double)1.0 / (double)PhysicsActor::c_scale);
 }
 
-void Box2DDebugRenderer::DrawPoint(const b2Vec2& pos, float size, const b2Color& color)
+void Box2DDebugRenderer::DrawPoint(b2Vec2 const& pos, float size, b2Color const& color)
 {
-    assert(_context);
+    UNREFERENCED_PARAMETER(color);
+    assert(m_context);
 
-    _context->set_world_matrix(_mat_scale);
+    m_context->set_world_matrix(m_mat_scale);
     float x = pos.x;
     float y = pos.y;
 
-    _context->set_color(m_Color);
-    _context->draw_ellipse(float2(x, y), size / (2.0 * PhysicsActor::SCALE), size / (2.0 * PhysicsActor::SCALE));
+    m_context->set_color(m_color);
+    m_context->draw_ellipse(float2(x, y), size / (2.0f * (float)PhysicsActor::c_scale), size / (2.0f * (float)PhysicsActor::c_scale));
 }
 
 void Box2DDebugRenderer::set_draw_ctx(class Graphics::D2DRenderContext* context)
 {
-    _context = context;
+    m_context = context;
 }
 #endif

@@ -82,74 +82,74 @@ enum class MouseKeyCode
     Mouse5 = 0x6
 };
 
-class ENGINE_API InputManager
+class ENGINE_API InputManager final
 {
 public:
-    InputManager(void);
-    ~InputManager(void);
+    InputManager();
+    ~InputManager();
 
-    InputManager(const InputManager&) = delete;
-    InputManager& operator=(const InputManager&) = delete;
+    InputManager(InputManager const&) = delete;
+    InputManager& operator=(InputManager const&) = delete;
 
-    void Init();
-    void Update();
+    void init();
+    void update();
 
-    inline int2 GetMousePosition(bool previousFrame = false) const { return m_MousePos[previousFrame ? 1 : 0]; }
-    inline int2 GetMouseDelta() const { return m_MouseDelta; }
-    inline f32 GetScrollDelta() const { return m_MouseWheel; }
+    inline int2 get_mouse_position(bool previous_frame = false) const { return m_mouse_pos[previous_frame ? c_prev_frame : c_curr_frame]; }
+    inline int2 get_mouse_delta() const { return m_mouse_delta; }
+    inline f32 get_scroll_delta() const { return m_mouse_wheel; }
 
-    bool IsKeyDown(KeyCode key) const;
-    bool IsKeyPressed(KeyCode key) const;
-    bool IsKeyReleased(KeyCode key) const;
+    bool is_key_down(KeyCode key) const;
+    bool is_key_pressed(KeyCode key) const;
+    bool is_key_released(KeyCode key) const;
 
-    bool IsMouseButtonDown(int button) const;
-    bool IsMouseButtonPressed(int button) const;
-    bool IsMouseButtonReleased(int button) const;
+    bool is_mouse_button_down(int button) const;
+    bool is_mouse_button_pressed(int button) const;
+    bool is_mouse_button_released(int button) const;
 
     // #TODO: Remove this from the input manager
-    void SetCursorVisible(bool visible);
+    void set_cursor_visible(bool visible);
 
 private:
     struct KeyState
     {
-        bool pressed;
-        bool prevPressed;
+        bool pressed = false;
+        bool prev_pressed = false;
     };
 
     using KeyHandler = std::function<void(SDL_Event& e)>;
     using MouseHandler = std::function<void(SDL_Event& e)>;
 
     // Input handling is done by registering a bunch of handlers into fixed size arrays
-    void RegisterKeyHandler(UINT msg, KeyHandler handler);
-    void RegisterKeyHandler(std::vector<UINT> msgs, KeyHandler handler);
+    void register_key_handler(u32 msg, KeyHandler handler);
+    void register_key_handler(std::vector<u32> const& msgs, KeyHandler handler);
 
-    void RegisterMouseHandler(UINT msg, MouseHandler handler);
-    void RegisterMouseHandler(std::vector<UINT> msgs, MouseHandler handler);
+    void register_mouse_handler(u32 msg, MouseHandler handler);
+    void register_mouse_handler(std::vector<u32> const& msgs, MouseHandler handler);
 
-    bool HandleEvents(SDL_Event& e);
+    bool handle_events(SDL_Event& e);
 
     // IDs to index into our state arrays
     // Mainly used for convenience and to avoid hardcoding numbers
-    static constexpr u32 s_curr_frame = 0;
-    static constexpr u32 s_prev_frame = 1;
-    static constexpr u32 s_frame_count = 2;
+    static constexpr u32 c_curr_frame = 0;
+    static constexpr u32 c_prev_frame = 1;
+    static constexpr u32 c_frame_count = 2;
 
-    std::array<int2, 2> m_MousePos;
-    f32 m_MouseWheel;
+    static constexpr u32 c_max_mouse_buttons = 5;
+    static constexpr u32 c_max_keys = SDL_NUM_SCANCODES;
+    static constexpr u32 c_max_mouse_handlers = SDL_MOUSEWHEEL - SDL_MOUSEMOTION + 1;
+    static constexpr u32 c_max_key_handlers = SDL_TEXTEDITING_EXT - SDL_KEYDOWN + 1;
 
-    static constexpr u32 s_MaxMouseButtons = 5;
-    static constexpr u32 s_MaxKeys = SDL_NUM_SCANCODES;
-    static constexpr u32 s_MaxMouseHandlers = SDL_MOUSEWHEEL - SDL_MOUSEMOTION + 1;
-    static constexpr u32 s_MaxKeyHandlers = SDL_TEXTEDITING_EXT - SDL_KEYDOWN + 1;
+    std::array<int2, c_frame_count> m_mouse_pos{};
+    f32 m_mouse_wheel = 0.0f;
 
-    std::array<KeyState, s_MaxMouseButtons> m_MouseButtons;
-    std::array<KeyHandler, s_MaxKeyHandlers> m_KeyHandlers;
-    std::array<MouseHandler, s_MaxMouseHandlers> m_MouseHandlers;
-    std::array<KeyState, s_MaxKeys> m_Keys;
+    std::array<KeyState, c_max_mouse_buttons> m_mouse_buttons{};
+    std::array<KeyHandler, c_max_key_handlers> m_key_handlers{};
+    std::array<MouseHandler, c_max_mouse_handlers> m_mouse_handlers{};
+    std::array<KeyState, c_max_keys> m_keys{};
 
-    int2 m_MouseDelta;
+    int2 m_mouse_delta{};
 
-    bool m_CaptureMouse;
+    bool m_capture_mouse = false;
 
     friend class GameEngine;
 };

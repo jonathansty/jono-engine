@@ -15,7 +15,7 @@ namespace std
 template <>
 struct hash<FromFileResourceParameters>
 {
-    std::size_t operator()(FromFileResourceParameters const& obj)
+    std::size_t operator()(FromFileResourceParameters const& obj) const
     {
         return std::hash<std::string>{}(obj.path);
     }

@@ -9,9 +9,9 @@ struct EditorWindowData
     bool maximized = false;
 };
 
-static EditorWindowData g_WindowData;
+static EditorWindowData s_window_data;
 
-static void RegisterEditorWindowSettings()
+static void register_editor_window_settings()
 {
     // Setup custom handler for IMGUI to store our window dimensions, position and state.
     ImGuiIO& io = ImGui::GetIO();
@@ -19,34 +19,35 @@ static void RegisterEditorWindowSettings()
     handler.TypeName = "Editor";
     handler.TypeHash = ImHashStr("Editor");
     handler.UserData = nullptr;
-    handler.ReadOpenFn = [](ImGuiContext* ctx, ImGuiSettingsHandler* handler, const char* name) -> void*
+    handler.ReadOpenFn = [](ImGuiContext* ctx, ImGuiSettingsHandler* handler, char const* name) -> void*
     {
-        return &g_WindowData;
+        return &s_window_data;
     };
-    handler.ReadLineFn = [](ImGuiContext* ctx, ImGuiSettingsHandler* handler, void* entry, const char* line)
+    handler.ReadLineFn = [](ImGuiContext* ctx, ImGuiSettingsHandler* handler, void* entry, char const* line)
     {
-        EditorWindowData* data = (EditorWindowData*)entry;
-        int x, y;
-        if (sscanf_s(line, "Pos=%i,%i", &x, &y) == 2)
+        EditorWindowData* data = static_cast<EditorWindowData*>(entry);
+        int x = 0;
+        int y = 0;
+        if (std::sscanf(line, "Pos=%i,%i", &x, &y) == 2)
         {
-            data->position = ImVec2ih((short)x, (short)y);
+            data->position = ImVec2ih(static_cast<short>(x), static_cast<short>(y));
         }
-        else if (sscanf_s(line, "Size=%i,%i", &x, &y) == 2)
+        else if (std::sscanf(line, "Size=%i,%i", &x, &y) == 2)
         {
-            data->size = ImVec2ih((short)x, (short)y);
+            data->size = ImVec2ih(static_cast<short>(x), static_cast<short>(y));
         }
-        else if (sscanf_s(line, "Maximized=%i", &x) == 1)
+        else if (std::sscanf(line, "Maximized=%i", &x) == 1)
         {
-            data->maximized = (bool)x;
+            data->maximized = (x != 0);
         }
     };
     handler.WriteAllFn = [](ImGuiContext* ctx, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buf)
     {
-        const char* settingsName = "WindowData";
-        buf->appendf("[%s][%s]\n", handler->TypeName, settingsName);
-        buf->appendf("Pos=%d,%d\n", g_WindowData.position.x, g_WindowData.position.y);
-        buf->appendf("Size=%d,%d\n", g_WindowData.size.x, g_WindowData.size.y);
-        buf->appendf("Maximized=%d\n", g_WindowData.maximized ? 1 : 0);
+        char const* settings_name = "WindowData";
+        buf->appendf("[%s][%s]\n", handler->TypeName, settings_name);
+        buf->appendf("Pos=%d,%d\n", s_window_data.position.x, s_window_data.position.y);
+        buf->appendf("Size=%d,%d\n", s_window_data.size.x, s_window_data.size.y);
+        buf->appendf("Maximized=%d\n", s_window_data.maximized ? 1 : 0);
         buf->append("\n");
     };
 
@@ -60,65 +61,66 @@ static void RegisterEditorWindowSettings()
 
 EngineWindow::~EngineWindow()
 {
-    Destroy();
+    destroy();
 }
 
-bool EngineWindow::Create(GameCfg const& gameCfg)
+bool EngineWindow::create(GameCfg const& game_cfg)
 {
-    m_Title = gameCfg.m_WindowTitle;
-    m_Width = static_cast<s32>(gameCfg.m_WindowWidth);
-    m_Height = static_cast<s32>(gameCfg.m_WindowHeight);
+    m_title = game_cfg.window_title;
+    m_width = static_cast<s32>(game_cfg.window_width);
+    m_height = static_cast<s32>(game_cfg.window_height);
 
-    int x = (GetSystemMetrics(SM_CXSCREEN) - m_Width) / 2;
-    int y = (GetSystemMetrics(SM_CYSCREEN) - m_Height) / 2;
+    int x = (GetSystemMetrics(SM_CXSCREEN) - m_width) / 2;
+    int y = (GetSystemMetrics(SM_CYSCREEN) - m_height) / 2;
 
-    g_WindowData.position = ImVec2ih((short)x, (short)y);
-    g_WindowData.size = ImVec2ih((short)m_Width, (short)m_Height);
-    g_WindowData.maximized = false;
+    s_window_data.position = ImVec2ih(static_cast<short>(x), static_cast<short>(y));
+    s_window_data.size = ImVec2ih(static_cast<short>(m_width), static_cast<short>(m_height));
+    s_window_data.maximized = false;
 
-    RegisterEditorWindowSettings();
+    register_editor_window_settings();
 
     u32 flags = SDL_WINDOW_RESIZABLE;
-    if ((gameCfg.m_WindowFlags & GameCfg::WindowFlags::StartMaximized) || g_WindowData.maximized)
+    if (any(game_cfg.window_flags & GameCfg::WindowFlags::StartMaximized) || s_window_data.maximized)
     {
         flags |= SDL_WINDOW_MAXIMIZED;
     }
 
-    m_Window = SDL_CreateWindow(m_Title.c_str(), g_WindowData.position.x, g_WindowData.position.y, g_WindowData.size.x, g_WindowData.size.y, flags);
-    if (!m_Window)
+    m_window = SDL_CreateWindow(m_title.c_str(), s_window_data.position.x, s_window_data.position.y, s_window_data.size.x, s_window_data.size.y, flags);
+    if (!m_window)
     {
         FAILMSG("Failed to create the SDL window.");
         return false;
     }
 
-    RefreshState();
+    refresh_state();
     return true;
 }
 
-void EngineWindow::Destroy()
+void EngineWindow::destroy()
 {
-    if (m_Window)
+    if (m_window)
     {
-        SDL_DestroyWindow(m_Window);
-        m_Window = nullptr;
+        SDL_DestroyWindow(m_window);
+        m_window = nullptr;
     }
 }
 
-void EngineWindow::RefreshState()
+void EngineWindow::refresh_state()
 {
-    if (!m_Window)
+    if (!m_window)
     {
         return;
     }
 
-    SDL_GetWindowSize(m_Window, &m_Width, &m_Height);
+    SDL_GetWindowSize(m_window, &m_width, &m_height);
 
-    int x, y;
-    SDL_GetWindowPosition(m_Window, &x, &y);
+    int x = 0;
+    int y = 0;
+    SDL_GetWindowPosition(m_window, &x, &y);
 
-    u32 flags = SDL_GetWindowFlags(m_Window);
+    u32 flags = SDL_GetWindowFlags(m_window);
 
-    g_WindowData.size = ImVec2ih((short)m_Width, (short)m_Height);
-    g_WindowData.position = ImVec2ih((short)x, (short)y);
-    g_WindowData.maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
+    s_window_data.size = ImVec2ih(static_cast<short>(m_width), static_cast<short>(m_height));
+    s_window_data.position = ImVec2ih(static_cast<short>(x), static_cast<short>(y));
+    s_window_data.maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
 }

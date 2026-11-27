@@ -4,32 +4,32 @@
 class Material;
 using MaterialRef = std::shared_ptr<class MaterialHandle>;
 
-// Materialinitialization parameters
+// Material initialization parameters
 struct MaterialInitParameters
 {
-    enum LoadType
+    enum class LoadType
     {
-        LoadType_FromFile,
-        LoadType_FromMemory
+        FromFile,
+        FromMemory
     };
-    LoadType load_type;
+    LoadType load_type = LoadType::FromFile;
 
     std::string name;
 
-    bool double_sided;
+    bool double_sided = false;
 
     // Textures
-    enum TextureType
+    enum class TextureType : u32
     {
-        TextureType_Albedo,
-        TextureType_MetalnessRoughness,
-        TextureType_Normal,
-        TextureType_AO,
-        TextureType_Emissive,
-        TextureType_Count,
+        Albedo,
+        MetalnessRoughness,
+        Normal,
+        AO,
+        Emissive,
+        Count,
     };
 
-    std::array<std::string, TextureType_Count> m_texture_paths;
+    std::array<std::string, static_cast<std::size_t>(TextureType::Count)> texture_paths;
 
     std::string to_string() const;
 };
@@ -40,12 +40,12 @@ namespace std
 template <>
 struct hash<MaterialInitParameters>
 {
-    std::size_t operator()(MaterialInitParameters const& obj)
+    std::size_t operator()(MaterialInitParameters const& obj) const
     {
-        uint32_t hash = 0;
+        u32 hash = 0;
         hash = Hash::fnv1a(obj.name, hash);
         hash = Hash::fnv1a(obj.double_sided, hash);
-        for (auto& p : obj.m_texture_paths)
+        for (auto const& p : obj.texture_paths)
         {
             hash = Hash::fnv1a(p, hash);
         }
@@ -61,7 +61,7 @@ public:
       : TCachedResource(params)
     {
     }
-    ~MaterialHandle() {}
+    ~MaterialHandle() override = default;
 
     bool load(enki::ITaskSet* parent) override;
 };
