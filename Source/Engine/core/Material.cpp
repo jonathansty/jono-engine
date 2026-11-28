@@ -212,6 +212,7 @@ std::unique_ptr<Material> Material::load(std::string const& path)
                 {
                     TextureHandle::init_parameters load_params{};
                     load_params.path = texture_path;
+                    load_params.srgb = (texture_id == "Albedo" || texture_id == "Emissive");
                     auto handle = *ResourceLoader::instance()->load<TextureHandle>(load_params, true, true);
                     result->m_textures[slot] = handle;
                 }

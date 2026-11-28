@@ -222,7 +222,9 @@ void Renderer::resize_swapchain(u32 w, u32 h)
     }
 
     UINT quality_levels = 0;
-    m_device->CheckMultisampleQualityLevels(swapchain_format, aa_desc.Count, &quality_levels);
+    constexpr DXGI_FORMAT hdr_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+
+    m_device->CheckMultisampleQualityLevels(hdr_format, aa_desc.Count, &quality_levels);
     aa_desc.Quality = (m_msaa != MSAAMode::Off) ? quality_levels - 1 : 0;
     m_aa_desc = aa_desc;
 
@@ -232,10 +234,10 @@ void Renderer::resize_swapchain(u32 w, u32 h)
         release_frame_resources();
     }
 
-    // Create the 3D output target
+    // Create the 3D HDR output target and non-MSAA resolved/display targets
     {
-        auto output_desc = CD3D11_TEXTURE2D_DESC(
-            DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
+        auto hdr_desc = CD3D11_TEXTURE2D_DESC(
+            hdr_format,
             w,
             h,
             1,
@@ -243,20 +245,30 @@ void Renderer::resize_swapchain(u32 w, u32 h)
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
             D3D11_USAGE_DEFAULT, 0, aa_desc.Count, aa_desc.Quality);
 
-        m_output_texture.create(output_desc, true, true, false);
+        m_output_texture.create(hdr_desc, true, true, false);
 
-        // This texture is used to output to a image in imgui
-        output_desc.SampleDesc.Count = 1;
-        output_desc.SampleDesc.Quality = 0;
+        // Non-MSAA resolved HDR copy sampled by the post-processing pass
+        hdr_desc.SampleDesc.Count = 1;
+        hdr_desc.SampleDesc.Quality = 0;
 
-        std::string debug_name = "non msaa output";
-        m_non_msaa_output_tex = m_ri->create_texture(output_desc, nullptr, debug_name);
+        std::string debug_name = "non msaa output copy";
+        m_non_msaa_output_tex_copy = m_ri->create_texture(hdr_desc, nullptr, debug_name);
+        m_non_msaa_output_srv_copy = m_ri->create_shader_resource_view(m_non_msaa_output_tex_copy, debug_name);
+
+        // Final tone-mapped sRGB-encoded SDR texture displayed by ImGui (UNORM so ImGui samples sRGB bytes as-is)
+        auto sdr_desc = CD3D11_TEXTURE2D_DESC(
+            DXGI_FORMAT_R8G8B8A8_UNORM,
+            w,
+            h,
+            1,
+            1,
+            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+            D3D11_USAGE_DEFAULT, 0, 1, 0);
+
+        debug_name = "non msaa output";
+        m_non_msaa_output_tex = m_ri->create_texture(sdr_desc, nullptr, debug_name);
         m_non_msaa_output_srv = m_ri->create_shader_resource_view(m_non_msaa_output_tex, debug_name);
         m_non_msaa_output_rtv = m_ri->create_render_target_view(m_non_msaa_output_tex, debug_name);
-
-        debug_name = "non msaa output copy";
-        m_non_msaa_output_tex_copy = m_ri->create_texture(output_desc, nullptr, debug_name);
-        m_non_msaa_output_srv_copy = m_ri->create_shader_resource_view(m_non_msaa_output_tex_copy, debug_name);
     }
 
     // Create the 3D depth target
@@ -337,7 +349,7 @@ void Renderer::resize_swapchain(u32 w, u32 h)
     f32 vdpi = 0.0f;
     SDL_GetDisplayDPI(display, &dpi, &hdpi, &vdpi);
 
-    D2D1_RENDER_TARGET_PROPERTIES rtp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, D2D1_ALPHA_MODE_PREMULTIPLIED), static_cast<FLOAT>(hdpi), static_cast<FLOAT>(vdpi));
+    D2D1_RENDER_TARGET_PROPERTIES rtp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_UNKNOWN, D2D1_ALPHA_MODE_PREMULTIPLIED), static_cast<FLOAT>(hdpi), static_cast<FLOAT>(vdpi));
 
     ComPtr<IDXGISurface> surface;
     m_ri->get_raw_resource(m_output_texture.get_resource())->QueryInterface(surface.GetAddressOf());
@@ -385,6 +397,12 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
         inst->update();
     }
 
+
+    // Skip if no cameras are present yet.
+    bool has_cameras = world.get_cameras().size() > 0;
+    if (!has_cameras)
+        return;
+
     // Update directional light frustums, NEEDS to happen before visibility
     std::shared_ptr<RenderWorldLight> directional_light = nullptr;
     {
@@ -396,15 +414,10 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
             directional_light = *it;
         }
 
-        if (!directional_light)
+        if (directional_light && directional_light->get_casts_shadow())
         {
-            return;
-        }
-
-        float4x4 light_space = directional_light->get_view();
-        if (directional_light->get_casts_shadow())
-        {
-            float3 direction = world.get_light(0)->get_view_direction().xyz;
+            float4x4 light_space = directional_light->get_view();
+            float3 direction = hlslpp::normalize(directional_light->get_view_direction().xyz);
 
             std::vector<CascadeInfo> matrices;
             for (u32 i = 0; i < MAX_CASCADES; ++i)
@@ -436,10 +449,11 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
                 auto box = DirectX::BoundingBox(xm_center, xm_extents);
 
                 f32 z_range = max_extents.z - min_extents.z;
+                f32 z_pullback = std::max(z_range * 5.0f, 100.0f);
 
                 center = hlslpp::mul(float4(center, 1.0f), hlslpp::inverse(light_space)).xyz;
-                float3 new_center = center - direction * z_range;
-                float4x4 new_projection = float4x4::orthographic(hlslpp::projection(hlslpp::frustum(-box.Extents.x, box.Extents.x, -box.Extents.y, box.Extents.y, 0.0f, z_range * 1.5f), hlslpp::zclip::zero));
+                float3 new_center = center - direction * z_pullback;
+                float4x4 new_projection = float4x4::orthographic(hlslpp::projection(hlslpp::frustum(-box.Extents.x, box.Extents.x, -box.Extents.y, box.Extents.y, 0.0f, z_pullback + z_range * 0.5f), hlslpp::zclip::zero));
                 float4x4 new_view = float4x4::look_at(new_center, center, float3{ 0.0f, 1.0f, 0.0f });
 
                 matrices.push_back({ center, new_view, new_projection, hlslpp::mul(new_view, new_projection) });
@@ -465,9 +479,12 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
         VisibilityParams params{};
         params.frustum[*VisibilityFrustum::Main] = get_frustum_world(world, 0);
 
-        for (int i = 0; i < MAX_CASCADES; ++i)
+        if (directional_light && directional_light->get_casts_shadow())
         {
-            params.frustum[*VisibilityFrustum::CSM0 + i] = Math::Frustum::from_vp(directional_light->get_cascade(i).vp);
+            for (int i = 0; i < MAX_CASCADES; ++i)
+            {
+                params.frustum[*VisibilityFrustum::CSM0 + i] = Math::Frustum::from_vp(directional_light->get_cascade(i).vp);
+            }
         }
         m_visibility->run(params);
     }
@@ -488,6 +505,7 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
             if (!light->is_directional())
             {
                 ProcessedLight& data = *light_data;
+                data = {};
                 data.position = light->get_position();
                 data.direction = Shaders::float3(hlslpp::normalize(light->get_view_direction().xyz));
                 data.range = light->get_range();
@@ -663,12 +681,13 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
 
     // Process all the lights
     RenderWorld::LightCollection const& lights = world.get_lights();
+    u32 dir_light_idx = 0;
     for (u32 i = 0; i < lights.size(); ++i)
     {
-        DirectionalLightInfo* info = global->lights + i;
         std::shared_ptr<RenderWorldLight> light = lights[i];
-        if (light->is_directional())
+        if (light->is_directional() && dir_light_idx < MAX_DIRECTIONAL_LIGHTS)
         {
+            DirectionalLightInfo* info = global->lights + dir_light_idx++;
             info->direction = float4(light->get_view_direction().xyz, 0.0f);
             info->colour = float4(light->get_colour(), 1.0f);
 
@@ -963,8 +982,8 @@ void Renderer::draw_shadow_pass(RenderContext& ctx, RenderWorld const& world)
 
     if (light->get_casts_shadow())
     {
-        float3 direction = world.get_light(0)->get_view_direction().xyz;
-        float3 position = world.get_light(0)->get_position().xyz;
+        float3 direction = light->get_view_direction().xyz;
+        float3 position = light->get_position().xyz;
 
         // Render out the cascades shadow map for the directional light
         bool render_cascade[4] = { g_enable_csm0, g_enable_csm1, g_enable_csm2, g_enable_csm3 };
@@ -1074,11 +1093,16 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
     vp.max_z = 1.0f;
     ctx.set_viewport(vp);
 
-    // Resolve msaa to non msaa for imgui render
-    device_ctx->ResolveSubresource(get_ri()->get_raw_resource(m_non_msaa_output_tex), 0, get_ri()->get_raw_resource(m_output_texture.get_resource()), 0, m_swapchain_format);
+    // Resolve MSAA HDR scene target to non-MSAA HDR copy for post-processing
+    if (m_msaa != MSAAMode::Off)
+    {
+        device_ctx->ResolveSubresource(get_ri()->get_raw_resource(m_non_msaa_output_tex_copy), 0, get_ri()->get_raw_resource(m_output_texture.get_resource()), 0, DXGI_FORMAT_R16G16B16A16_FLOAT);
+    }
+    else
+    {
+        device_ctx->CopyResource(get_ri()->get_raw_resource(m_non_msaa_output_tex_copy), get_ri()->get_raw_resource(m_output_texture.get_resource()));
+    }
 
-    // Copy the non-msaa world render so we can sample from it in the post pass
-    device_ctx->CopyResource(get_ri()->get_raw_resource(m_non_msaa_output_tex_copy), get_ri()->get_raw_resource(m_non_msaa_output_tex));
     ctx.set_target(m_non_msaa_output_rtv, GraphicsResourceHandle::invalid());
     render_post_predebug(ctx);
 

@@ -125,11 +125,13 @@ public:
     {
         m_view = view;
         m_world = hlslpp::inverse(view);
+        m_dirty = true;
     }
     void set_world(float4x4 world)
     {
         m_world = world;
         m_view = hlslpp::inverse(world);
+        m_dirty = true;
     }
 
     void update() const;

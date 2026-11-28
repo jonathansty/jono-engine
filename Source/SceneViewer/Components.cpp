@@ -8,37 +8,6 @@
 
 #include "Engine/InputManager.h"
 
-// RTTR_REGISTRATION{
-//	using namespace rttr;
-//
-//	registration::class_<SimpleMovement2D>("SimpleMovement2D")(Versioning::version(2))
-//		.constructor()(rttr::policy::ctor::as_raw_ptr);
-//
-//	registration::class_<SimpleMovement3D>("SimpleMovement3D")(Versioning::version(2))
-//		.constructor()(rttr::policy::ctor::as_raw_ptr)
-//		.property("Speed", &SimpleMovement3D::m_speed)
-//		.property("Elapsed", &SimpleMovement3D::m_elapsed)
-//		;
-//
-//	#if FEATURE_D2D
-//	registration::class_<BitmapComponent>("BitmapComponent")(Versioning::version(2))
-//		.constructor()(rttr::policy::ctor::as_raw_ptr);
-//	#endif
-//
-//	registration::class_<CameraComponent>("CameraComponent")(Versioning::version(2))
-//		.constructor()(rttr::policy::ctor::as_raw_ptr)
-//		.property("FoV", &CameraComponent::m_fov);
-//
-//	registration::class_<LightComponent>("LightComponent")(Versioning::version(2))
-//		.constructor()(rttr::policy::ctor::as_raw_ptr)
-//		.property("Intensity", &LightComponent::m_intensity)
-//		.property("Color", &LightComponent::m_color);
-//
-//	registration::class_<ModelComponent>("SimpleMeshComponent")(Versioning::version(2))
-//		.constructor()(rttr::policy::ctor::as_raw_ptr)
-//		.property("ModelPath", &ModelComponent::get_model_path, &ModelComponent::set_model_path);
-// }
-
 SimpleMovement2D::SimpleMovement2D(float2 pos, float speed)
   : Component()
   , m_speed(speed)

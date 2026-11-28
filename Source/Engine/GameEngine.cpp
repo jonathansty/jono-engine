@@ -6,7 +6,6 @@
 
 #include "Debug/ImGuiOverlays.h"
 #include "Debug/MetricsOverlay.h"
-#include "Debug/RTTIDebugOverlay.h"
 
 #include "core/Logging.h"
 #include "core/Memory.h"
@@ -14,6 +13,7 @@
 #include "Engine/core/ResourceLoader.h"
 #include "Engine/core/Material.h"
 #include "Engine/core/MaterialResource.h"
+#include "Engine/core/SceneManager.h"
 #include "Engine/core/TextureResource.h"
 #include "AudioSystem.h"
 #include "Font.h"
@@ -27,8 +27,6 @@
 #include "graphics/ShaderCache.h"
 
 #include "EngineLoop.h"
-
-#include "Editor/Widgets.h"
 
 // DirectXTK header
 #include <Effects.h>
@@ -156,7 +154,6 @@ bool GameEngine::startup()
     m_metrics_overlay = new MetricsOverlay(true);
 
     m_overlay_manager->register_overlay(m_metrics_overlay);
-    m_overlay_manager->register_overlay(new RTTIDebugOverlay());
     m_overlay_manager->register_overlay(new ImGuiDemoOverlay());
     m_overlay_manager->register_overlay(new ImGuiAboutOverlay());
 
@@ -269,6 +266,8 @@ bool GameEngine::startup()
 
         m_render_world = std::make_shared<RenderWorld>();
         m_render_world->init();
+
+        m_scene_manager = std::make_unique<SceneManager>(m_world, m_render_world);
     }
     LOG_INFO(System, "Finished initialising worlds.");
 
@@ -372,6 +371,11 @@ bool GameEngine::startup()
         m_game->on_startup();
     }
 
+    if (m_editor_host)
+    {
+        m_editor_host->on_startup(*this);
+    }
+
     // Ensure world has default setup
     if (!get_render_world()->get_view_camera())
     {
@@ -441,8 +445,6 @@ void GameEngine::update(f64 dt)
     // Running might have been updated by the windows message loop. Handle this here.
     if (!m_is_running)
     {
-        m_graphics_thread.terminate();
-        m_signal_main_to_graphics.release();
         return;
     }
 
@@ -456,26 +458,39 @@ void GameEngine::update(f64 dt)
             m_time_accum += elapsed;
             m_time_t = 0.0;
 
+            if (m_editor_host)
+            {
+                m_editor_host->on_update(*this, elapsed);
+            }
+            else
+            {
+                m_viewport_is_focused = !ImGui::GetIO().WantCaptureMouse && !ImGui::GetIO().WantCaptureKeyboard;
+            }
+
             Timer t{};
             t.start();
             while (m_time_accum >= c_fixed_physics_timestep)
             {
-                // Call the Game Tick method
-                if (m_game)
+                bool const step_sim = !m_editor_host || m_editor_host->should_step_simulation() || m_editor_host->consume_step_request();
+                if (step_sim)
                 {
-                    MEMORY_TAG(MemoryCategory::Game);
-                    m_game->on_update(c_fixed_physics_timestep);
-                }
+                    // Call the Game Tick method
+                    if (m_game)
+                    {
+                        MEMORY_TAG(MemoryCategory::Game);
+                        m_game->on_update(c_fixed_physics_timestep);
+                    }
 
-                int32 velocity_iterations = 6;
-                int32 position_iterations = 2;
-                if (m_physics_step_enabled)
-                {
-                    m_box2d_world->Step(static_cast<f32>(c_fixed_physics_timestep), velocity_iterations, position_iterations);
-                }
+                    int32 velocity_iterations = 6;
+                    int32 position_iterations = 2;
+                    if (m_physics_step_enabled)
+                    {
+                        m_box2d_world->Step(static_cast<f32>(c_fixed_physics_timestep), velocity_iterations, position_iterations);
+                    }
 
-                // Step generates contact lists, pass to Listeners and clear the vector
-                call_listeners();
+                    // Step generates contact lists, pass to Listeners and clear the vector
+                    call_listeners();
+                }
                 m_time_accum -= c_fixed_physics_timestep;
                 m_time_t += c_fixed_physics_timestep;
 
@@ -500,7 +515,10 @@ void GameEngine::update(f64 dt)
 
             ImGui::NewFrame();
 
-            build_editor_ui();
+            if (m_editor_host)
+            {
+                m_editor_host->on_build_ui(*this);
+            }
 
             if (m_game)
             {
@@ -525,9 +543,19 @@ void GameEngine::update(f64 dt)
 
 void GameEngine::shutdown()
 {
+    // Wait for any in-flight frame on GraphicsThread to complete so the semaphore
+    // handshake is in a known idle state before terminating.
+    m_signal_graphics_to_main.acquire();
     m_graphics_thread.terminate();
+    m_signal_main_to_graphics.release();
     m_graphics_thread.wait_for_stage(GraphicsThread::Stage::Terminated);
     m_graphics_thread.join();
+
+    if (m_editor_host)
+    {
+        m_editor_host->on_shutdown(*this);
+        m_editor_host.reset();
+    }
 
     // User defined code for exiting the game
     if (m_game)
@@ -549,6 +577,8 @@ void GameEngine::shutdown()
     ImGui_ImplSDL2_Shutdown();
 
     ImGui::DestroyContext();
+
+    m_scene_manager.reset();
 
     m_window.reset();
     SDL_Quit();
@@ -593,11 +623,11 @@ bool GameEngine::init_sub_systems()
         if (IO::IFileRef file = m_platform_io->open_file(config_path.c_str(), IO::Mode::Read); file)
         {
             u32 file_size = static_cast<u32>(file->get_size());
-            char* data = new char[file_size];
+            std::vector<char> data(file_size);
 
-            u32 bytes_read = file->read(data, file_size);
+            u32 bytes_read = file->read(data.data(), file_size);
 
-            SharedPtr<IFileStream> read_stream = SharedPtr<IFileStream>(new YamlStream(data, bytes_read));
+            SharedPtr<IFileStream> read_stream = SharedPtr<IFileStream>(new YamlStream(data.data(), bytes_read));
             TypeManager* manager = get_global_context()->m_type_manager;
             manager->serialize_object("/Types/Core/EngineCfg", &m_engine_cfg, read_stream.get());
         }
@@ -606,11 +636,11 @@ bool GameEngine::init_sub_systems()
         if (IO::IFileRef file = m_platform_io->open_file(game_config_path.c_str(), IO::Mode::Read); file)
         {
             u32 file_size = static_cast<u32>(file->get_size());
-            char* data = new char[file_size];
+            std::vector<char> data(file_size);
 
-            u32 bytes_read = file->read(data, file_size);
+            u32 bytes_read = file->read(data.data(), file_size);
 
-            SharedPtr<IFileStream> read_stream = SharedPtr<IFileStream>(new YamlStream(data, bytes_read));
+            SharedPtr<IFileStream> read_stream = SharedPtr<IFileStream>(new YamlStream(data.data(), bytes_read));
             TypeManager* manager = get_global_context()->m_type_manager;
             manager->serialize_object("/Types/Core/GameCfg", &m_game_cfg, read_stream.get());
         }
@@ -1034,202 +1064,78 @@ struct fmt::formatter<float4x4> : formatter<string_view>
     }
 };
 
-void GameEngine::build_editor_ui()
+void GameEngine::set_editor_host(std::unique_ptr<IEditorHost> editor_host)
 {
-    MEMORY_TAG(MemoryCategory::Debug);
-
-    static ImGuiID s_viewport_dock_id;
-    static ImGuiID s_property_dock_id;
-    static ImGuiID s_debug_log_dock_id;
-    static ImGuiID s_dock_space_id = ImGui::GetID("Dockspace##Root");
-
-    ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking;
-    ImGuiViewport* viewport = ImGui::GetMainViewport();
-    {
-        ImGui::SetNextWindowPos(viewport->WorkPos);
-
-        ImVec2 work_size = ImVec2(viewport->WorkSize.x, viewport->WorkSize.y);
-        ImGui::SetNextWindowSize(work_size);
-        ImGui::SetNextWindowViewport(viewport->ID);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-        window_flags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove;
-        window_flags |= ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
-    }
-
-    ImGui::Begin(c_root_imgui_id, nullptr, window_flags);
-    ImGui::PopStyleVar(3);
-
-    if (ImGui::DockBuilderGetNode(s_dock_space_id) == nullptr)
-    {
-        ImGui::DockBuilderRemoveNode(s_dock_space_id);
-        ImGui::DockBuilderAddNode(s_dock_space_id, static_cast<u32>(ImGuiDockNodeFlags_DockSpace) | static_cast<u32>(ImGuiDockNodeFlags_PassthruCentralNode));
-        ImGui::DockBuilderSetNodeSize(s_dock_space_id, viewport->Size);
-
-        ImGuiID dock_main = s_dock_space_id;
-        s_debug_log_dock_id = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Down, 0.25f, nullptr, &dock_main);
-        s_property_dock_id = ImGui::DockBuilderSplitNode(dock_main, ImGuiDir_Right, 0.25f, nullptr, &dock_main);
-        s_viewport_dock_id = dock_main;
-
-        m_property_dock_id = s_property_dock_id;
-
-        ImGui::DockBuilderFinish(dock_main);
-    }
-    ImGui::DockSpace(s_dock_space_id);
-
-    build_menu_bar_ui();
-    build_viewport_ui(&s_viewport_dock_id);
-    build_debug_log_ui(&s_debug_log_dock_id);
-    build_content_browser_ui(&s_debug_log_dock_id);
-
-    if (m_show_implot_demo)
-    {
-        ImPlot::ShowDemoWindow(&m_show_implot_demo);
-    }
-
-    ImGui::End();
+    m_editor_host = std::move(editor_host);
 }
 
-void GameEngine::build_debug_log_ui(ImGuiID* dock_id)
+void GameEngine::invoke_game_menu_callback(BuildMenuOrder order) const
 {
-    if (!DebugLog::s_Show)
+    if (m_build_menu)
     {
-        return;
-    }
-
-    DebugLog::Build(dock_id);
-}
-
-void GameEngine::build_viewport_ui(ImGuiID* dock_id)
-{
-    if (!m_show_viewport)
-    {
-        return;
-    }
-
-    if (dock_id && (*dock_id != 0))
-    {
-        ImGui::SetNextWindowDockID(*dock_id, ImGuiCond_Once);
-    }
-    if (ImGui::Begin("Viewport##GameViewport", &m_show_viewport))
-    {
-        ImGui::SetCursorPos(ImVec2(0, 0));
-
-        static ImVec2 s_vp_size = ImGui::GetContentRegionAvail();
-        static ImVec2 s_vp_pos = ImGui::GetWindowContentRegionMin();
-        ImVec2 current_size = ImGui::GetContentRegionAvail();
-
-        ImVec2 v_min = ImGui::GetWindowContentRegionMin();
-
-        m_viewport_is_focused = ImGui::IsWindowHovered();
-
-        if (s_vp_size.x != current_size.x || s_vp_size.y != current_size.y || s_vp_pos.x != v_min.x || s_vp_pos.y != v_min.y)
-        {
-            LOG_VERBOSE(Graphics, "Viewport resize detected! From {}x{} to {}x{}", current_size.x, current_size.y, s_vp_size.x, s_vp_size.y);
-
-            // Update the viewport sizes
-            s_vp_size = current_size;
-            s_vp_pos = v_min;
-            m_viewport_width = static_cast<u32>(s_vp_size.x);
-            m_viewport_height = static_cast<u32>(s_vp_size.y);
-            m_viewport_pos = float2(s_vp_pos.x, s_vp_pos.y);
-
-            m_renderer->update_viewport(static_cast<u32>(v_min.x), static_cast<u32>(v_min.y), static_cast<u32>(s_vp_size.x), static_cast<u32>(s_vp_size.y));
-        }
-
-        // Draw the actual scene image
-        ImVec2 max_uv = {};
-        max_uv.x = s_vp_size.x / m_renderer->get_drawable_width();
-        max_uv.y = s_vp_size.y / m_renderer->get_drawable_height();
-
-        m_viewport_pos = float2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y);
-        ImGui::Image(get_ri()->get_raw_srv(m_renderer->get_raw_output_non_msaa_srv()), s_vp_size, ImVec2(0, 0), max_uv);
-
-        get_overlay_manager()->RenderViewport();
-    }
-    ImGui::End();
-}
-
-void GameEngine::build_content_browser_ui(ImGuiID* dock_id)
-{
-    if (ContentBrowser::s_Show)
-    {
-        ContentBrowser::Build(dock_id);
+        m_build_menu(order);
     }
 }
 
-void GameEngine::build_menu_bar_ui()
+void GameEngine::update_viewport_layout(u32 x, u32 y, u32 width, u32 height, float2 screen_pos, bool focused)
 {
-    if (ImGui::BeginMenuBar())
+    m_viewport_is_focused = focused;
+    m_viewport_pos = screen_pos;
+
+    if (m_viewport_x != x || m_viewport_y != y || m_viewport_width != width || m_viewport_height != height)
     {
-        if (m_build_menu)
+        LOG_VERBOSE(Graphics, "Viewport resize detected! From {}x{} to {}x{}", m_viewport_width, m_viewport_height, width, height);
+
+        m_viewport_x = x;
+        m_viewport_y = y;
+        m_viewport_width = width;
+        m_viewport_height = height;
+
+        if (m_renderer.is_valid())
         {
-            m_build_menu(BuildMenuOrder::First);
+            m_renderer->update_viewport(x, y, width, height);
         }
+    }
+}
 
-        if (ImGui::BeginMenu("Windows"))
+ImTextureID GameEngine::get_viewport_texture_id(ImVec2& out_max_uv) const
+{
+    if (!m_renderer.is_valid())
+    {
+        return nullptr;
+    }
+
+    u32 const drawable_w = std::max(1u, m_renderer->get_drawable_width());
+    u32 const drawable_h = std::max(1u, m_renderer->get_drawable_height());
+    out_max_uv.x = static_cast<f32>(m_viewport_width) / static_cast<f32>(drawable_w);
+    out_max_uv.y = static_cast<f32>(m_viewport_height) / static_cast<f32>(drawable_h);
+    return get_imgui_texture_id(m_renderer->get_raw_output_non_msaa_srv());
+}
+
+ImTextureID GameEngine::get_imgui_texture_id(GraphicsResourceHandle srv) const
+{
+    RenderInterface* ri = get_ri();
+    if (!ri || !srv.is_valid())
+    {
+        return nullptr;
+    }
+    return ri->get_raw_srv(srv);
+}
+
+void GameEngine::reload_all_shaders()
+{
+    LOG_INFO(Graphics, "Reloading all shaders...");
+    Graphics::ShaderCache::instance()->clear();
+
+    for (auto const& res : MaterialHandle::s_resources)
+    {
+        res->set_status(ResourceStatus::Loading);
+        if (!res->load(nullptr))
         {
-            if (ImGui::MenuItem("[DEMO] ImPlot"))
-            {
-                m_show_implot_demo = !m_show_implot_demo;
-            }
-
-            if (ImGui::MenuItem("Debug Log"))
-            {
-                DebugLog::s_Show = !DebugLog::s_Show;
-            }
-
-            if (ImGui::MenuItem("Content Browser"))
-            {
-                ContentBrowser::s_Show = !ContentBrowser::s_Show;
-            }
-            if (ImGui::MenuItem("Viewport"))
-            {
-                m_show_viewport = !m_show_viewport;
-            }
-            if (ImGui::MenuItem("Entity Editor"))
-            {
-                m_show_entity_editor = !m_show_entity_editor;
-                if (auto editor = get_overlay_manager()->get_overlay("EntityEditor"))
-                {
-                    get_overlay_manager()->get_overlay("EntityDebugOverlay")->SetVisible(m_show_entity_editor);
-                }
-            }
-
-            ImGui::EndMenu();
+            res->set_status(ResourceStatus::Error);
+            continue;
         }
-
-        if (ImGui::BeginMenu("Overlays"))
-        {
-            if (ImGui::IsItemClicked())
-            {
-                get_overlay_manager()->SetVisible(!get_overlay_manager()->GetVisible());
-            }
-
-            for (auto overlay : get_overlay_manager()->get_overlays())
-            {
-                bool enabled = overlay->GetVisible();
-                if (ImGui::Checkbox(fmt::format("##{}", overlay->GetName()).c_str(), &enabled))
-                {
-                    overlay->SetVisible(enabled);
-                }
-
-                ImGui::SameLine();
-                if (ImGui::MenuItem(overlay->GetName()))
-                {
-                    overlay->SetVisible(!overlay->GetVisible());
-                }
-            }
-            ImGui::EndMenu();
-        }
-
-        if (m_build_menu)
-        {
-            m_build_menu(BuildMenuOrder::Last);
-        }
-
-        ImGui::EndMenuBar();
+        res->set_status(ResourceStatus::Loaded);
     }
 }
 

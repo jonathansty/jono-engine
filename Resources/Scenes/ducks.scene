@@ -1,0 +1,52 @@
+version: 1
+name: "ducks"
+entities:
+  - id: 0x81b827b78402fa6d
+    name: "Ground Plane"
+    position: [0,0,0]
+    rotation: [0,0,0,0.99999964]
+    scale: [1,1,1]
+    components:
+      - type: /Types/Components/ModelComponent
+        active: true
+        mesh: "res:/Blockout/plane100x100.glb"
+  - id: 0xe6e98526ab5a2237
+    name: "Sun"
+    position: [10,10,0]
+    rotation: [0,0,0,1]
+    scale: [1,1,1]
+    components:
+      - type: /Types/Components/LightComponent
+        active: true
+        light_type: 0
+        color: [1,1,1]
+        intensity: 1
+        range: 10
+        casts_shadow: true
+  - id: 0x7aa4c8f8016a7ad3
+    name: "Duck"
+    position: [0.22543618,1.3509909,-0.274854]
+    rotation: [-0.08354528,0.52711165,-0.16367236,0.8296897]
+    scale: [1,1,1]
+    components:
+      - type: /Types/Components/ModelComponent
+        active: true
+        mesh: "res:/gltf-samples/Models/Duck/glTF/Duck.gltf"
+  - id: 0x09a3938d056ec877
+    name: "Duck"
+    position: [-0.08970904,0,0.58232176]
+    rotation: [0,0,0,1]
+    scale: [1,1,1]
+    components:
+      - type: /Types/Components/ModelComponent
+        active: true
+        mesh: "res:/gltf-samples/Models/Duck/glTF/Duck.gltf"
+  - id: 0x88f047aadc88244f
+    name: "Duck"
+    position: [5.8,0,0]
+    rotation: [0,0,0,1]
+    scale: [1,1,1]
+    components:
+      - type: /Types/Components/ModelComponent
+        active: true
+        mesh: "res:/gltf-samples/Models/Duck/glTF/Duck.gltf"

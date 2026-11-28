@@ -59,6 +59,9 @@ struct DirectionalLightInfo
     vec4 cascade_distance[MAX_CASCADES];
 
     int num_cascades;
+    int _pad0;
+    int _pad1;
+    int _pad2;
 };
 
 struct Viewport_t

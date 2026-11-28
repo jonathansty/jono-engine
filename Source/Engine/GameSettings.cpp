@@ -3,7 +3,14 @@
 
 #include "Types/FileStream.h"
 
-REGISTER_TYPE("/Types/Core/GameCfg", GameCfg)
+REGISTER_TYPE_WITH_FIELDS("/Types/Core/GameCfg", GameCfg, [](TypeBuilder<GameCfg>& builder)
+    {
+        builder.field("WindowTitle", &GameCfg::window_title)
+            .field("WindowWidth", &GameCfg::window_width)
+            .field("WindowHeight", &GameCfg::window_height)
+            .field("FullScreenMode", &GameCfg::fullscreen_mode)
+            .field("WindowFlags", &GameCfg::window_flags);
+    });
 
 GameCfg::GameCfg()
   : fullscreen_mode(FullScreenMode::Windowed)
@@ -14,13 +21,9 @@ GameCfg::GameCfg()
 {
 }
 
-GameCfg::~GameCfg()
-{
-}
+GameCfg::~GameCfg() = default;
 
 SERIALIZE_FN(GameCfg)
 {
-    file_stream->read_property<std::string>("WindowTitle", window_title);
-    file_stream->read_property<u32>("WindowWidth", window_width);
-    file_stream->read_property<u32>("WindowHeight", window_height);
+    TypeManager::serialize_fields(get_static_type(), file_stream, this);
 }

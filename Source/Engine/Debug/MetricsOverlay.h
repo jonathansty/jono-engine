@@ -68,6 +68,7 @@ public:
     };
 
     void UpdateTimer(Timer timer, f64 time);
+    f64 get_timer_ms(Timer timer) const { return m_times[timer].average(); }
 
 private:
     static std::string const m_name;

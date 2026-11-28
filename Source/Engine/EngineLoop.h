@@ -1,6 +1,9 @@
 #pragma once
 
+#include "EditorHost.h"
 #include "cli/CommandLine.h"
+
+#include <memory>
 
 struct ENGINE_API IEngineLoop
 {
@@ -21,6 +24,8 @@ public:
     EngineLoop();
     EngineLoop(char const* game_type);
 
+    void set_editor_host(std::unique_ptr<IEditorHost> editor_host);
+
     int run(Cli::CommandLine cmd_line = {}) override;
 
     void startup() override;
@@ -33,6 +38,7 @@ public:
 private:
     class GameEngine* m_engine = nullptr;
     std::string m_game_type;
+    std::unique_ptr<IEditorHost> m_editor_host;
 
     bool m_is_running = false;
 };

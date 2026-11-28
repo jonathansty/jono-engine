@@ -66,9 +66,19 @@ void RenderWorld::init()
 
 void RenderWorld::clear()
 {
-    m_instances.clear();
-    m_cameras.clear();
-    m_lights.clear();
+    {
+        std::lock_guard lock{ m_instance_cs };
+        m_instances.clear();
+    }
+    {
+        std::lock_guard lock{ m_camera_cs };
+        m_cameras.clear();
+        m_active_camera = 0;
+    }
+    {
+        std::lock_guard lock{ m_lights_cs };
+        m_lights.clear();
+    }
 }
 
 std::shared_ptr<RenderWorldInstance> RenderWorld::create_instance(float4x4 transform, std::string const& mesh)

@@ -20,18 +20,28 @@ bool InputManager::handle_events(SDL_Event& e)
 {
     if (is_key_event(e))
     {
-        if (m_key_handlers[e.type - SDL_KEYDOWN])
+        std::size_t const idx = static_cast<std::size_t>(e.type - SDL_KEYDOWN);
+        if (idx < m_key_handlers.size() && m_key_handlers[idx])
         {
-            m_key_handlers[e.type - SDL_KEYDOWN](e);
+            m_key_handlers[idx](e);
+        }
+        else
+        {
+            LOG_WARNING(Input, "Unhandled key event type: {}", e.type);
         }
 
         return false;
     }
     else if (is_mouse_event(e))
     {
-        if (m_mouse_handlers[e.type - SDL_MOUSEMOTION])
+        std::size_t const idx = static_cast<std::size_t>(e.type - SDL_MOUSEMOTION);
+        if (idx < m_mouse_handlers.size() && m_mouse_handlers[idx])
         {
-            m_mouse_handlers[e.type - SDL_MOUSEMOTION](e);
+            m_mouse_handlers[idx](e);
+        }
+        else if (e.type != SDL_MOUSEMOTION)
+        {
+            LOG_WARNING(Input, "Unhandled mouse event type: {}", e.type);
         }
 
         return false;
@@ -73,13 +83,25 @@ void InputManager::init()
 #if VERBOSE_LOGGING
         LOG_INFO(Input, "VK: {} | Scan: {} | repeat ({}): {} | up: {}", vk_code, scan_code, repeat_flag ? "Y" : "N", repeat_count, up_flag);
 #endif
-        m_keys[e.key.keysym.scancode].pressed = e.key.state == SDL_PRESSED;
+        std::size_t const scancode = static_cast<std::size_t>(e.key.keysym.scancode);
+        if (scancode >= m_keys.size())
+        {
+            LOG_WARNING(Input, "Unhandled key action: scancode={} state={}", scancode, e.key.state);
+            return;
+        }
+        m_keys[scancode].pressed = e.key.state == SDL_PRESSED;
     };
     register_key_handler({ SDL_KEYDOWN, SDL_KEYUP }, handle_base_keys);
 
     auto handle_mbuttons = [this](SDL_Event& e)
     {
-        m_mouse_buttons[e.button.button].pressed = e.button.state == SDL_PRESSED;
+        std::size_t const button = static_cast<std::size_t>(e.button.button);
+        if (button >= m_mouse_buttons.size())
+        {
+            LOG_WARNING(Input, "Unhandled mouse button action: button={} state={}", button, e.button.state);
+            return;
+        }
+        m_mouse_buttons[button].pressed = e.button.state == SDL_PRESSED;
 #if VERBOSE_LOGGING
         LOG_INFO(Input, "B0: {} | B1: {} | B2: {} | B3: {} | B4: {}",
             m_mouse_buttons[0].pressed,
@@ -138,7 +160,11 @@ bool InputManager::is_key_down(KeyCode key) const
 
 bool InputManager::is_mouse_button_down(int button) const
 {
-    return m_mouse_buttons[button].pressed;
+    if (button < 0 || static_cast<std::size_t>(button) >= m_mouse_buttons.size())
+    {
+        return false;
+    }
+    return m_mouse_buttons[static_cast<std::size_t>(button)].pressed;
 }
 
 bool InputManager::is_key_pressed(KeyCode key) const
@@ -149,7 +175,11 @@ bool InputManager::is_key_pressed(KeyCode key) const
 
 bool InputManager::is_mouse_button_pressed(int button) const
 {
-    KeyState const& button_state = m_mouse_buttons[button];
+    if (button < 0 || static_cast<std::size_t>(button) >= m_mouse_buttons.size())
+    {
+        return false;
+    }
+    KeyState const& button_state = m_mouse_buttons[static_cast<std::size_t>(button)];
     return button_state.pressed && !button_state.prev_pressed;
 }
 
@@ -162,7 +192,11 @@ bool InputManager::is_key_released(KeyCode key) const
 
 bool InputManager::is_mouse_button_released(int button) const
 {
-    KeyState const& button_state = m_mouse_buttons[button];
+    if (button < 0 || static_cast<std::size_t>(button) >= m_mouse_buttons.size())
+    {
+        return false;
+    }
+    KeyState const& button_state = m_mouse_buttons[static_cast<std::size_t>(button)];
     return !button_state.pressed && button_state.prev_pressed;
 }
 

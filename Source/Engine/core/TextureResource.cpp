@@ -9,7 +9,7 @@
 
 std::array<TextureHandle, static_cast<std::size_t>(TextureHandle::DefaultTexture::Count)> TextureHandle::s_default_textures;
 
-TextureHandle::TextureHandle(FromFileResourceParameters params)
+TextureHandle::TextureHandle(TextureInitParameters params)
   : TCachedResource(params)
 {
 }
@@ -85,9 +85,9 @@ TextureHandle TextureHandle::default_roughness()
 
 bool TextureHandle::load(enki::ITaskSet* parent)
 {
-    std::string const& path = get_init_parameters().path;
+    auto const& params = get_init_parameters();
     m_resource = std::make_shared<Texture>();
-    return m_resource->load(path);
+    return m_resource->load(params.path, params.srgb);
 }
 
 void TextureHandle::create_from_memory(u32 width, u32 height, DXGI_FORMAT format, TextureType type, void* data)
@@ -180,7 +180,7 @@ Texture::~Texture()
     get_ri()->release_resource(m_uav);
 }
 
-bool Texture::load(std::string const& path)
+bool Texture::load(std::string const& path, bool srgb)
 {
     s32 x, y, comp;
 
@@ -188,7 +188,8 @@ bool Texture::load(std::string const& path)
     stbi_uc* data = stbi_load(p.c_str(), &x, &y, &comp, 4);
     ASSERTMSG(data, "Failed to load image from {}", path);
 
-    load_from_memory(static_cast<u32>(x), static_cast<u32>(y), DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, TextureType::Tex2D, (void*)data, path.c_str());
+    DXGI_FORMAT format = srgb ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM;
+    load_from_memory(static_cast<u32>(x), static_cast<u32>(y), format, TextureType::Tex2D, (void*)data, path.c_str());
     stbi_image_free(data);
 
     return true;

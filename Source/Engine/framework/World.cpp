@@ -92,34 +92,42 @@ Entity* World::get_entity(EntityHandle const& id) const
     return m_entities[id.id];
 }
 
-#ifdef ENABLE_RTTR
-Component* World::find_first_component(rttr::type const& info) const
-{
-    for (std::size_t i = 0; i < m_entities.size(); ++i)
-    {
-        if (m_entities[i])
-        {
-            if (auto comp = m_entities[i]->get_component(info); comp)
-            {
-                return comp;
-            }
-        }
-    }
-
-    return nullptr;
-}
-#endif
-
 bool World::remove_entity(EntityHandle const& handle)
 {
-    // Check if this id hasn't been queued yet for debugging
-    // and then queue it up for deletion in the update loop
+    if (!is_handle_valid(handle) || handle == m_root)
+    {
+        return false;
+    }
+
     auto it = std::find(m_deletion_list.begin(), m_deletion_list.end(), handle.id);
-    assert(it == m_deletion_list.end());
+    if (it != m_deletion_list.end())
+    {
+        return false;
+    }
+
+    Entity* ent = m_entities[handle.id];
+    if (ent)
+    {
+        // Recursively remove children first (copy list since removal mutates it)
+        std::vector<EntityHandle> const children = ent->m_children;
+        for (EntityHandle const& child : children)
+        {
+            remove_entity(child);
+        }
+
+        if (EntityHandle current_parent = ent->m_parent; current_parent.is_valid())
+        {
+            auto& siblings = current_parent->m_children;
+            if (auto sib_it = std::find(siblings.begin(), siblings.end(), handle); sib_it != siblings.end())
+            {
+                siblings.erase(sib_it);
+            }
+        }
+        ent->m_parent.clear();
+        m_entities_by_id[ent->get_id()].clear();
+    }
+
     m_deletion_list.push_back(handle.id);
-
-    m_entities_by_id[handle->get_id()].clear();
-
     ++m_generation[handle.id];
 
     return true;
@@ -127,15 +135,35 @@ bool World::remove_entity(EntityHandle const& handle)
 
 bool World::attach_to(EntityHandle const& parent, EntityHandle const& child)
 {
-    auto current_parent = m_entities[child.id]->m_parent;
-    if (current_parent)
+    if (!is_handle_valid(parent) || !is_handle_valid(child) || parent == child || child == m_root)
     {
-        current_parent->m_children.erase(std::find(current_parent->m_children.begin(), current_parent->m_children.end(), child));
+        return false;
+    }
+
+    // Prevent parenting an entity under one of its own descendants (cycle check)
+    for (EntityHandle cursor = parent; cursor.is_valid(); cursor = m_entities[cursor.id]->m_parent)
+    {
+        if (cursor == child)
+        {
+            return false;
+        }
+    }
+
+    EntityHandle current_parent = m_entities[child.id]->m_parent;
+    if (current_parent == parent)
+    {
+        return true;
+    }
+    if (current_parent.is_valid())
+    {
+        auto& siblings = current_parent->m_children;
+        if (auto it = std::find(siblings.begin(), siblings.end(), child); it != siblings.end())
+        {
+            siblings.erase(it);
+        }
     }
 
     m_entities[child.id]->m_parent = parent;
-
-    // update parent
     m_entities[parent.id]->m_children.push_back(child);
 
     return true;

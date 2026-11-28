@@ -16,7 +16,7 @@ public:
     Texture() = default;
     ~Texture();
 
-    bool load(std::string const& path);
+    bool load(std::string const& path, bool srgb = true);
     void load_from_memory(u32 width, u32 height, DXGI_FORMAT format, TextureType type, void* data, char const* debug_name = nullptr);
     void load_from_raw(GraphicsResourceHandle resource, bool create_srv = true, bool create_rtv = true, bool create_uav = true, std::string_view debug_name = "");
 
@@ -42,11 +42,33 @@ private:
     D3D11_TEXTURE2D_DESC m_desc{};
 };
 
-class TextureHandle final : public TCachedResource<Texture, FromFileResourceParameters>
+struct TextureInitParameters
+{
+    std::string path;
+    bool srgb = true;
+
+    std::string to_string() const { return path; }
+};
+
+namespace std
+{
+template <>
+struct hash<TextureInitParameters>
+{
+    std::size_t operator()(TextureInitParameters const& obj) const
+    {
+        u32 h = Hash::fnv1a(obj.path, 0);
+        h = Hash::fnv1a(obj.srgb, h);
+        return std::size_t(h);
+    }
+};
+} // namespace std
+
+class TextureHandle final : public TCachedResource<Texture, TextureInitParameters>
 {
 public:
     TextureHandle() = default;
-    TextureHandle(FromFileResourceParameters params);
+    TextureHandle(TextureInitParameters params);
 
     ~TextureHandle() override = default;
 

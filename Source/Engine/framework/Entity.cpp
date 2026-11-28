@@ -4,22 +4,6 @@
 #include "Component.h"
 #include "core/Math.h"
 
-#ifdef ENABLE_RTTR
-#include <rttr/registration>
-
-RTTR_REGISTRATION
-{
-    using namespace rttr;
-    using namespace Framework;
-
-    registration::class_<Entity>("Entity")(Versioning::version(1))
-        .property("name", &Entity::m_name)
-        .property("position", &Entity::get_pos, &Entity::set_pos)
-        .property("rotation", &Entity::get_rot_euler, &Entity::set_rot_euler)
-        .property("scale", &Entity::get_scale, &Entity::set_scale);
-}
-#endif
-
 using hlslpp::float3;
 using hlslpp::float4;
 using hlslpp::float4x4;
@@ -130,43 +114,9 @@ float4 Entity::get_local_position() const
     return m_pos;
 }
 
-#ifdef ENABLE_RTTR
-Component* Entity::create_component(rttr::type const& t)
-{
-    assert(t.is_derived_from(rttr::type::get<Component>()));
-    rttr::variant obj = t.create();
-    if (obj.can_convert<Component*>())
-    {
-        obj.convert<Component*>();
-    }
-    Component* comp = obj.get_value<Component*>();
-    m_components.push_back(comp);
-
-    comp->on_attach(this);
-
-    return comp;
-}
-#endif
-
 void Entity::add_component(Component* component)
 {
     m_components.push_back(component);
 }
-
-#ifdef ENABLE_RTTR
-Component* Entity::get_component(rttr::type const& t) const
-{
-    for (Component* c : m_components)
-    {
-        rttr::type info = rttr::type::get(*c);
-        if (info == t)
-        {
-            return c;
-        }
-    }
-
-    return nullptr;
-}
-#endif
 
 } // namespace Framework

@@ -70,6 +70,18 @@ public:
 
     virtual void mount(char const* path) = 0;
 
+    virtual std::string const& get_mount_root() const = 0;
+
+    virtual std::string to_resource_path(std::filesystem::path const& path) const = 0;
+
+    virtual bool reveal_in_file_manager(std::filesystem::path const& path) = 0;
+
+    virtual bool open_with_default_app(std::filesystem::path const& path) = 0;
+
+    virtual std::string open_file_dialog(char const* filter = "All Files (*.*)\0*.*\0", char const* initial_dir = nullptr) = 0;
+
+    virtual std::string save_file_dialog(char const* filter = "All Files (*.*)\0*.*\0", char const* default_ext = nullptr, char const* initial_dir = nullptr) = 0;
+
     virtual IFileRef open_file(char const* path, Mode mode, bool binary = false) = 0;
 
     virtual void close_file(IFileRef const& file) = 0;

@@ -14,10 +14,6 @@ public:
 
     void render_tree(Framework::EntityHandle ent);
 
-#ifdef ENABLE_RTTR
-    void render_object(rttr::instance& obj);
-#endif
-
     void RenderOverlay() override;
 
     void RenderViewport() override;

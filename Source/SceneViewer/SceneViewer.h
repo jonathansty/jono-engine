@@ -13,15 +13,11 @@ class SceneViewer final : public AbstractGame
 
 public:
     SceneViewer();
-    SceneViewer(std::string const& path);
     ~SceneViewer();
 
     void configure_engine(EngineCfg& engine_settings) override;
     void configure_game(GameCfg& game_settings) override;
     void on_startup() override;
-
-    void open_scene(const char* path);
-
     void on_shutdown() override;
 
 #if FEATURE_D2D
@@ -31,20 +27,10 @@ public:
     void on_debug_ui() override;
 
 private:
-    void open_file();
-    void rebuild_all_shaders();
-
-    bool load_world(const char* path);
-    void save_world(const char* path);
-
     void swap_model(const char* path);
-
-    // Initial scene path to view
-    std::string m_scene_path;
 
     // World to store our scene data in
     std::shared_ptr<Framework::World> m_world;
-    std::shared_ptr<RenderWorldLight> m_sun_light;
     std::shared_ptr<RenderWorldInstance> m_current_model;
 
     // Orbit camera behaviour

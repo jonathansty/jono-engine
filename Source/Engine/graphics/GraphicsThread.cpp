@@ -22,13 +22,8 @@ GraphicsThread::GraphicsThread()
 
 void GraphicsThread::wait_for_stage(Stage stage)
 {
-    if (stage == m_stage)
-    {
-        return;
-    }
-
     std::unique_lock lock(m_stage_changed_cs);
-    m_stage_changed_cv.wait(lock);
+    m_stage_changed_cv.wait(lock, [this, stage]() { return m_stage == stage; });
 }
 
 void GraphicsThread::change_stage(Stage target_stage)
@@ -58,6 +53,10 @@ void GraphicsThread::run()
     {
         // Wait until the engine has signalled a new frame is ready
         engine->m_signal_main_to_graphics.acquire();
+        if (!is_running())
+        {
+            break;
+        }
         ++frame;
         OPTICK_FRAME_EVENT(Optick::FrameType::GPU);
         OPTICK_TAG("Frame", frame);
@@ -147,6 +146,7 @@ void GraphicsThread::sync()
 
 void GraphicsThread::do_cleanup()
 {
+    m_frame_data.render_world.clear();
     m_vertex_shader = nullptr;
     m_pixel_shader = nullptr;
     m_global_cb = nullptr;

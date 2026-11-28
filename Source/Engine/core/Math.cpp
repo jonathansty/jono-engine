@@ -84,7 +84,7 @@ Frustum Frustum::from_vp(float4x4 const& vp)
 {
     Frustum result{};
 
-    f32 n = -1.0f;
+    f32 n = 0.0f;
     f32 f = 1.0f;
 
     // Calculate the frustum in view space
@@ -144,7 +144,7 @@ FrustumPlane::FrustumPlane(float4 a, float4 b, float4 c, float4 d)
 
     float3 a_vec = hlslpp::normalize(b - a).xyz;
     float3 b_vec = hlslpp::normalize(d - a).xyz;
-    normal = hlslpp::cross(a_vec, b_vec);
+    normal = hlslpp::normalize(hlslpp::cross(a_vec, b_vec));
 
     center = (a + b + c + d) / 4.0f;
 }

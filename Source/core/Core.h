@@ -12,14 +12,6 @@
 #include <commdlg.h>
 #endif // _WIN64
 
-#ifdef ENABLE_RTTR
-#include <rttr/registration>
-#include <rttr/registration_friend>
-#include <rttr/type>
-#else
-#define RTTR_REGISTRATION_FRIEND
-#endif
-
 // Feature Defines used to control compile time behaviour
 // #define FEATURE_D2D    true    // Flag to control if D2D can be used or not
 // #define FEATURE_XAUDIO true    // Flag to control if XAudio can be used or not
@@ -50,7 +42,6 @@
 
 #include <fmt/core.h>
 #include <fmt/format.h>
-#include <fmt/ostream.h>
 #include <fmt/printf.h>
 #include <fmt/xchar.h>
 

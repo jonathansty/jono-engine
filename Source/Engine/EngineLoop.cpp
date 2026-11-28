@@ -24,9 +24,20 @@ int EngineLoop::run(Cli::CommandLine cmd_line)
     GlobalContext* ctx = get_global_context();
     ctx->m_type_manager = TypeManager::instance();
 
-    // Construct the game from type
-    AbstractGame* raw_game = ctx->m_type_manager->create_object<AbstractGame>(m_game_type);
-    m_engine->m_game = std::unique_ptr<AbstractGame>(raw_game);
+    // Construct the game from type (optional when running Editor standalone)
+    if (!m_game_type.empty())
+    {
+        AbstractGame* raw_game = ctx->m_type_manager->create_object<AbstractGame>(m_game_type);
+        ASSERTMSG(raw_game != nullptr, "Failed to create game object for type '{}'", m_game_type);
+        m_engine->m_game = std::unique_ptr<AbstractGame>(raw_game);
+        ctx->m_game = raw_game;
+    }
+
+    if (m_editor_host)
+    {
+        m_engine->set_editor_host(std::move(m_editor_host));
+    }
+
     m_engine->m_command_line = cmd_line;
 
     startup();
@@ -84,9 +95,14 @@ void EngineLoop::shutdown()
 
 EngineLoop::EngineLoop(char const* game_type)
   : m_engine(nullptr)
-  , m_game_type(game_type)
+  , m_game_type(game_type ? game_type : "")
   , m_is_running(false)
 {
+}
+
+void EngineLoop::set_editor_host(std::unique_ptr<IEditorHost> editor_host)
+{
+    m_editor_host = std::move(editor_host);
 }
 
 EngineLoop::EngineLoop()

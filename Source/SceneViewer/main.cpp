@@ -6,6 +6,7 @@
 #include "Memory.h"
 
 #include "Graphics/ShaderCompiler.h"
+#include "Editor/EditorHost.h"
 #include "EngineLoop.h"
 
 #define USE_ENGINE_LOOP
@@ -15,6 +16,7 @@ int main(int argcs, char** argvs)
 #ifdef USE_ENGINE_LOOP
     const char* c_game_type = "/Types/Games/SceneViewer";
     EngineLoop engine(c_game_type);
+    engine.set_editor_host(std::make_unique<EditorHost>(""));
 
     Cli::CommandLine cmd = Cli::parse(argvs, argcs);
     return engine.run(cmd);

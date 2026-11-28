@@ -32,18 +32,15 @@ void VisibilityManager::run(VisibilityParams const& params)
             // Do visibility check
             Math::AABB box = inst->m_model->get()->get_bounding_box();
 
-            // #TODO: Technically this is *correct* but for some reason instances still get culled to early on the left of the frustum
-            float3 radius = box.size() / 2.0f;
-
-            // For now just do position checking of the instance
-            float3 inst_position = inst->m_transform._41_42_43;
-            float3 bounding_box_center = inst->m_model->get()->get_bounding_box().center();
-            inst_position += bounding_box_center;
-
-            radius = hlslpp::mul(inst->m_transform, float4(radius, 0.0f)).xyz;
+            float3 half_extents = box.size() * 0.5f;
+            float3 world_center = hlslpp::mul(float4(box.center(), 1.0f), inst->m_transform).xyz;
+            float3 axis_x = hlslpp::mul(float4(half_extents.x, 0.0f, 0.0f, 0.0f), inst->m_transform).xyz;
+            float3 axis_y = hlslpp::mul(float4(0.0f, half_extents.y, 0.0f, 0.0f), inst->m_transform).xyz;
+            float3 axis_z = hlslpp::mul(float4(0.0f, 0.0f, half_extents.z, 0.0f), inst->m_transform).xyz;
+            f32 world_radius = hlslpp::length(hlslpp::abs(axis_x) + hlslpp::abs(axis_y) + hlslpp::abs(axis_z));
 
             // Do visibility test against the frustum using a sphere.
-            is_visible = Math::test_frustum_sphere(params.frustum[f], inst_position, radius.x);
+            is_visible = Math::test_frustum_sphere(params.frustum[f], world_center, world_radius);
 
             if (Graphics::RendererDebugTool::s_force_all_visible)
             {

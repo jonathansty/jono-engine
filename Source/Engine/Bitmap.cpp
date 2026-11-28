@@ -27,7 +27,7 @@ unique_ptr<Bitmap> Bitmap::load(string const& filename)
     auto bmp = make_unique<Bitmap>();
     bmp->m_file_name = path;
 
-    FromFileResourceParameters params{ path };
+    TextureInitParameters params{ path, true };
     bmp->m_resource = ResourceLoader::instance()->load<TextureHandle>(params, false, true);
 
     // for now we don't support async bitmap loading and we assume in our rendering that bitmaps are always loaded and ready to render

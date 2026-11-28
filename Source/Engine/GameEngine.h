@@ -19,6 +19,7 @@
 #include "graphics/Renderer.h"
 #include "Debug/MetricsOverlay.h"
 #include "Debug/OverlayManager.h"
+#include "EditorHost.h"
 #include <semaphore>
 #include "core/SmartPtr.h"
 
@@ -30,6 +31,7 @@ class XAudioSystem;
 class PrecisionTimer;
 class b2World;
 class ContactListener;
+class SceneManager;
 struct ImVec2;
 struct SDL_Window;
 
@@ -109,6 +111,7 @@ public:
 
     // The overlay manager manages all active IMGUI debug overlays
     std::shared_ptr<OverlayManager> const& get_overlay_manager() const;
+    MetricsOverlay const* get_metrics_overlay() const { return m_metrics_overlay; }
 
     // Enables/disables physics simulation stepping.
     void set_physics_step(bool enabled);
@@ -125,18 +128,34 @@ public:
     // Returns the current game world
     std::shared_ptr<Framework::World> get_world() const { return m_world; }
 
+    // Returns the scene manager
+    SceneManager* get_scene_manager() const { return m_scene_manager.get(); }
+
+    // Reloads all compiled shaders and rebinds material resources
+    void reload_all_shaders();
+
     enum class BuildMenuOrder
     {
         First,
         Last
     };
     void set_build_menu_callback(std::function<void(BuildMenuOrder)> fn) { m_build_menu = std::move(fn); }
+    void invoke_game_menu_callback(BuildMenuOrder order) const;
 
     IDWriteFactory* get_dwrite_factory() const { return m_renderer->get_raw_dwrite_factory(); }
 
     SDL_Window* get_window() const;
 
     ImGuiID get_property_dock_id() const { return m_property_dock_id; }
+    void set_property_dock_id(ImGuiID id) { m_property_dock_id = id; }
+
+    void set_editor_host(std::unique_ptr<IEditorHost> editor_host);
+    IEditorHost* get_editor_host() const { return m_editor_host.get(); }
+
+    void update_viewport_layout(u32 x, u32 y, u32 width, u32 height, float2 screen_pos, bool focused);
+    ImTextureID get_viewport_texture_id(ImVec2& out_max_uv) const;
+
+    ImTextureID get_imgui_texture_id(GraphicsResourceHandle srv) const;
 
 private:
     // Sets the current game implementation
@@ -165,12 +184,6 @@ private:
 
     void sync();
 
-    void build_editor_ui();
-    void build_debug_log_ui(ImGuiID* dock_id = nullptr);
-    void build_viewport_ui(ImGuiID* dock_id = nullptr);
-    void build_content_browser_ui(ImGuiID* dock_id = nullptr);
-    void build_menu_bar_ui();
-
     // Callback for applications to create custom menu
     std::function<void(BuildMenuOrder)> m_build_menu;
 
@@ -197,6 +210,8 @@ private:
     s32 m_window_height = 0;
 
     // Viewport properties
+    u32 m_viewport_x = 0;
+    u32 m_viewport_y = 0;
     u32 m_viewport_width = 0;
     u32 m_viewport_height = 0;
     float2 m_viewport_pos{};
@@ -271,6 +286,9 @@ private:
     bool m_show_entity_editor = false;
 
     SharedPtr<Graphics::Renderer> m_renderer;
+
+    std::unique_ptr<IEditorHost> m_editor_host;
+    std::unique_ptr<SceneManager> m_scene_manager;
 
     friend class MetricsOverlay;
     friend class EngineLoop;

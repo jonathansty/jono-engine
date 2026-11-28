@@ -197,13 +197,6 @@ void PathFindingGame::on_paint_2d(Graphics::D2DRenderContext& ctx)
     ctx.fill_ellipse(0, -60, 45, 45);
 }
 
-void rebuild_shaders()
-{
-    using namespace Graphics;
-
-    ShaderCache::instance()->reload_all();
-}
-
 void PathFindingGame::on_update(f64 delta_time)
 {
     JONO_EVENT();
@@ -268,7 +261,7 @@ void PathFindingGame::on_update(f64 delta_time)
 
         if (input->is_key_pressed(KeyCode::R) && input->is_key_down(KeyCode::LControl))
         {
-            rebuild_shaders();
+            GameEngine::instance()->reload_all_shaders();
         }
     }
 

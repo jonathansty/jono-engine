@@ -101,7 +101,8 @@ bool MaterialHandle::load(enki::ITaskSet* parent)
             }
             else
             {
-                TextureHandle res = *ResourceLoader::instance()->load<TextureHandle>({ paths[i] }, true);
+                bool is_srgb = (texture_type == MaterialInitParameters::TextureType::Albedo || texture_type == MaterialInitParameters::TextureType::Emissive);
+                TextureHandle res = *ResourceLoader::instance()->load<TextureHandle>({ paths[i], is_srgb }, true);
                 m_resource->m_textures.push_back(res);
             }
         }

@@ -13,8 +13,6 @@ using hlslpp::quaternion;
 
 class SimpleMovement2D final : public Framework::Component
 {
-    // RTTR_ENABLE(Framework::Component);
-
 public:
     SimpleMovement2D();
 
@@ -36,8 +34,6 @@ public:
 
 class SimpleMovement3D final : public Framework::Component
 {
-    // RTTR_ENABLE(Framework::Component);
-
 public:
     SimpleMovement3D() = default;
 
@@ -65,8 +61,6 @@ public:
 #if FEATURE_D2D
 class BitmapComponent final : public Framework::Component
 {
-    // RTTR_ENABLE(Framework::Component);
-
 public:
     BitmapComponent()
       : Component()
@@ -93,8 +87,6 @@ public:
 
 class ModelComponent final : public Framework::Component
 {
-    // RTTR_ENABLE(Framework::Component);
-
 public:
     using Entity = Framework::Entity;
 
@@ -117,15 +109,12 @@ private:
 
 class LightComponent final : public Framework::Component
 {
-    // RTTR_ENABLE(Framework::Component);
-    // RTTR_REGISTRATION_FRIEND;
-
 public:
     using Entity = Framework::Entity;
 
     LightComponent()
-      : m_color({ float3(0.0, 0.0, 0.0) })
-      , m_intensity(0.0)
+      : m_color(float3(0.0f, 0.0f, 0.0f))
+      , m_intensity(0.0f)
     {
     }
 
@@ -134,15 +123,12 @@ public:
     hlslpp::float3 get_color() { return m_color; }
 
 private:
-    Helpers::WrapperFloat3 m_color;
+    hlslpp::float3 m_color;
     float m_intensity;
 };
 
 class CameraComponent final : public Framework::Component
 {
-    // RTTR_ENABLE(Framework::Component);
-    // RTTR_REGISTRATION_FRIEND;
-
 public:
     using Entity = Framework::Entity;
 

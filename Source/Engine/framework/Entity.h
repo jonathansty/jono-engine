@@ -4,20 +4,6 @@
 
 #include "framework/World.h"
 
-#ifdef ENABLE_RTTR
-// Component versioning helper
-#include <rttr/registration>
-struct Versioning
-{
-    static rttr::detail::metadata version(u32 id)
-    {
-        return rttr::detail::metadata(Versioning::get_key(), id);
-    }
-
-    static char const* get_key() { return "version"; }
-};
-#endif
-
 namespace Framework
 {
 
@@ -26,9 +12,6 @@ class Component;
 
 class ENGINE_API Entity
 {
-#ifdef ENABLE_RTTR
-    RTTR_REGISTRATION_FRIEND;
-#endif
     friend class World;
     friend class EntityDebugOverlay;
 
@@ -43,22 +26,12 @@ public:
     // #TODO: This should be managed by systems instead
     virtual void update(f32 dt);
 
-// Create a component from a type
-#ifdef ENABLE_RTTR
-    Component* create_component(rttr::type const& t);
-
-    Component* get_component(rttr::type const& t) const;
-#endif
-
     template <typename T, typename... Args>
     T* create_component(Args... args);
 
     void add_component(Component* component);
 
     std::vector<Component*> get_components() const { return m_components; }
-
-    template <typename T>
-    T* get_component() const;
 
     void set_local_position(float4 pos);
     void set_local_position(float3 pos);
@@ -71,6 +44,7 @@ public:
     void set_rotation(hlslpp::quaternion quat);
 
     hlslpp::quaternion const& get_rotation() const { return m_rot; }
+    hlslpp::float3 const& get_local_scale() const { return m_scale; }
 
     hlslpp::float4 get_local_position() const;
     hlslpp::float4 get_world_position() const;
@@ -89,38 +63,9 @@ public:
 
     Identifier64 get_id() const { return m_id; }
     EntityHandle get_parent() const { return m_parent; }
+    std::vector<EntityHandle> const& get_children() const { return m_children; }
 
 protected:
-    WrapperFloat4 get_pos() const
-    {
-        return { m_pos };
-    }
-
-    void set_pos(WrapperFloat4 pos)
-    {
-        m_pos = pos;
-    }
-
-    WrapperFloat3 get_scale() const
-    {
-        return { m_scale };
-    }
-
-    void set_scale(WrapperFloat3 v)
-    {
-        m_scale = v;
-    }
-
-    WrapperQuat get_rot_euler() const
-    {
-        return { m_rot };
-    }
-
-    void set_rot_euler(WrapperQuat v)
-    {
-        m_rot = v.value;
-    }
-
     std::string m_name;
     Identifier64 m_id;
     EntityHandle m_parent;
@@ -143,14 +88,5 @@ T* Entity::create_component(Args... args)
 
     return comp;
 }
-
-#ifdef ENABLE_RTTR
-template <typename T>
-T* Entity::get_component() const
-{
-    rttr::type const& info = rttr::type::get<T>();
-    return static_cast<T*>(get_component(info));
-}
-#endif
 
 } // namespace Framework

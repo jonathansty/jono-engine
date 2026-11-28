@@ -84,17 +84,6 @@ public:
 
     Entity* get_entity(EntityHandle const& id) const;
 
-#ifdef ENABLE_RTTR
-    template <typename T>
-    T* find_first_component() const
-    {
-        auto t = rttr::type::get<T>();
-        return reinterpret_cast<T*>(find_first_component(t));
-    }
-
-    Component* find_first_component(rttr::type const& info) const;
-#endif
-
     bool remove_entity(EntityHandle const& handle);
 
     void clear();

@@ -24,7 +24,7 @@ static void create_rss(CD3D11_RASTERIZER_DESC const& rs_desc, RasterizerState st
 static void create_ss(CD3D11_SAMPLER_DESC const& ss_desc, SamplerState state);
 static void create_bs(CD3D11_BLEND_DESC const& bs_desc, BlendState state);
 
-bool g_enable_shadow_rendering = false; // Disabled for now because it's pretty broken :(
+bool g_enable_shadow_rendering = true;
 bool g_enable_csm0 = true;
 bool g_enable_csm1 = true;
 bool g_enable_csm2 = true;

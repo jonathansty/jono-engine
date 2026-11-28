@@ -1,7 +1,4 @@
 #pragma once
-#ifdef ENABLE_RTTR
-#include <rttr/registration>
-#endif
 
 namespace Framework
 {
@@ -10,13 +7,10 @@ class EntityDebugOverlay;
 
 class ENGINE_API Component
 {
+    CLASS_BASE(Component)
+
     friend class World;
     friend class EntityDebugOverlay;
-
-#ifdef ENABLE_RTTR
-    RTTR_REGISTRATION_FRIEND
-    RTTR_ENABLE()
-#endif
 
 public:
     Component();
@@ -29,9 +23,12 @@ public:
     virtual void render() {}
 
     bool is_active() const { return m_active; }
+    void set_active(bool active) { m_active = active; }
     Entity* get_entity() const { return m_parent; }
 
-private:
+    static void register_fields(TypeBuilder<Component>& builder);
+
+protected:
     bool m_active = true;
     Entity* m_parent = nullptr;
 };

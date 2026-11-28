@@ -66,23 +66,22 @@ float3 Fd_Lambert() {
 	return 1.0f / PI;
 }
 
-float3 F_CookTorrence(float NoH, float NoV, float NoL, float LoH, float VoH, float3 ReflectedView, in Material material)
+float3 F_CookTorrence(float NoH, float NoV, float NoL, float VoH, in Material material, out float3 outF)
 {
-	// perceptually linear roughness to roughness (see parameterization)
-	float r2 = material.roughness * material.roughness;
-	r2 = max(r2, 0.0001f);
+	// Perceptually linear roughness to alpha
+	float roughness = max(material.roughness, 0.045f);
+	float a = roughness * roughness;
 
-	float  D = D_GGX(NoH, r2);
-	return D;
-	
-	float  k = pow(r2 + 1, 2) / 8.0;
-	float  G = G_Smith(NoV, NoL, k);
-	
-	float3 reflectance2 = material.F0 * material.F0;
-	float3 f0 = 0.16 * reflectance2 * (1.0 - material.metalness) + material.albedo * material.metalness;
+	float D = D_GGX(NoH, a);
 
+	float k = ((roughness + 1.0f) * (roughness + 1.0f)) / 8.0f;
+	float G = G_Smith(NoV, NoL, k);
+
+	float3 f0 = lerp(material.F0, material.albedo, material.metalness);
 	float3 F = F_Schlick(VoH, f0);
-	return (D*F*G) * rcp(max(4.0*NoV*NoL, 1.0));
+	outF = F;
+
+	return (D * F * G) * rcp(max(4.0f * NoV * NoL, 0.0001f));
 }
 // FILAMENT end
 
@@ -90,32 +89,24 @@ float3 LightingModel_BRDF(in Material material, float3 v, float3 l, float3 n)
 {
 	float3 h = normalize(v + l);
 
-	float NoV = clamp(dot(n, v), 0.0, 1.0);
-	float NoL = clamp(dot(n, l), 0.0, 1.0);
-	float NoH = clamp(dot(n, h), 0.0, 1.0);
-	float LoH = clamp(dot(l, h), 0.0, 1.0);
-	float VoH = clamp(dot(v, h), 0.0, 1.0);
+	float NoV = clamp(dot(n, v), 0.0001f, 1.0f);
+	float NoL = saturate(dot(n, l));
+	float NoH = saturate(dot(n, h));
+	float VoH = saturate(dot(v, h));
 
-	float3 ReflectedView = reflect(-v, n);
+	if (NoL <= 0.0f)
+	{
+		return float3(0.0f, 0.0f, 0.0f);
+	}
 
-	// Diffuse BRDF
-	float3 diffuseColor = (1.0 - material.metalness) * material.albedo;
+	float3 F;
+	float3 Fr = F_CookTorrence(NoH, NoV, NoL, VoH, material, F);
 
- #if 0
-	float level = lerp(6,10, material.roughness);
-	float3 irradiance = g_cube.SampleLevel(g_all_linear_sampler, ReflectedView, level).rgb;
-#endif
+	// Energy-conserving diffuse BRDF
+	float3 kD = (1.0f - F) * (1.0f - material.metalness);
+	float3 Fd = kD * material.albedo * Fd_Lambert();
 
-	float3 Fd = diffuseColor * Fd_Lambert();
-	float3 Fr = F_CookTorrence(NoH, NoV, NoL, LoH, VoH, ReflectedView, material);
-	float3 color =  Fr + Fd;
-
-	color *= NoL * material.ao;
-
-	float3 ambient  = float3(0.002f,0.002f,0.002f);
-	color = color *NoL + (1.0f - NoL) * ambient;
-
-	return color;
+	return (Fd + Fr) * NoL;
 }
 
 float3 LightingModel_Phong(Material material, float3 view, float3 light,float3 light_colour, float3 normal)
@@ -167,7 +158,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		normal.xyz
 	);
 
-	normal = normalize(mul(float4(material.tangentNormal,0.0f), tbn)).xyz;
+	normal = normalize(mul(material.tangentNormal, tbn));
 #endif
 
 	// View vector is different dependent on the pixel that is being processed!
@@ -181,8 +172,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		float3 light = -normalize(g_Lights[i].direction);
 		float3 light_colour = g_Lights[i].colour;
 
-		float4 proj_pos = mul(WorldViewProjection, vout.worldPosition);
-		float4 shadow = compute_shadow(vout.worldPosition, vout.viewPosition, proj_pos, g_Lights[i], normal);
+		float4 shadow = compute_shadow(vout.worldPosition, vout.viewPosition, g_Lights[i], normal);
 	#ifdef DEBUG_SHADOW
 		final_colour = shadow;
 		continue;
@@ -258,7 +248,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		}
 
 		float3 n = normal;
-		if(light.flags == LIGHT_TYPE_SPOT)
+		if((light.flags & LIGHT_TYPE_SPOT) != 0)
 		{
 			float theta = dot(-l, light.direction);
 			float cone = light.cone;
@@ -270,7 +260,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 				final_colour += (LightingModel_BRDF(material, view, l, normal) * intensity * light.color);
 			}
 		}
-		else if(light.flags == LIGHT_TYPE_POINT)
+		else if((light.flags & LIGHT_TYPE_POINT) != 0)
 		{
 			float NoL = saturate(dot(n,l));
 			
@@ -282,6 +272,10 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 			final_colour += (attenuation * LightingModel_BRDF(material, view, l, normal) * light.color);
 		}
 	}
+
+#if LIGHTING_MODEL == LIGHTING_MODEL_PBR
+	final_colour += g_Ambient.ambient.rgb * material.albedo * material.ao;
+#endif
 
 	return float4((final_colour), 1.0);
 }

@@ -3,15 +3,27 @@ DependenciesRoot = "External/"
 LibAssimp = {
     Name = "assimp",
     Path = DependenciesRoot .. "assimp/",
-    Includes = DependenciesRoot .. "assimp/binaries/include",
-    LibDirs = DependenciesRoot .. "assimp/binaries/lib",
-    Library = "assimp-vc143-mt"
+    Includes = {
+        DependenciesRoot .. "assimp/include",
+        "build/assimp/x64/include"
+    },
+    DebugLibDirs = {
+        "build/assimp/x64/lib/Debug",
+        "build/assimp/x64/contrib/zlib/Debug"
+    },
+    ReleaseLibDirs = {
+        "build/assimp/x64/lib/Release",
+        "build/assimp/x64/contrib/zlib/Release"
+    },
+    DebugLibrary = { "assimp-vc143-mtd", "zlibstaticd" },
+    ReleaseLibrary = { "assimp-vc143-mt", "zlibstatic" }
 }
 
 LibImPlot = {
     Name = "implot",
     Path = DependenciesRoot .. "implot/",
     Includes = DependenciesRoot .. "implot/",
+    Library = "implot",
     Files = {
         DependenciesRoot .. "implot/implot.h",
         DependenciesRoot .. "implot/implot.cpp",
@@ -24,10 +36,16 @@ LibImPlot = {
 LibImgui = {
     Name = "imgui",
     Path = DependenciesRoot .. "imgui/",
-    Includes = DependenciesRoot .. "imgui/",
+    Includes = {
+        DependenciesRoot .. "imgui/",
+        DependenciesRoot .. "SDL2/SDL2-2.24.1/include",
+        DependenciesRoot .. "SDL2/SDL2-2.24.1/include/SDL2"
+    },
+    Library = "imgui",
     Files = {
         DependenciesRoot .. "imgui/imgui.h",
         DependenciesRoot .. "imgui/imgui.cpp",
+        DependenciesRoot .. "imgui/imgui_demo.cpp",
         DependenciesRoot .. "imgui/imgui_draw.cpp",
         DependenciesRoot .. "imgui/imgui_internal.h",
         DependenciesRoot .. "imgui/imgui_tables.cpp",
@@ -40,34 +58,60 @@ LibImgui = {
         DependenciesRoot .. "imgui/misc/debuggers/imgui.natvis",
         DependenciesRoot .. "imgui/backends/imgui_impl_dx11.h",
         DependenciesRoot .. "imgui/backends/imgui_impl_dx11.cpp",
-        DependenciesRoot .. "imgui/backends/imgui_impl_win32.cpp",
-        DependenciesRoot .. "imgui/backends/imgui_impl_win32.h"
+        DependenciesRoot .. "imgui/backends/imgui_impl_sdl.h",
+        DependenciesRoot .. "imgui/backends/imgui_impl_sdl.cpp",
+        DependenciesRoot .. "imgui/backends/imgui_impl_win32.h",
+        DependenciesRoot .. "imgui/backends/imgui_impl_win32.cpp"
     }
 }
 
 LibSDL2 = {
     Name = "SDL2",
     Path = DependenciesRoot .. "SDL2/SDL2-2.24.1/",
-    Includes = DependenciesRoot .. "SDL2/SDL2-2.24.1/include",
-    LibDirs = DependenciesRoot .. "SDL2/SDL2-2.24.1/lib/x64"
+    Includes = {
+        DependenciesRoot .. "SDL2/SDL2-2.24.1/include",
+        DependenciesRoot .. "SDL2/SDL2-2.24.1/include/SDL2"
+    },
+    LibDirs = DependenciesRoot .. "SDL2/SDL2-2.24.1/lib/x64",
+    -- SDL2main provides the real main() that calls our SDL_main (SDL.h renames main)
+    Library = { "SDL2", "SDL2main" },
+    RuntimeFiles = { DependenciesRoot .. "SDL2/SDL2-2.24.1/lib/x64/SDL2.dll" }
 }
+
 LibHlslpp = {
     Name = "hlslpp",
     Path = DependenciesRoot .. "hlslpp/",
     Includes = DependenciesRoot .. "hlslpp/include",
 }
 
+LibRapidYaml = {
+    Name = "rapidyaml",
+    Path = DependenciesRoot .. "rapidyaml/",
+    Includes = DependenciesRoot .. "rapidyaml/",
+}
+
 LibBox2D = {
     Name = "box2d",
     Path = DependenciesRoot .. "box2d/",
-    LibDirs = DependenciesRoot .. "box2d/bin",
     Includes = DependenciesRoot .. "box2d/include",
+    DebugLibDirs = DependenciesRoot .. "box2d/build/bin/Debug",
+    ReleaseLibDirs = {
+        DependenciesRoot .. "box2d/build/bin/Release",
+        DependenciesRoot .. "box2d/bin"
+    },
+    Library = "box2d"
 }
+
 LibFmt = {
     Name = "fmt",
     Path = DependenciesRoot .. "fmt/",
     Includes = DependenciesRoot .. "fmt/include",
+    DebugLibDirs = "build/fmt/x64/Debug",
+    ReleaseLibDirs = "build/fmt/x64/Release",
+    DebugLibrary = "fmtd",
+    ReleaseLibrary = "fmt"
 }
+
 LibEnkiTS = {
     Name = "EnkiTS",
     Library = "EnkiTS",
@@ -83,6 +127,8 @@ LibOptick = {
     Name = "Optick",
     Path = DependenciesRoot .. "Optick/",
     Includes = DependenciesRoot .. "Optick/include",
+    Library = "Optick",
+    Defines = { "OPTICK_ENABLE_GPU=0", "OPTICK_ENABLE_GPU_D3D12=0" },
     Files = {
         DependenciesRoot .. "Optick/src/**.h",
         DependenciesRoot .. "Optick/src/**.cpp"
@@ -93,33 +139,74 @@ LibDirectXTK = {
     Name = "DirectXTK",
     Path = DependenciesRoot .. "DirectXTK/",
     Includes = DependenciesRoot .. "DirectXTK/Inc",
-    LibDirs = DependenciesRoot .. "DirectXTK/Bin/Desktop_2022/x64/Release",
+    DebugLibDirs = DependenciesRoot .. "DirectXTK/Bin/Desktop_2022/x64/Debug",
+    ReleaseLibDirs = DependenciesRoot .. "DirectXTK/Bin/Desktop_2022/x64/Release",
     Library = "DirectXTK"
 }
 
 function LinkLibrary(Library)
-    includedirs { Library.Includes }
-    libdirs { Library.LibDirs }
+    if Library.Includes ~= nil then
+        includedirs { Library.Includes }
+    end
+    if Library.LibDirs ~= nil then
+        libdirs { Library.LibDirs }
+    end
+    if Library.Defines ~= nil then
+        defines { Library.Defines }
+    end
     if Library.Library ~= nil then
         links { Library.Library }
     end
+
+    filter "configurations:Debug"
+        if Library.DebugLibDirs ~= nil then
+            libdirs { Library.DebugLibDirs }
+        end
+        if Library.DebugLibrary ~= nil then
+            links { Library.DebugLibrary }
+        end
+
+    filter "configurations:Release"
+        if Library.ReleaseLibDirs ~= nil then
+            libdirs { Library.ReleaseLibDirs }
+        end
+        if Library.ReleaseLibrary ~= nil then
+            links { Library.ReleaseLibrary }
+        end
+
+    filter {}
 end
 
 function AddLibraryIncludes(Library)
-    includedirs 
-    { 
-        Library.Includes
-    }
+    if Library.Includes ~= nil then
+        includedirs { Library.Includes }
+    end
+    if Library.Defines ~= nil then
+        defines { Library.Defines }
+    end
 end
 
 function LibraryProject(Library)
     project(Library.Name)
+        location (ProjectsDir or "build/projects")
         kind "StaticLib"
-        language "C++"  
-        targetdir "bin/%{prj.name}/%{cfg.buildcfg}"
-        files 
-        { 
-            Library.Files
-        }
+        language "C++"
+        warnings "Off"
+        files { Library.Files }
         includedirs { Library.Includes }
+        defines { Library.Defines }
+        filter {}
+end
+
+-- Windows SDK libs needed by D3D11/DXGI/D2D/Media Foundation code (mirrors Sharpmake's LibraryFiles)
+WindowsSystemLibs = {
+    "dxgi", "d2d1", "WindowsCodecs", "dwrite", "d3d11", "d3dcompiler",
+    "Propsys", "mfplat", "mfreadwrite", "mfuuid", "XAudio2", "dxguid", "Winmm"
+}
+
+-- Copies a library's runtime DLLs next to the target executable
+function CopyRuntimeFiles(Library)
+    for _, file in ipairs(Library.RuntimeFiles or {}) do
+        postbuildcommands { "{COPYFILE} \"%{wks.location}/../" .. file .. "\" \"%{cfg.targetdir}\"" }
+    end
 end

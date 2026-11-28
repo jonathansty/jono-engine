@@ -18,6 +18,7 @@ public:
     virtual ~TSingleton() = default;
 
     static T* instance();
+    static bool is_created() { return s_obj != nullptr; }
 
     static void create();
     static void shutdown();

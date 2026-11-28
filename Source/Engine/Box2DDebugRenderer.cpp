@@ -52,7 +52,7 @@ void Box2DDebugRenderer::DrawCircle(b2Vec2 const& center, float radius, b2Color 
 
     m_context->set_world_matrix(m_mat_scale);
     m_context->set_color(m_color);
-    m_context->draw_ellipse(float2(center.x, center.y), radius, radius, (double)1.0 / (double)PhysicsActor::c_scale);
+    m_context->draw_ellipse(float2(center.x, center.y), radius, radius, 1.0f / static_cast<f32>(PhysicsActor::c_scale));
 }
 
 /// Draw a solid circle.
@@ -73,7 +73,7 @@ void Box2DDebugRenderer::DrawSegment(b2Vec2 const& p1, b2Vec2 const& p2, b2Color
 
     m_context->set_world_matrix(m_mat_scale);
     m_context->set_color(m_color);
-    m_context->draw_line(float2(p1.x, p1.y), float2(p2.x, p2.y), (double)1.0 / (double)PhysicsActor::c_scale);
+    m_context->draw_line(float2(p1.x, p1.y), float2(p2.x, p2.y), 1.0f / static_cast<f32>(PhysicsActor::c_scale));
 }
 
 /// Draw a transform. Choose your own length scale.
@@ -83,19 +83,20 @@ void Box2DDebugRenderer::DrawTransform(b2Transform const& xf)
     m_context->set_world_matrix(m_mat_scale);
     m_context->set_color(m_color);
     // the position
+    f32 const inv_scale = 1.0f / static_cast<f32>(PhysicsActor::c_scale);
     m_context->set_color(MK_COLOR(0, 0, 0, 255));
-    m_context->draw_ellipse(float2(xf.p.x, xf.p.y), (double)2.0 / (double)PhysicsActor::c_scale, (double)2.0 / (double)PhysicsActor::c_scale, (double)1.0 / (double)PhysicsActor::c_scale);
+    m_context->draw_ellipse(float2(xf.p.x, xf.p.y), 2.0f * inv_scale, 2.0f * inv_scale, inv_scale);
     // the x axis
     float2 x(xf.q.GetXAxis().x, xf.q.GetXAxis().y);
-    x = x / (float)PhysicsActor::c_scale * 20.0f;
+    x = x * inv_scale * 20.0f;
     m_context->set_color(MK_COLOR(255, 0, 187, 255));
-    m_context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + x, (double)1.0 / (double)PhysicsActor::c_scale);
+    m_context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + x, inv_scale);
 
     // the y axis
     float2 y(xf.q.GetYAxis().x, xf.q.GetYAxis().y);
-    y = y / (float)PhysicsActor::c_scale * 20.0f;
+    y = y * inv_scale * 20.0f;
     m_context->set_color(MK_COLOR(0, 255, 187, 255));
-    m_context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + y, (double)1.0 / (double)PhysicsActor::c_scale);
+    m_context->draw_line(float2(xf.p.x, xf.p.y), float2(xf.p.x, xf.p.y) + y, inv_scale);
 }
 
 void Box2DDebugRenderer::DrawPoint(b2Vec2 const& pos, float size, b2Color const& color)

@@ -132,21 +132,35 @@ CLI_API void Cli::set(CommandLine const& cmd_line)
 
 bool Cli::get_string(CommandLine const& cmd_args, std::string const& arg, std::string& val)
 {
-    auto argument = get_arg(cmd_args, arg);
+    std::string const dashed = "--" + arg;
+    std::string const dashed_eq = dashed + "=";
+    std::string const plain_eq = arg + "=";
 
-    // Empty argument means we haven't found it in our command line.
-    if (argument.empty())
+    for (size_t i = 0; i < cmd_args.size(); ++i)
     {
-        return false;
+        std::string const& tok = cmd_args[i];
+        if (tok == dashed || tok == arg)
+        {
+            if (i + 1 < cmd_args.size())
+            {
+                val = cmd_args[i + 1];
+                return true;
+            }
+            return false;
+        }
+        if (tok.rfind(dashed_eq, 0) == 0)
+        {
+            val = tok.substr(dashed_eq.size());
+            return true;
+        }
+        if (tok.rfind(plain_eq, 0) == 0)
+        {
+            val = tok.substr(plain_eq.size());
+            return true;
+        }
     }
 
-    std::string_view lhs;
-    std::string_view rhs;
-    Helpers::split_string(argument, "=", lhs, rhs);
-
-    val = rhs;
-
-    return true;
+    return false;
 }
 
 void Helpers::split_string(std::string_view const& in, std::string_view const& delim, std::string_view& lhs, std::string_view& rhs)
