@@ -7,33 +7,33 @@
 //---------------------------
 // Font methods
 //---------------------------
-Font::Font(IDWriteTextFormat* text_format_ptr)
-  : m_text_format_ptr(text_format_ptr)
+Font::Font(IDWriteTextFormat* text_format)
+  : m_text_format(text_format)
 {
 }
 
 Font::Font(string const& font_name, float size)
 {
     std::wstring str(font_name.begin(), font_name.end());
-    LoadTextFormat(str.c_str(), size);
+    load_text_format(str.c_str(), size);
 }
 
 Font::~Font(void)
 {
-    m_text_format_ptr->Release();
+    m_text_format->Release();
 }
 
-void Font::LoadTextFormat(wchar_t const* font_name, float size)
+void Font::load_text_format(wchar_t const* font_name, float size)
 {
     HRESULT hr;
     // Create a DirectWrite text format object.
-    hr = GameEngine::instance()->get_dwrite_factory()->CreateTextFormat(font_name, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &m_text_format_ptr);
+    hr = GameEngine::instance()->get_dwrite_factory()->CreateTextFormat(font_name, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &m_text_format);
 
     if (SUCCEEDED(hr))
     {
         // align left and top the text horizontally and vertically.
-        m_text_format_ptr->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-        m_text_format_ptr->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
     }
     else
     {
@@ -42,37 +42,37 @@ void Font::LoadTextFormat(wchar_t const* font_name, float size)
     }
 }
 
-IDWriteTextFormat* Font::GetTextFormat() const
+IDWriteTextFormat* Font::get_text_format() const
 {
-    return m_text_format_ptr;
+    return m_text_format;
 }
 
-void Font::SetAlignHLeft()
+void Font::set_align_h_left()
 {
-    m_text_format_ptr->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
 }
 
-void Font::SetAlignHCenter()
+void Font::set_align_h_center()
 {
-    m_text_format_ptr->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
-void Font::SetAlignHRight()
+void Font::set_align_h_right()
 {
-    m_text_format_ptr->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
 }
 
-void Font::SetAlignVTop()
+void Font::set_align_v_top()
 {
-    m_text_format_ptr->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
 }
 
-void Font::SetAlignVCenter()
+void Font::set_align_v_center()
 {
-    m_text_format_ptr->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
 }
 
-void Font::SetAlignVBottom()
+void Font::set_align_v_bottom()
 {
-    m_text_format_ptr->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_FAR);
+    m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_FAR);
 }

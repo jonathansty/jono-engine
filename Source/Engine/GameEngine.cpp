@@ -1007,7 +1007,7 @@ void GameEngine::call_listeners()
     for (size_t i = 0; i < m_box2d_begin_contact_data.size(); i++)
     {
         ContactListener* contact_listener_ptr = reinterpret_cast<ContactListener*>(m_box2d_begin_contact_data[i].contact_listener_ptr.pointer);
-        contact_listener_ptr->BeginContact(
+        contact_listener_ptr->begin_contact(
             reinterpret_cast<PhysicsActor*>(m_box2d_begin_contact_data[i].act_this_ptr.pointer),
             reinterpret_cast<PhysicsActor*>(m_box2d_begin_contact_data[i].act_other_ptr.pointer));
     }
@@ -1017,7 +1017,7 @@ void GameEngine::call_listeners()
     for (size_t i = 0; i < m_box2d_end_contact_data.size(); i++)
     {
         ContactListener* contact_listener_ptr = reinterpret_cast<ContactListener*>(m_box2d_end_contact_data[i].contact_listener_ptr.pointer);
-        contact_listener_ptr->EndContact(
+        contact_listener_ptr->end_contact(
             reinterpret_cast<PhysicsActor*>(m_box2d_end_contact_data[i].act_this_ptr.pointer),
             reinterpret_cast<PhysicsActor*>(m_box2d_end_contact_data[i].act_other_ptr.pointer));
     }
@@ -1030,11 +1030,11 @@ void GameEngine::call_listeners()
         ContactListener* contact_listener_b_ptr = reinterpret_cast<ContactListener*>(m_box2d_impulse_data[i].contact_listener_b_ptr.pointer);
         if (contact_listener_a_ptr != nullptr)
         {
-            contact_listener_a_ptr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_a_ptr), m_box2d_impulse_data[i].impulse_a);
+            contact_listener_a_ptr->contact_impulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_a_ptr), m_box2d_impulse_data[i].impulse_a);
         }
         if (contact_listener_b_ptr != nullptr)
         {
-            contact_listener_b_ptr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_b_ptr), m_box2d_impulse_data[i].impulse_b);
+            contact_listener_b_ptr->contact_impulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_b_ptr), m_box2d_impulse_data[i].impulse_b);
         }
     }
     m_box2d_impulse_data.clear();

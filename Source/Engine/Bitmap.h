@@ -22,7 +22,7 @@ public:
     // Methods
     //-------------------------------------------------
     // Internal use only. Do not use this method unless you really know what you are doing
-    ID2D1Bitmap* GetBitmapPtr() const;
+    ID2D1Bitmap* get_bitmap() const;
     GraphicsResourceHandle get_srv() const;
 
     //! Returns the width of this image
@@ -32,19 +32,19 @@ public:
     int get_height() const;
 
     //! Returns the opacity of this image
-    double GetOpacity() const;
+    double get_opacity() const;
 
     //! The opacity level of an image has a range from 0 to 1
     //! The GameEngine uses the opacity level to blend the image with the background
-    void SetOpacity(double opacity);
+    void set_opacity(double opacity);
 
     //! Scans all pixels and turns the pixels with the given color transparent.
     //! Be carefull!! this is a very expensive operation. Use it in the GameStart only.
     //! alpha is ignored
-    void SetTransparencyColor(u32 transparent_color);
+    void set_transparency_color(u32 transparent_color);
 
     //! Gets the filename of the bitmap.
-    string GetFileName();
+    string get_file_name();
 
 private:
 #if 0 
