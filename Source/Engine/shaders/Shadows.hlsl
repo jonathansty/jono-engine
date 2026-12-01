@@ -20,23 +20,23 @@ uint compute_shadow_cascade(float depth, in DirectionalLightInfo info)
 
 float3 get_viewport_pos(float3 projection)
 {
-	float X = (projection.x + 1) * Viewport.HalfWidth + Viewport.TopLeftX;
-	float Y = (1 - projection.y) * Viewport.HalfHeight + Viewport.TopLeftY;
-	float Z = Viewport.MinDepth + projection.z * (Viewport.MaxDepth - Viewport.MinDepth);
+	float X = (projection.x + 1) * g_Viewport.half_width + g_Viewport.top_left_x;
+	float Y = (1 - projection.y) * g_Viewport.half_height + g_Viewport.top_left_y;
+	float Z = g_Viewport.min_depth + projection.z * (g_Viewport.max_depth - g_Viewport.min_depth);
 	return float3(X, Y, Z);
 }
 
 float3 get_clip_pos(float3 projection)
 {
-	float X = (projection.x + 1) * Viewport.HalfWidth + Viewport.TopLeftX;
-	float Y = (1 - projection.y) * Viewport.HalfHeight + Viewport.TopLeftY;
-	float Z = Viewport.MinDepth + projection.z * (Viewport.MaxDepth - Viewport.MinDepth);
+	float X = (projection.x + 1) * g_Viewport.half_width + g_Viewport.top_left_x;
+	float Y = (1 - projection.y) * g_Viewport.half_height + g_Viewport.top_left_y;
+	float Z = g_Viewport.min_depth + projection.z * (g_Viewport.max_depth - g_Viewport.min_depth);
 	return float3(X, Y, Z);
 }
 
 float3 Unproject(float3 pos)
 {
-	float4 r = mul(InvProjection, float4(pos,1.0));
+	float4 r = mul(g_InvProjection, float4(pos,1.0));
 	return r.xyz / r.w;
 }
 
@@ -67,7 +67,7 @@ float4 compute_shadow(float4 world_pos, float4 view_pos, in DirectionalLightInfo
 	}
 
 	float w, h, elements;
-	g_shadow_map.GetDimensions(w, h, elements);
+	g_ShadowMap.GetDimensions(w, h, elements);
 	float2 shadow_texel_size = float2(rcp(w), rcp(h));
 
 	float depth = view_pos.z;
@@ -98,7 +98,7 @@ float4 compute_shadow(float4 world_pos, float4 view_pos, in DirectionalLightInfo
 	{
 		for(int y = -1; y <= 1; ++y)
 		{
-			float closest_depth = g_shadow_map.SampleLevel(g_SamplerPointClamp, float3(proj_coords.xy + float2(x,y)*shadow_texel_size, layer), 0).r;
+			float closest_depth = g_ShadowMap.SampleLevel(g_SamplerPointClamp, float3(proj_coords.xy + float2(x,y)*shadow_texel_size, layer), 0).r;
 			shadow += ( (current_depth - bias) > closest_depth ? 1.0 : 0.0);
 		}
 	}

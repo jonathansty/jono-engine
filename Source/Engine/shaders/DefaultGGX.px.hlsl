@@ -1,10 +1,10 @@
 #include "CommonScene.hlsl"
 #include "Lighting.hlsl"
 
-Texture2D<float4> g_albedo    				: register(t0);
-Texture2D<float4> g_metallic_roughness      : register(t1);
-Texture2D<float4> g_normal      			: register(t2); 
-Texture2D<float4> g_ao      				: register(t3); 
+Texture2D<float4> g_Albedo    				: register(t0);
+Texture2D<float4> g_MetallicRoughness      : register(t1);
+Texture2D<float4> g_Normal      			: register(t2); 
+Texture2D<float4> g_AO      				: register(t3); 
 Texture2D<float4> g_Emissive      		    : register(t4); 
 
 struct MaterialData
@@ -26,10 +26,10 @@ Material EvaluateMaterial(VS_OUT vout)
 
 	Material material = CreateMaterial();
 
-	float4 metallic_roughness = g_metallic_roughness.Sample(g_all_linear_sampler, uv);
-	float3 albedo = g_albedo.Sample(g_all_linear_sampler, uv).rgb;
-	float3 normals = g_normal.Sample(g_all_linear_sampler, uv).rgb * 2.0 - 1.0;
-	float ao = g_ao.Sample(g_all_linear_sampler, uv).r;
+	float4 metallic_roughness = g_MetallicRoughness.Sample(g_SamplerLinear, uv);
+	float3 albedo = g_Albedo.Sample(g_SamplerLinear, uv).rgb;
+	float3 normals = g_Normal.Sample(g_SamplerLinear, uv).rgb * 2.0 - 1.0;
+	float ao = g_AO.Sample(g_SamplerLinear, uv).r;
 
 	material.tangentNormal = normals;
 	material.ao = ao;

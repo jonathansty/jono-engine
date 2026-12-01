@@ -1,5 +1,5 @@
-#ifndef _LIGHTING_H_
-#define _LIGHTING_H_
+#ifndef LIGHTING_HLSL
+#define LIGHTING_HLSL
 
 #include "CommonScene.hlsl"
 #include "Shadows.hlsl"
@@ -203,7 +203,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		// Cubemap reflections, not entirely correct but meh...
 		// float3 ReflectedView = reflect(-view, final_normal);
 		// float level = lerp(5, 10, material.roughness);
-		// float3 irradiance = (lerp(0.1, 1.0 * material.albedo, material.metalness))* g_cube.SampleLevel(g_all_linear_sampler, ReflectedView, level).rgb;
+		// float3 irradiance = (lerp(0.1, 1.0 * material.albedo, material.metalness))* g_Cube.SampleLevel(g_SamplerLinear, ReflectedView, level).rgb;
 		// float3 indirect = irradiance;
 		// final_colour += indirect * material.albedo;
 
@@ -233,7 +233,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		uint light_global_idx = i;
 #endif
 
-		ProcessedLight light = g_lights[light_global_idx];
+		ProcessedLight light = g_LocalLights[light_global_idx];
 		float3 pos = light.position;
 
 		// Calculate the light vector from world pos on pixel to light world pos

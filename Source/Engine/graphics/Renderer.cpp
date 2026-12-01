@@ -567,7 +567,7 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
             m_per_tile_info_buffer = GPUByteBuffer::create(m_ri, tiles_x * tiles_y * sizeof(u32), false, BufferUsage::Default);
             m_tile_light_index_buffer = GPUByteBuffer::create(m_ri, tiles_x * tiles_y * FPLUS_MAX_NUM_LIGHTS_PER_TILE * sizeof(u32), false, BufferUsage::Default);
 
-            ShaderCreateParams cs_params = ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlus_Cull.hlsl");
+            ShaderCreateParams cs_params = ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlusCull.cs.hlsl");
             cs_params.params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
             m_fplus_cull_shader = ShaderCache::instance()->find_or_create(cs_params);
 
@@ -924,7 +924,7 @@ void Renderer::setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vert
             m_tile_light_index_buffer->get_srv(),
             m_per_tile_info_buffer->get_srv()
         };
-        ctx.set_shader_resources(ShaderStage::Pixel, Texture_CSM, views);
+        ctx.set_shader_resources(ShaderStage::Pixel, TEXTURE_CSM, views);
     }
 }
 
@@ -932,10 +932,10 @@ void Renderer::render_post_predebug(RenderContext& ctx)
 {
     GPU_SCOPED_EVENT(&ctx, "Post:PreDebug");
 
-    ShaderCreateParams params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_post_px.hlsl");
+    ShaderCreateParams params = ShaderCreateParams::pixel_shader("Source/Engine/shaders/DefaultPost.px.hlsl");
     ShaderRef post_shader = ShaderCache::instance()->find_or_create(params);
 
-    params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_post_vx.hlsl");
+    params = ShaderCreateParams::vertex_shader("Source/Engine/shaders/DefaultPost.vx.hlsl");
     ShaderRef post_vs_shader = ShaderCache::instance()->find_or_create(params);
 
     ctx.set_index_buffer(GraphicsResourceHandle::invalid(), DXGI_FORMAT_UNKNOWN, 0);

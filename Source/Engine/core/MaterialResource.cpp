@@ -28,12 +28,12 @@ bool MaterialHandle::load(enki::ITaskSet* parent)
         // Get pixel shader
         ShaderCreateParams create_params{};
         create_params.params = params;
-        create_params.path = "Source/Engine/shaders/DefaultGGX_Opaque.px.hlsl";
+        create_params.path = "Source/Engine/shaders/DefaultGGXOpaque.px.hlsl";
         auto pixel_shader = ShaderCache::instance()->find_or_create(create_params);
 
         // Get debug pixel shader
         create_params.params = params;
-        create_params.path = "Source/Engine/shaders/DefaultGGX_Debug.px.hlsl";
+        create_params.path = "Source/Engine/shaders/DefaultGGXDebug.px.hlsl";
         auto debug_shader = ShaderCache::instance()->find_or_create(create_params);
 
         create_params.params.stage = ShaderStage::Vertex;

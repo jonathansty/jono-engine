@@ -1,27 +1,27 @@
-#ifndef _COMMON_H_
-#define _COMMON_H_
+#ifndef COMMON_SHARED_H
+#define COMMON_SHARED_H
 
 #define MAX_DIRECTIONAL_LIGHTS 1
 #define MAX_CASCADES 4
 
-#define Buffer_Global 0
-#define Buffer_Debug 1
-#define Buffer_Model 2
-#define Buffer_Material 3
+#define BUFFER_GLOBAL 0
+#define BUFFER_DEBUG 1
+#define BUFFER_MODEL 2
+#define BUFFER_MATERIAL 3
 
-#define Texture_MaterialSlotStart 0
-#define Texture_MaterialSlotEnd 5
-#define Texture_CSM Texture_MaterialSlotEnd
-#define Texture_Depth 6
-#define Texture_Cube 7
-#define Texture_Lights 8
-#define Texture_ForwardPlusPerTileLightIndex 9
-#define Texture_ForwardPlusTileInfo 10
+#define TEXTURE_MATERIAL_SLOT_START 0
+#define TEXTURE_MATERIAL_SLOT_END 5
+#define TEXTURE_CSM TEXTURE_MATERIAL_SLOT_END
+#define TEXTURE_DEPTH 6
+#define TEXTURE_CUBE 7
+#define TEXTURE_LIGHTS 8
+#define TEXTURE_FORWARD_PLUS_PER_TILE_LIGHT_INDEX 9
+#define TEXTURE_FORWARD_PLUS_TILE_INFO 10
 
-#define Sampler_Linear 0
-#define Sampler_Point 1
-#define Sampler_ClampLinear 2
-#define Sampler_ClampPoint 3
+#define SAMPLER_LINEAR 0
+#define SAMPLER_POINT 1
+#define SAMPLER_CLAMP_LINEAR 2
+#define SAMPLER_CLAMP_POINT 3
 
 #define LIGHT_TYPE_POINT 0x1
 #define LIGHT_TYPE_SPOT 0x2
@@ -59,19 +59,19 @@ struct DirectionalLightInfo
     vec4 cascade_distance[MAX_CASCADES];
 
     int num_cascades;
-    int _pad0;
-    int _pad1;
-    int _pad2;
+    int pad0;
+    int pad1;
+    int pad2;
 };
 
-struct Viewport_t
+struct ViewportInfo
 {
-    float HalfWidth;
-    float HalfHeight;
-    float TopLeftX;
-    float TopLeftY;
-    float MinDepth;
-    float MaxDepth;
+    float half_width;
+    float half_height;
+    float top_left_x;
+    float top_left_y;
+    float min_depth;
+    float max_depth;
 };
 
 struct ProcessedLight
@@ -87,4 +87,4 @@ struct ProcessedLight
     f32 outer_cone;
 };
 
-#endif // _COMMON_H_
+#endif // COMMON_SHARED_H

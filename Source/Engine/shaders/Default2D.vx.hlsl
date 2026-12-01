@@ -13,8 +13,8 @@
 
  cbuffer DrawData : register(b0)
  {
-	float4x4 proj;
-	float4 color;
+	float4x4 g_Projection;
+	float4 g_Color;
  }
 
 VS_OUT main(VS_IN vsIn)
@@ -23,7 +23,7 @@ VS_OUT main(VS_IN vsIn)
 	vout.uv = vsIn.uv;
 	
 	float4 position = float4(vsIn.pos, 0.5f, 1.0f);
-	vout.pos =  mul(proj, position);
-	vout.colour = color;
+	vout.pos =  mul(g_Projection, position);
+	vout.colour = g_Color;
 	return vout;
 }

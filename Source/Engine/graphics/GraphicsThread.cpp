@@ -75,10 +75,10 @@ void GraphicsThread::sync()
     if (!m_vertex_shader)
     {
         using namespace Graphics;
-        ShaderCreateParams params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_2d.vx.hlsl");
+        ShaderCreateParams params = ShaderCreateParams::vertex_shader("Source/Engine/shaders/Default2D.vx.hlsl");
         m_vertex_shader = ShaderCache::instance()->find_or_create(params);
 
-        params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_2d.px.hlsl");
+        params = ShaderCreateParams::pixel_shader("Source/Engine/shaders/Default2D.px.hlsl");
         m_pixel_shader = ShaderCache::instance()->find_or_create(params);
 
         m_global_cb = ConstantBuffer::create(get_ri(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);

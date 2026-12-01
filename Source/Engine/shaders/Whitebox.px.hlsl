@@ -1,4 +1,4 @@
-#include "CommonScene.h"
+#include "CommonScene.hlsl"
 #include "Lighting.hlsl"
 
 struct MaterialData
