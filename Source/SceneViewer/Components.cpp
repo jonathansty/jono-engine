@@ -1,11 +1,11 @@
-#include "SceneViewer.pch.h"
+#include "sceneviewer.pch.h"
 #include "Components.h"
 
 #include "Engine/GameEngine.h"
-#include "Core/TextureResource.h"
-#include "Core/ModelResource.h"
-#include "Core/MaterialResource.h"
-#include "Core/Material.h"
+#include "core/TextureResource.h"
+#include "core/ModelResource.h"
+#include "core/MaterialResource.h"
+#include "core/Material.h"
 
 #include "Engine/InputManager.h"
 
@@ -31,7 +31,7 @@ SimpleMovement2D::~SimpleMovement2D()
 
 void SimpleMovement2D::on_attach(Framework::Entity* ent)
 {
-    __super::on_attach(ent);
+    Framework::Component::on_attach(ent);
 
     m_offset = ent->get_local_position();
 }
@@ -60,7 +60,7 @@ ModelComponent::~ModelComponent()
 
 void ModelComponent::on_attach(Entity* ent)
 {
-    __super::on_attach(ent);
+    Framework::Component::on_attach(ent);
 
     RenderWorldRef render_world = GameEngine::instance()->get_render_world();
     m_instance = render_world->create_instance(ent->get_world_transform(), get_model_path());
@@ -68,7 +68,7 @@ void ModelComponent::on_attach(Entity* ent)
 
 void ModelComponent::on_detach(Entity* ent)
 {
-    __super::on_detach(ent);
+    Framework::Component::on_detach(ent);
 
     RenderWorldRef render_world = GameEngine::instance()->get_render_world();
     render_world->remove_instance(m_instance);

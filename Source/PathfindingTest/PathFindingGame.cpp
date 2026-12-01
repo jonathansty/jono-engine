@@ -1,4 +1,4 @@
-#include "PathFindingTest.pch.h"
+#include "pathfindingtest.pch.h"
 #include "PathFindingGame.h"
 #include "Engine/Bitmap.h"
 #include "Engine/GameEngine.h"

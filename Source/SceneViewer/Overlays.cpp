@@ -1,4 +1,4 @@
-#include "SceneViewer.pch.h"
+#include "sceneviewer.pch.h"
 
 #include "core/Math.h"
 #include "Overlays.h"

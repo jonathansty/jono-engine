@@ -168,7 +168,7 @@ struct Dx11RenderContext final
 
 class Dx11RenderInterface final : public IRenderInterface
 {
-    CLASS(Dx11RenderInterface, IRenderInterface);
+    CLASS_BASE(Dx11RenderInterface);
 
     // #TODO: Remove all friend classes
     friend class Graphics::Renderer;

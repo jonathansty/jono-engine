@@ -39,15 +39,6 @@
 
 #include <cassert>
 
-// Unicode defs for svg parsing
-#ifdef _UNICODE
-#define tstring std::wstring
-#define tstringstream std::wstringstream
-#else
-#define tstring std::string
-#define tstringstream std::stringstream
-#endif
-
 // Optick integration
 #define JONO_FRAME(_arg0) OPTICK_FRAME(_arg0)
 #define JONO_EVENT(...) OPTICK_EVENT(__VA_ARGS__)

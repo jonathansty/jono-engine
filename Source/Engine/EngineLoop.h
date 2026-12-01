@@ -19,7 +19,7 @@ struct ENGINE_API IEngineLoop
 
 class ENGINE_API EngineLoop : public IEngineLoop
 {
-    CLASS(EngineLoop, IEngineLoop)
+    CLASS_BASE(EngineLoop)
 
 public:
     EngineLoop();

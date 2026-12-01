@@ -1,4 +1,4 @@
-#include "SceneViewer.pch.h"
+#include "sceneviewer.pch.h"
 #include "OrbitCamera.h"
 #include "Engine/GameEngine.h"
 #include "InputManager.h"

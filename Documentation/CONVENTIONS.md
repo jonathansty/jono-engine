@@ -19,7 +19,7 @@ Derived from the codebase and owner guidelines. **New/edited code follows this f
 | Namespace | PascalCase | `Graphics`, `Helpers` |
 | Macro | UPPER_SNAKE | `ENGINE_API`, `ASSERT` |
 | File | PascalCase = main type | `EngineWindow.h/.cpp` |
-| PCH | `<module>.pch.h/.cpp` (lowercase) | `engine.pch.h` |
+| PCH | `<module>.pch.h/.cpp` (all lowercase) | `engine.pch.h`, `sceneviewer.pch.h` |
 | Tests | `<area>.tests.cpp` | `world.tests.cpp` |
 | HLSL | `Name.px.hlsl` / `Name.vx.hlsl`; cbuffer fields `g_Pascal` | `DefaultGGX.px.hlsl` |
 
@@ -42,8 +42,9 @@ Layout is written by hand for readability; `.clang-format` describes the house s
 - Wrapped arguments and ternaries indent by one level (4) rather than aligning to the open bracket; `?`/`:` start the continuation line.
 - East const: `T const&`, `T const*`. Pointer binds left: `T* p`.
 - Numeric aliases: `s32`, `u32`, `u64`, `f32`, `f64`; explicitly qualify standard library types (`std::string`, `std::shared_ptr`, `std::unique_ptr`, `std::vector`).
-- Include order in `.cpp`: module pch first (matching exact on-disk casing, e.g. `"SceneViewer.pch.h"`), then own header.
-- `override` on every override (without redundant `virtual`); `final` on leaf classes; rely on `CLASS(Derived, Base)` for `Super`; `= delete` copy for owning types.
+- Include order in `.cpp`: module pch first (matching exact on-disk casing, e.g. `"sceneviewer.pch.h"`), then own header.
+- `override` on every override (without redundant `virtual`); `final` on leaf classes; `= delete` copy for owning types.
+- Reflection macros: `CLASS_BASE(T)` for the first reflected class in a hierarchy (declares `virtual get_type()`), `CLASS(T, Base)` only when `Base` is itself reflected (adds `Super`, marks `get_type()` `override`).
 - Init members in-class (`T* m_ptr = nullptr;`).
 
 ## Portability (Clang + Linux targets)

@@ -10,15 +10,17 @@
  * \note
  */
 
-using u8 = unsigned __int8;
-using u16 = unsigned __int16;
-using u32 = unsigned __int32;
-using u64 = unsigned __int64;
+#include <cstdint>
 
-using s8 = __int8;
-using s16 = __int16;
-using s32 = __int32;
-using s64 = __int64;
+using u8 = std::uint8_t;
+using u16 = std::uint16_t;
+using u32 = std::uint32_t;
+using u64 = std::uint64_t;
+
+using s8 = std::int8_t;
+using s16 = std::int16_t;
+using s32 = std::int32_t;
+using s64 = std::int64_t;
 
 using f32 = float;
 using f64 = double;
@@ -39,20 +41,13 @@ using std::unordered_map;
 using std::unordered_set;
 using std::vector;
 
-// LEGACY - Unicode defs for svg parsing
-#ifdef _UNICODE
-#define tstring std::wstring
-#define tstringstream std::wstringstream
-#else
-#define tstring std::string
-#define tstringstream std::stringstream
-#endif
-
 namespace Helpers
 {
 
+#if defined(WIN64)
 GUID string_to_guid(std::string const& str);
 std::string guid_to_string(GUID guid);
+#endif
 
 template <typename T>
 void safe_release(T*& obj)

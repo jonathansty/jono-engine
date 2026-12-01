@@ -1,4 +1,4 @@
-#include "Graphics.pch.h"
+#include "graphics.pch.h"
 #include "RenderInterface.h"
 
 #include "cli/CommandLine.h"

@@ -74,8 +74,10 @@ CORE_API inline char const* to_string(LogSeverity severity)
 } // namespace Logging
 
 // Entry used to store log information
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4251)
+#endif
 struct CORE_API LogEntry
 {
     LogSeverity m_severity = LogSeverity::Info;
@@ -95,7 +97,9 @@ struct CORE_API LogEntry
     std::thread::id m_thread_id{};
     std::string m_message;
 };
+#ifdef _MSC_VER
 #pragma warning(pop)
+#endif
 
 inline SYSTEMTIME get_system_time()
 {
@@ -109,8 +113,10 @@ inline std::string get_timestamp(SYSTEMTIME const& time)
     return fmt::format("{}{}{}{}{}{}", time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond);
 }
 
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4251)
+#endif
 
 // Log manager that allows storing log entries in memory
 class CORE_API Logger final : public TSingleton<Logger>
@@ -151,7 +157,9 @@ private:
 
     IO::IFileRef m_file;
 };
+#ifdef _MSC_VER
 #pragma warning(pop)
+#endif
 
 // Namespace that contains helper functions related to logging
 namespace Logging

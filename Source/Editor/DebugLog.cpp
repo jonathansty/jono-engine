@@ -1,7 +1,7 @@
 #include "editor.pch.h"
 #include "Widgets.h"
 
-#include "Core/Logging.h"
+#include "core/Logging.h"
 
 bool DebugLog::s_Show = true;
 

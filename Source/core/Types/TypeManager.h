@@ -316,10 +316,17 @@ public:                                                            \
     }                                                              \
     void serialize(class IFileStream* data);
 
-#define CLASS(ClassName, BaseClass) \
-public:                             \
-    using Super = BaseClass;        \
-    CLASS_BASE(ClassName)
+// Same as CLASS_BASE, but get_type() is marked override (CLASS_BASE declares it virtual).
+#define CLASS(ClassName, BaseClass)                                \
+public:                                                            \
+    using Super = BaseClass;                                       \
+    static class TypeMetaData const* get_static_type();            \
+    class TypeMetaData const* get_type() const override;           \
+    static void serialize(class IFileStream* data, ClassName* obj) \
+    {                                                              \
+        obj->serialize(data);                                      \
+    }                                                              \
+    void serialize(class IFileStream* data);
 
 #define SERIALIZE_FN(TypeName) void TypeName::serialize(IFileStream* file_stream)
 #define SERIALIZE_PROPERTY(PropertyName) file_stream->read_property(#PropertyName, this->m_##PropertyName)
