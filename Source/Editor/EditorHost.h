@@ -1,10 +1,10 @@
 #pragma once
 
 #include "ContentBrowser.h"
-#include "EditorCamera.h"
+#include "EditorCameraController.h"
 #include "SceneOutliner.h"
 #include "TransformGizmo.h"
-#include "Engine/EditorHost.h"
+#include "Engine/IEditorHost.h"
 
 #include <string>
 

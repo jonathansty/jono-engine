@@ -5,7 +5,7 @@
 #include <implot.h>
 
 #include "TypeInspector.h"
-#include "Widgets.h"
+#include "DebugLog.h"
 #include "Engine/GameEngine.h"
 #include "Engine/Debug/MetricsOverlay.h"
 #include "Engine/InputManager.h"
@@ -383,9 +383,9 @@ void EditorHost::on_build_ui(GameEngine& engine)
     }
     build_render_debug_panel(engine, &s_property_dock_id);
 
-    if (DebugLog::s_Show)
+    if (DebugLog::s_show)
     {
-        DebugLog::Build(&s_debug_log_dock_id);
+        DebugLog::build(&s_debug_log_dock_id);
     }
     if (m_content_browser.is_open())
     {
@@ -485,9 +485,9 @@ void EditorHost::build_menu_bar(GameEngine& engine)
         {
             m_content_browser.toggle_open();
         }
-        if (ImGui::MenuItem("Output Log", nullptr, DebugLog::s_Show))
+        if (ImGui::MenuItem("Output Log", nullptr, DebugLog::s_show))
         {
-            DebugLog::s_Show = !DebugLog::s_Show;
+            DebugLog::s_show = !DebugLog::s_show;
         }
         if (ImGui::MenuItem("Render Debug", nullptr, m_show_render_debug))
         {

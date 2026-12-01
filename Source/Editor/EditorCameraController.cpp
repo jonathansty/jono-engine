@@ -1,5 +1,5 @@
 #include "editor.pch.h"
-#include "EditorCamera.h"
+#include "EditorCameraController.h"
 
 #include "Engine/GameEngine.h"
 #include "Engine/InputManager.h"

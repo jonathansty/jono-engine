@@ -1,7 +1,7 @@
 #include "engine.pch.h"
 #include "GameEngine.h"
 
-#include "EditorHost.h"
+#include "IEditorHost.h"
 #include "EngineWindow.h"
 #include "PlatformIO.h"
 #include "Debug/OverlayManager.h"

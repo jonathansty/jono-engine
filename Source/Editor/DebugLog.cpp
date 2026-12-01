@@ -1,18 +1,18 @@
 #include "editor.pch.h"
-#include "Widgets.h"
+#include "DebugLog.h"
 
 #include "core/Logging.h"
 
-bool DebugLog::s_Show = true;
+bool DebugLog::s_show = true;
 
-void DebugLog::Build(ImGuiID* dockID)
+void DebugLog::build(ImGuiID* dock_id)
 {
-    if (dockID && (*dockID != 0))
+    if (dock_id && (*dock_id != 0))
     {
-        ImGui::SetNextWindowDockID(*dockID, ImGuiCond_Once);
+        ImGui::SetNextWindowDockID(*dock_id, ImGuiCond_Once);
     }
 
-    if (ImGui::Begin("Output Log", &s_Show, 0))
+    if (ImGui::Begin("Output Log", &s_show, 0))
     {
         static bool s_scroll_to_bottom = true;
         static bool s_shorten_file = true;
@@ -35,8 +35,8 @@ void DebugLog::Build(ImGuiID* dockID)
             if (s_filter[0] != '\0')
             {
                 std::string msg = entry->to_message();
-                bool bPassed = (msg.find(s_filter) != std::string::npos);
-                if (!bPassed)
+                bool passed = (msg.find(s_filter) != std::string::npos);
+                if (!passed)
                     continue;
             }
 

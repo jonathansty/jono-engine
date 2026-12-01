@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EditorHost.h"
+#include "IEditorHost.h"
 #include "cli/CommandLine.h"
 #include "core/Types/TypeManager.h"
 
