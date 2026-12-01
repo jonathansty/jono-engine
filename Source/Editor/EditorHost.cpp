@@ -505,10 +505,10 @@ void EditorHost::build_menu_bar(GameEngine& engine)
     {
         for (auto overlay : engine.get_overlay_manager()->get_overlays())
         {
-            bool enabled = overlay->GetVisible();
-            if (ImGui::MenuItem(overlay->GetName(), nullptr, enabled))
+            bool enabled = overlay->is_visible();
+            if (ImGui::MenuItem(overlay->get_name(), nullptr, enabled))
             {
-                overlay->SetVisible(!enabled);
+                overlay->set_visible(!enabled);
             }
         }
         ImGui::EndMenu();
@@ -690,7 +690,7 @@ void EditorHost::build_viewport(GameEngine& engine, ImGuiID* dock_id)
             build_viewport_stats_hud(engine, screen_pos, current_size);
         }
 
-        engine.get_overlay_manager()->RenderViewport();
+        engine.get_overlay_manager()->render_viewport();
     }
     ImGui::End();
 }

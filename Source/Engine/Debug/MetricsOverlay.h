@@ -54,7 +54,7 @@ public:
     MetricsOverlay(MetricsOverlay const&) = delete;
     MetricsOverlay& operator=(MetricsOverlay const&) = delete;
 
-    void RenderOverlay() override;
+    void render_overlay() override;
 
     enum Timer
     {
@@ -67,11 +67,11 @@ public:
         Num
     };
 
-    void UpdateTimer(Timer timer, f64 time);
+    void update_timer(Timer timer, f64 time);
     f64 get_timer_ms(Timer timer) const { return m_times[timer].average(); }
 
 private:
-    static std::string const m_name;
+    static std::string const c_name;
 
     std::array<RunningAverage<30>, Timer::Num> m_times;
 };

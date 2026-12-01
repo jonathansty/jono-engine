@@ -131,7 +131,7 @@ bool render_object(void* instance, TypeMetaData const* type)
 
 } // namespace TypeInspector
 
-void TypeRegistryOverlay::RenderOverlay()
+void TypeRegistryOverlay::render_overlay()
 {
     if (!m_is_open)
     {

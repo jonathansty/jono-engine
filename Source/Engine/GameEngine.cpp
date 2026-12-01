@@ -458,7 +458,7 @@ void GameEngine::update(f64 dt)
         }
 
         t.stop();
-        m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::EventHandlingCPU, t.get_time_in_ms());
+        m_metrics_overlay->update_timer(MetricsOverlay::Timer::EventHandlingCPU, t.get_time_in_ms());
     }
 
     // Running might have been updated by the windows message loop. Handle this here.
@@ -472,7 +472,7 @@ void GameEngine::update(f64 dt)
         {
             JONO_EVENT("Simulation");
             f64 elapsed = dt;
-            m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::FrameTime, static_cast<f32>(elapsed * 1000.0));
+            m_metrics_overlay->update_timer(MetricsOverlay::Timer::FrameTime, static_cast<f32>(elapsed * 1000.0));
 
             m_time_accum += elapsed;
             m_time_t = 0.0;
@@ -517,7 +517,7 @@ void GameEngine::update(f64 dt)
                 m_input_manager->update();
             }
             t.stop();
-            m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::GameUpdateCPU, static_cast<f32>(t.get_time_in_ms()));
+            m_metrics_overlay->update_timer(MetricsOverlay::Timer::GameUpdateCPU, static_cast<f32>(t.get_time_in_ms()));
         }
 
         // Run 2D rendering on the app thread, merely populates the 2D drawing data
@@ -544,7 +544,7 @@ void GameEngine::update(f64 dt)
                 MEMORY_TAG(MemoryCategory::Debug);
                 m_game->on_debug_ui();
             }
-            m_overlay_manager->RenderOverlay();
+            m_overlay_manager->render_overlay();
 
             ImGui::EndFrame();
             ImGui::UpdatePlatformWindows();
@@ -844,7 +844,7 @@ void GameEngine::process_event(SDL_Event& e)
         case SDL_KEYUP:
             if ((e.key.keysym.mod & KMOD_CTRL) && e.key.keysym.sym == SDLK_F9)
             {
-                m_overlay_manager->SetVisible(!m_overlay_manager->GetVisible());
+                m_overlay_manager->set_visible(!m_overlay_manager->is_visible());
             }
             break;
     }

@@ -1085,7 +1085,7 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
     if (overlays)
     {
         GPU_SCOPED_EVENT(&ctx, "Post:RenderOverlays");
-        overlays->Render3D(ctx);
+        overlays->render_3d(ctx);
     }
 
     Viewport vp{};

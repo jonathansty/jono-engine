@@ -208,7 +208,7 @@ void GraphicsThread::present(RenderContext& ctx)
     ImGui::RenderPlatformWindowsDefault();
 
     present_timer.stop();
-    engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::PresentCPU, present_timer.get_delta_time() * 1000.0);
+    engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::PresentCPU, present_timer.get_delta_time() * 1000.0);
 }
 
 void GraphicsThread::render(RenderContext& ctx)
@@ -241,8 +241,8 @@ void GraphicsThread::render(RenderContext& ctx)
             timing_data.flush(get_ri()->get_dx11_device_context(), start, end, cpu_time);
 
             f64 diff = static_cast<f64>(end - start) / static_cast<f64>(timestamp_disjoint.Frequency);
-            engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::RenderGPU, static_cast<f32>(diff * 1000.0));
-            engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::RenderCPU, static_cast<f32>(cpu_time * 1000.0));
+            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderGPU, static_cast<f32>(diff * 1000.0));
+            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderCPU, static_cast<f32>(cpu_time * 1000.0));
         }
     }
 

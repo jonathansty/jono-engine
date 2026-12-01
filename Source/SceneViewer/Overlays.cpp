@@ -50,7 +50,7 @@ void EntityDebugOverlay::render_tree(Framework::EntityHandle ent)
     }
 }
 
-void EntityDebugOverlay::RenderOverlay()
+void EntityDebugOverlay::render_overlay()
 {
     if (!m_is_open)
         return;
@@ -95,7 +95,7 @@ void EntityDebugOverlay::RenderOverlay()
     ImGui::End();
 }
 
-void EntityDebugOverlay::RenderViewport()
+void EntityDebugOverlay::render_viewport()
 {
 #if 0
 	static ImGuizmo::OPERATION op = ImGuizmo::OPERATION::TRANSLATE;

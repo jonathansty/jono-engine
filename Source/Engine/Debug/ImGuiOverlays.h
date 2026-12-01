@@ -9,7 +9,7 @@ public:
     {
     }
 
-    void RenderOverlay() override
+    void render_overlay() override
     {
         ImGui::ShowDemoWindow(&m_is_open);
     }
@@ -23,7 +23,7 @@ public:
     {
     }
 
-    void RenderOverlay() override
+    void render_overlay() override
     {
         ImGui::ShowAboutWindow(&m_is_open);
     }
