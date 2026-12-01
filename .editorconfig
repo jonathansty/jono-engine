@@ -15,7 +15,7 @@ indent_size = 2
 # Trailing double-space is a Markdown line break.
 trim_trailing_whitespace = false
 
-[{External/**,external/**,Source/core/stb_image.h,Source/core/Parsing/mini-yaml/**,Source/core/Parsing/tinyxml2/**}]
+[{External/**,Source/core/stb_image.h,Source/core/Parsing/mini-yaml/**,Source/core/Parsing/tinyxml2/**}]
 indent_style = unset
 indent_size = unset
 insert_final_newline = unset
