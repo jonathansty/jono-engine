@@ -31,12 +31,13 @@ Not a priority (research engine). Only add tests for obvious math or very small 
 **Status:** Premake5 (`premake5.lua`, `dependencies.lua`) is the active build system (legacy `*.sharpmake.cs` / `SharpMake/` kept temporarily until final sign-off).
 
 - Third-party deps + solution gen: `Tools/Bootstrap.cmd` (submodules + CMake builds of fmt, assimp, box2d + `premake5.exe vs2026`).
-- Generate (premake): `./premake5.exe vs2026` (outputs the solution and build artifacts into `build/`; pass `--with-tests` to include legacy `Source/tests`).
+- Generate (premake): `./premake5.exe vs2026` (outputs the solution and build artifacts into `build/`; the `tests` project (`Source/tests`, MSVC CppUnitTest) is always included for VS actions and skipped for `ninja`).
 - Build single target (fast iteration, defaults to `SceneViewer Debug Win64`, errors + summary only): `Tools/BuildTarget.cmd [Target] [Debug|Release] [Win64] [warnings]`
 - Boot test (runs target for N seconds, verifies no early crash / empty stderr): `Tools/BootTest.cmd [Target] [Debug|Release] [Seconds]`
 - Build + boot test in one step: `Tools/BuildAndBoot.cmd [Target] [Debug|Release] [Seconds]`
 - Build full solution: `Tools/Build.cmd build/jono-engine.slnx -p:Configuration=Debug -p:Platform=Win64 -m -v:q "-clp:ErrorsOnly;Summary"` (finds MSBuild via vswhere; always use `-v:q` + `ErrorsOnly;Summary` to keep build output minimal).
 - Build all configs (Debug + Release): `Tools/BuildAll.cmd`
+- Format check (opt-in, report-only by default, changed lines only): `Tools/Format.cmd [-Fix] [-Scope Lines|Files|All] [-Base <rev>] [-Paths a,b]`. Never run `-Fix` on owner-zone files unless asked; never mass-reformat.
 
 ## Conventions
 **Before writing or renaming code, read `Documentation/CONVENTIONS.md`** (naming table, renaming checklist, legacy hotspots).

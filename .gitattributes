@@ -1,0 +1,23 @@
+# Text files are stored with LF in the repository and checked out with the
+# platform's native line endings (CRLF on Windows, LF on Linux).
+* text=auto
+
+# Windows scripts must stay CRLF on every platform.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Shell scripts must stay LF on every platform.
+*.sh text eol=lf
+
+# Binaries: never diff or convert.
+*.dll binary
+*.exe binary
+*.lib binary
+*.pdb binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.dds binary
+*.ttf binary
+*.glb binary
+*.bin binary

@@ -15,7 +15,7 @@ Derived from the codebase and owner guidelines. **New/edited code follows this f
 | Global | `g_` + `snake_case` | `g_window_data` |
 | Constant (`constexpr`/`static const`) | `c_` + `snake_case` | `c_max_lights`, `c_invalid_id` |
 | Local / parameter | `snake_case`, no prefix | `game_cfg`, `buffer_desc` |
-| Enum | `enum class` + PascalCase values (no `struct { enum ... }` wrappers) | `ResourceStatus::Loading` |
+| Enum | Prefer `enum class` + PascalCase values; `struct X { enum Enum ... }` wrapper allowed (see Enums) | `ResourceStatus::Loading` |
 | Namespace | PascalCase | `Graphics`, `Helpers` |
 | Macro | UPPER_SNAKE | `ENGINE_API`, `ASSERT` |
 | File | PascalCase = main type | `EngineWindow.h/.cpp` |
@@ -25,8 +25,21 @@ Derived from the codebase and owner guidelines. **New/edited code follows this f
 
 Exceptions: keep external APIs' names (ImGui, D3D11, rttr, std) as-is; rttr property strings (`.property("name", ...)`) are serialized data — **never rename them**.
 
-## Style (enforced by `.clang-format`)
+## Enums
+Prefer `enum class` with an explicit underlying type when the value crosses an integer boundary (cbuffer, ImGui combo, array index, serialization):
+- To integer: add `ENUM_UNDERLYING_TYPE(E)` (`core/Types.h`) after the enum, then `*value` yields the underlying integer.
+- From integer: `static_cast<E>(i)`.
+- Bit flags: `ENUM_BITFLAGS(E)` adds `| & ^ ~ << >>`, the compound forms and `any()`.
+
+The `struct X { enum Enum { ... }; }` wrapper is allowed but not preferred. Use it only when implicit integer conversion is used so often that the casts hurt readability (e.g. `SceneViewer.cpp` `DebugVisualizeMode`).
+
+## Style (described by `.clang-format`, not enforced)
+Layout is written by hand for readability; `.clang-format` describes the house style but nothing runs it automatically.
+- `Tools/Format.cmd` reports on lines you changed (`-Fix` to apply, `-Scope Files|All` to widen). Use `// clang-format off/on` around deliberate hand layout (tables, aligned data).
+- Never mass-reformat files you didn't otherwise change; keep any formatting-only change in its own commit.
+- `.editorconfig` handles indentation, final newline and trailing whitespace; `.gitattributes` handles line endings. `.clang-format-ignore` lists third-party code and HLSL.
 - 4 spaces (`UseTab: Never` in `.clang-format`), Allman braces, `#pragma once`, no column limit.
+- Wrapped arguments and ternaries indent by one level (4) rather than aligning to the open bracket; `?`/`:` start the continuation line.
 - East const: `T const&`, `T const*`. Pointer binds left: `T* p`.
 - Numeric aliases: `s32`, `u32`, `u64`, `f32`, `f64`; explicitly qualify standard library types (`std::string`, `std::shared_ptr`, `std::unique_ptr`, `std::vector`).
 - Include order in `.cpp`: module pch first (matching exact on-disk casing, e.g. `"SceneViewer.pch.h"`), then own header.
@@ -42,7 +55,7 @@ Exceptions: keep external APIs' names (ImGui, D3D11, rttr, std) as-is; rttr prop
 1. Grep the old name across `Source/` first; generic names (`update`, `get`, `clear`) collide with std/rttr — scope by receiver type, not global replace.
 2. Renaming a virtual: every override must carry `override`, or it silently stops overriding.
 3. Leave rttr property strings unchanged; update the `&Class::Method` pointers.
-4. Working copy is CRLF (`core.autocrlf=true`); don't introduce LF lines.
+4. Line endings come from `.gitattributes` (LF in the repo, native on checkout); don't mix endings within a file.
 5. Build (`Tools/Build.cmd …`) and confirm zero `error C####` before/after.
 
 ## Remaining inconsistent hotspots (`PascalCase` methods / `m_PascalCase` / `_snake_case` members)
