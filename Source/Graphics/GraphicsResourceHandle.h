@@ -2,22 +2,22 @@
 
 #include <stdint.h>
 
-enum GraphicsResourceType : uint8_t 
+enum class GraphicsResourceType : uint8_t
 {
-    GRT_Texture,
-    GRT_Buffer,
-    GRT_ShaderResourceView,
-    GRT_DepthStencilView,
-    GRT_UnorderedAccessView,
-    GRT_RenderTargetView,
-    GRT_InputLayout,
-    GRT_SamplerState,
-    GRT_RasterizerState,
-    GRT_BlendState,
-    GRT_DepthStencilState,
-    GRT_Max 
+    Texture,
+    Buffer,
+    ShaderResourceView,
+    DepthStencilView,
+    UnorderedAccessView,
+    RenderTargetView,
+    InputLayout,
+    SamplerState,
+    RasterizerState,
+    BlendState,
+    DepthStencilState,
+    Max
 };
-static_assert(GraphicsResourceType::GRT_Max < 16);
+static_assert(static_cast<uint8_t>(GraphicsResourceType::Max) < 16);
 
 struct GraphicsResourceHandle
 {
@@ -25,11 +25,13 @@ struct GraphicsResourceHandle
       : hash(hash)
     {
     }
-    GraphicsResourceHandle(GraphicsResourceType grt, uint16_t gen, uint64_t id)
+
+    GraphicsResourceHandle(GraphicsResourceType type, uint16_t gen, uint64_t id)
+      : hash(0)
     {
         data.gen = gen;
-        data.id = id;
-        data.type = grt;
+        data.id = static_cast<uint32_t>(id);
+        data.type = type;
     }
 
     GraphicsResourceHandle()
@@ -37,22 +39,22 @@ struct GraphicsResourceHandle
     {
     }
 
-    static GraphicsResourceHandle const& Invalid()
+    static GraphicsResourceHandle const& invalid()
     {
-        static GraphicsResourceHandle s_Invalid = GraphicsResourceHandle();
-        return s_Invalid;
+        static GraphicsResourceHandle const s_invalid = GraphicsResourceHandle();
+        return s_invalid;
     }
 
-    bool IsValid() const { return *this != Invalid(); }
+    bool is_valid() const { return *this != invalid(); }
 
     operator bool() const
     {
-        return IsValid();
+        return is_valid();
     }
 
-    bool operator==(GraphicsResourceHandle const& rhs) const { return this->hash == rhs.hash; }
+    bool operator==(GraphicsResourceHandle const& rhs) const { return hash == rhs.hash; }
 
-    GraphicsResourceType GetType() const { return data.type; }
+    GraphicsResourceType get_type() const { return data.type; }
 
     union
     {
@@ -72,10 +74,12 @@ struct SwapchainHandle : public GraphicsResourceHandle
       : hash(hash)
     {
     }
+
     SwapchainHandle(uint16_t gen, uint64_t id)
+      : hash(0)
     {
         data.gen = gen;
-        data.id = id;
+        data.id = static_cast<uint32_t>(id);
     }
 
     SwapchainHandle()
@@ -83,20 +87,20 @@ struct SwapchainHandle : public GraphicsResourceHandle
     {
     }
 
-    static SwapchainHandle const& Invalid()
+    static SwapchainHandle const& invalid()
     {
-        static SwapchainHandle s_Invalid = SwapchainHandle();
-        return s_Invalid;
+        static SwapchainHandle const s_invalid = SwapchainHandle();
+        return s_invalid;
     }
 
-    bool IsValid() const { return *this != Invalid(); }
+    bool is_valid() const { return *this != invalid(); }
 
     operator bool() const
     {
-        return IsValid();
+        return is_valid();
     }
 
-    bool operator==(SwapchainHandle const& rhs) const { return this->hash == rhs.hash; }
+    bool operator==(SwapchainHandle const& rhs) const { return hash == rhs.hash; }
 
     union
     {
@@ -108,6 +112,3 @@ struct SwapchainHandle : public GraphicsResourceHandle
         } data;
     };
 };
-
-
-

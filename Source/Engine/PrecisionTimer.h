@@ -1,6 +1,6 @@
 //-----------------------------------------------------------------
 // Game Engine Object
-// C++ Header - version v2_16 jan 2015 
+// C++ Header - version v2_16 jan 2015
 // Copyright DAE Programming Team
 // http://www.digitalartsandentertainment.be/
 //-----------------------------------------------------------------
@@ -10,72 +10,61 @@
 class PrecisionTimer final
 {
 public:
-	PrecisionTimer();
-	~PrecisionTimer();
+    PrecisionTimer();
+    ~PrecisionTimer();
 
-	// Returns the elapsed time since Tick was called
-	double get_delta_time(); // in seconds
+    // Returns the elapsed time since Tick was called
+    f64 get_delta_time(); // in seconds
 
-	void reset(); 
-	void start(); 
-	void stop(); 
+    void reset();
+    void start();
+    void stop();
 
-	// Returns the state
-	bool is_stopped() const;
+    // Returns the state
+    bool is_stopped() const;
 
 private:
-	f64 _seconds_per_tick;
+    f64 m_seconds_per_tick = 0.0;
 
-	u64 _start_time;
-	u64 _stop_time;
-	u64 _delta_time;
+    u64 m_start_time = 0;
+    u64 m_stop_time = 0;
+    u64 m_delta_time = 0;
 
-	bool _stopped;
-
+    bool m_is_stopped = false;
 };
 
 class Timer final
 {
 public:
-	// -------------------------
-	// Constructors & Destructor
-	// -------------------------
-	Timer();
-	~Timer();
+    Timer();
+    ~Timer();
 
-	// -------------------------
-	// General Methods
-	// -------------------------
+    Timer(Timer const&) = delete;
+    Timer& operator=(Timer const&) = delete;
 
-	// Stores the start time
-	void Start(); // Call when unpaused.
-	// Stores the current time
-	void Stop();  // Call when paused.
+    // Stores the start time
+    void start(); // Call when unpaused.
+    // Stores the current time
+    void stop(); // Call when paused.
 
-	// Returns the state
-	bool IsStopped() const { return m_StopTime; }
+    // Returns the state
+    bool is_stopped() const { return m_is_stopped; }
 
-	double GetTime() const 
-	{ 
-		LARGE_INTEGER freq;
-		::QueryPerformanceFrequency(&freq);
-		return (double)(m_StopTime - m_BaseTime) / freq.QuadPart;
-	}
+    f64 get_time() const
+    {
+        LARGE_INTEGER freq;
+        ::QueryPerformanceFrequency(&freq);
+        return static_cast<f64>(m_stop_time - m_base_time) / freq.QuadPart;
+    }
 
-	double GetTimeInMS() const
-	{
-		return GetTime() * 1000.0;
-	}
-	
-
+    f64 get_time_in_ms() const
+    {
+        return get_time() * 1000.0;
+    }
 
 private:
+    s64 m_base_time = 0;
+    s64 m_stop_time = 0;
 
-	__int64 m_BaseTime;
-	__int64 m_StopTime;
-
-	bool m_bStopped;
-
-	Timer(const Timer& sRef);
-	Timer& operator=(const Timer& sRef);
+    bool m_is_stopped = true;
 };

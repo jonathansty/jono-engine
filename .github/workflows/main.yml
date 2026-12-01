@@ -5,36 +5,27 @@ on:
     branches:
       - 'main'
     paths:
-      - ".github/workflows/**"
+      - '.github/workflows/**'
       - 'Source/**'
-      - 'conanfile.txt'
-      - 'Tools'
-      - 'External'
-      - '**.cs'
+      - 'Tools/**'
+      - 'External/**'
+      - 'premake5.lua'
+      - 'dependencies.lua'
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-       config: [Debug, Release]
-       linkage: [Lib]
-        
+        config: [Debug, Release]
+
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v3
         with:
           submodules: true
-      - uses: actions/setup-dotnet@v3
-        with:
-          dotnet-version: '5.0.x'
       - name: Installing msbuild
         uses: microsoft/setup-msbuild@v1.1
-      - name: Installing conan
-        uses: turtlebrowser/get-conan@main
-      - name: Install dependencies
-        run: | 
-          conan profile new default --detect
-          ./Tools/Bootstrap.cmd CI
+      - name: Bootstrap dependencies & generate solution
+        run: ./Tools/Bootstrap.cmd CI
       - name: Building jono-engine ${{ matrix.config }}
-        run: msbuild build/jono-engine_vs2022.sln -t:rebuild -m -property:Configuration="${{ matrix.config }} ${{ matrix.linkage }}" -verbosity:minimal
-
+        run: ./Tools/Build.cmd build/jono-engine.slnx -t:Rebuild -m -p:Configuration=${{ matrix.config }} -p:Platform=Win64 -v:q "-clp:ErrorsOnly;Summary"

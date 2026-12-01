@@ -1,36 +1,36 @@
 #pragma once
-#if  FEATURE_D2D
+#if FEATURE_D2D
 
 #include "AbstractGame.h"
-#include "Framework/World.h"
+#include "framework/World.h"
 
+using Framework::EntityHandle;
+using Framework::World;
 
-using framework::World;
-using framework::EntityHandle;
-
-class GameTest2D : public AbstractGame
+class GameTest2D final : public AbstractGame
 {
 public:
-	GameTest2D() = default;
-	virtual ~GameTest2D() = default;
+    GameTest2D() = default;
+    ~GameTest2D() override = default;
 
-	void ConfigureEngine(EngineCfg& engineSettings);
-	void ConfigureGame(GameCfg& gameSettings) {}
+    void configure_engine(EngineCfg& engine_settings) override;
+    void configure_game(GameCfg& game_settings) override {}
 
-	void OnStartup() override;
+    void on_startup() override;
 
-	void OnShutdown() override;
+    void on_shutdown() override;
 
-	void OnPaint2D(Graphics::D2DRenderContext& ctx) override;
+    void on_paint_2d(Graphics::D2DRenderContext& ctx) override;
 
-	void OnUpdate(double deltaTime) override;
+    void on_update(f64 delta_time) override;
 
-	private:
-		struct DrawElement {
-			float4x4 matrix;
-			unique_ptr<Bitmap> bmp;
-		};
-		vector<DrawElement> _bitmaps;
+private:
+    struct DrawElement
+    {
+        float4x4 matrix;
+        std::unique_ptr<Bitmap> bmp;
+    };
+    std::vector<DrawElement> m_bitmaps;
 };
 
 #endif

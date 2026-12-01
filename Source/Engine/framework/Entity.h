@@ -1,161 +1,93 @@
 #pragma once
 
+#include "core/MathTypes.h"
 #include "core/Types.h"
-
 
 #include "framework/World.h"
 
-#ifdef ENABLE_RTTR
-// Component versioning helper
-#include <rttr/registration>
-struct Versioning {
-	static rttr::detail::metadata version(uint32_t id) {
-		return rttr::detail::metadata(Versioning::get_key(), id);
-	}
-
-	static const char* get_key() { return "version"; }
-};
-#endif
-
-
-namespace framework
+namespace Framework
 {
 
-	class EntityDebugOverlay;
-	class Component;
+class EntityDebugOverlay;
+class Component;
 
-	class ENGINE_API Entity
-	{
-		#ifdef ENABLE_RTTR
-		RTTR_REGISTRATION_FRIEND;
-		#endif
-		friend class World;
+class ENGINE_API Entity
+{
+    friend class World;
+    friend class EntityDebugOverlay;
 
-	public:
-		Entity();
-		explicit Entity(float2 pos);
-		explicit Entity(float3 pos);
+public:
+    Entity();
+    explicit Entity(float2 pos);
+    explicit Entity(float3 pos);
 
-		virtual ~Entity();
+    virtual ~Entity();
 
-		// Helper to update the entire entities and it's component
-		// #TODO: This should be managed by systems instead
-		virtual void update(float dt);
+    // Helper to update the entire entity and its components
+    // #TODO: This should be managed by systems instead
+    virtual void update(f32 dt);
 
-		// Create a component from a type
-		#ifdef ENABLE_RTTR
-		Component* create_component(rttr::type const& t);
+    template <typename T, typename... Args>
+    T* create_component(Args... args);
 
+    void add_component(Component* component);
 
-		Component* get_component(rttr::type const& t) const;
-		#endif
+    std::vector<Component*> get_components() const { return m_components; }
 
-		template<typename T, typename...Args>
-		T* create_component( Args...args);
+    void set_local_position(float4 pos);
+    void set_local_position(float3 pos);
+    void set_local_position(float2 pos);
+    void set_local_position(f32 x, f32 y);
 
-		void add_component(Component* component);
+    void set_local_scale(float3 scale);
 
-		std::vector<Component*> get_components() const { return _components; }
+    void set_rotation(f32 angle);
+    void set_rotation(hlslpp::quaternion quat);
 
-		template<typename T>
-		T* get_component() const;
+    hlslpp::quaternion const& get_rotation() const { return m_rot; }
+    hlslpp::float3 const& get_local_scale() const { return m_scale; }
 
-		void set_local_position(float4 pos);
-		void set_local_position(float3 pos);
-		void set_local_position(float2 pos);
-		void set_local_position(float x, float y);
+    hlslpp::float4 get_local_position() const;
+    hlslpp::float4 get_world_position() const;
+    hlslpp::float4x4 get_local_transform() const;
+    hlslpp::float4x4 get_world_transform() const;
 
-		void set_local_scale(float3 scale);
+    void set_name(std::string const& name)
+    {
+        m_name = name;
+    }
 
-		void set_rotation(float angle);
-		void set_rotation(hlslpp::quaternion quat);
+    char const* get_name() const
+    {
+        return m_name.c_str();
+    }
 
-		hlslpp::quaternion const& get_rotation() const { return _rot; }
+    Identifier64 get_id() const { return m_id; }
+    EntityHandle get_parent() const { return m_parent; }
+    std::vector<EntityHandle> const& get_children() const { return m_children; }
 
-		hlslpp::float4 get_local_position() const;
-		hlslpp::float4 get_world_position() const;
-		hlslpp::float4x4 get_local_transform() const;
-		hlslpp::float4x4 get_world_transform() const;
+protected:
+    std::string m_name;
+    Identifier64 m_id;
+    EntityHandle m_parent;
 
-		void set_name(std::string const& name)
-		{
-			_name = name;
-		}
+    std::vector<EntityHandle> m_children;
+    std::vector<Component*> m_components;
 
-		const char* get_name() const
-		{
-			return _name.c_str();
-		}
+    hlslpp::quaternion m_rot = hlslpp::quaternion::identity();
+    hlslpp::float4 m_pos = hlslpp::float4(0.0f, 0.0f, 0.0f, 1.0f);
+    hlslpp::float3 m_scale = hlslpp::float3(1.0f, 1.0f, 1.0f);
+};
 
+template <typename T, typename... Args>
+T* Entity::create_component(Args... args)
+{
+    T* comp = new T(args...);
+    m_components.push_back(comp);
 
-		friend class EntityDebugOverlay;
+    comp->on_attach(this);
 
-		Identifier64 get_id() const { return _id; }
-		EntityHandle get_parent() const { return _parent; }
-	protected:
-		std::string _name;
-		Identifier64 _id;
-		EntityHandle _parent;
-
-		std::vector<EntityHandle> _children;
-		std::vector<Component*> _components;
-
-		hlslpp::quaternion _rot;
-
-		WrapperFloat4 get_pos() {
-			return { _pos };
-		};
-
-		void set_pos(WrapperFloat4 pos) {
-			_pos = pos;
-		};
-
-		WrapperFloat3 get_scale() const {
-			return { _scale };
-		};
-
-		void set_scale(WrapperFloat3 v) {
-			_scale = v;
-		};
-
-		WrapperQuat get_rot_euler() const {
-			return { _rot };
-		};
-		void set_rot_euler(WrapperQuat v) {
-			//_rot_euler = v;
-			//_rot = hlslpp::euler({ _rot_euler.x, _rot_euler.y, _rot_euler.z });
-			_rot = v.value;
-		};
-
-
-
-		hlslpp::float4 _pos;
-		hlslpp::float3 _scale;
-
-	};
-
-	template<typename T, typename...Args>
-	T* Entity::create_component(Args...args)
-	{
-		T* comp = new T(args...);
-		_components.push_back(comp);
-
-		comp->on_attach(this);
-
-		return comp;
-	}
-
-
-	#ifdef ENABLE_RTTR
-	template<typename T>
-	T* Entity::get_component() const
-	{
-		rttr::type const& info = rttr::type::get<T>();
-		return static_cast<T*>(get_component(info));
-	}
-	#endif
-
-
-
-
+    return comp;
 }
+
+} // namespace Framework

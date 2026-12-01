@@ -1,107 +1,109 @@
 #include "engine.pch.h"
 #include "OverlayManager.h"
+#include <algorithm>
+#include <imgui.h>
 
 void OverlayManager::register_overlay(DebugOverlay* overlay)
 {
-	assert(_overlays.find(overlay->GetName()) == _overlays.end());
-	_overlays[overlay->GetName()] = overlay;
+    assert(m_overlays.find(overlay->GetName()) == m_overlays.end());
+    m_overlays[overlay->GetName()] = overlay;
 }
 
 void OverlayManager::unregister_overlay(DebugOverlay* overlay)
 {
-	assert(_overlays.find(overlay->GetName()) != _overlays.end());
-	_overlays.erase(overlay->GetName());
+    assert(m_overlays.find(overlay->GetName()) != m_overlays.end());
+    m_overlays.erase(overlay->GetName());
 }
 
 DebugOverlay* OverlayManager::get_overlay(std::string const& name)
 {
-	return _overlays[name];
+    return m_overlays[name];
 }
 
 std::vector<DebugOverlay*> OverlayManager::get_overlays() const
 {
-	std::vector<DebugOverlay*> overlays;
-	std::transform(_overlays.begin(), _overlays.end(), std::back_inserter(overlays), [](std::pair<std::string, DebugOverlay*> const& element)
-			{ return element.second; });
-	return overlays;
+    std::vector<DebugOverlay*> overlays;
+    std::transform(m_overlays.begin(), m_overlays.end(), std::back_inserter(overlays), [](std::pair<std::string, DebugOverlay*> const& element)
+        { return element.second; });
+    return overlays;
 }
 
 OverlayManager::~OverlayManager()
 {
-	for (auto& overlay : _overlays)
-	{
-		delete overlay.second;
-	}
-	_overlays.clear();
+    for (auto& overlay : m_overlays)
+    {
+        delete overlay.second;
+    }
+    m_overlays.clear();
 }
 
 void OverlayManager::RenderOverlay()
 {
-	if (m_IsOpen)
-	{
-		if (ImGui::Begin(m_Name.c_str(), &m_IsOpen))
-		{
-			for (auto& overlay : _overlays)
-			{
-				ImGui::PushID(overlay.second);
-				ImGui::Checkbox("", &overlay.second->m_IsOpen);
-				ImGui::SameLine();
-				char const* const d = overlay.second->GetName();
-				ImGui::Text(d);
-				ImGui::PopID();
-			}
-			//
-		}
-		ImGui::End();
-	}
+    if (m_is_open)
+    {
+        if (ImGui::Begin(m_name.c_str(), &m_is_open))
+        {
+            for (auto& overlay : m_overlays)
+            {
+                ImGui::PushID(overlay.second);
+                ImGui::Checkbox("", &overlay.second->m_is_open);
+                ImGui::SameLine();
+                char const* const d = overlay.second->GetName();
+                ImGui::Text(d);
+                ImGui::PopID();
+            }
+            //
+        }
+        ImGui::End();
+    }
 
-	for (auto& overlay : _overlays)
-	{
-		if (overlay.second->m_IsOpen)
-		{
-			overlay.second->RenderOverlay();
-		}
-	}
+    for (auto& overlay : m_overlays)
+    {
+        if (overlay.second->m_is_open)
+        {
+            overlay.second->RenderOverlay();
+        }
+    }
 }
 
 void OverlayManager::RenderViewport()
 {
-	for (auto& overlay : _overlays)
-	{
-		if (overlay.second->m_IsOpen)
-		{
-			overlay.second->RenderViewport();
-		}
-	}
+    for (auto& overlay : m_overlays)
+    {
+        if (overlay.second->m_is_open)
+        {
+            overlay.second->RenderViewport();
+        }
+    }
 }
 
 void OverlayManager::Render3D(RenderContext& ctx)
 {
-	for (auto& overlay : _overlays)
-	{
-		if (overlay.second->m_IsOpen)
-		{
-			overlay.second->Render3D(ctx);
-		}
-	}
+    for (auto& overlay : m_overlays)
+    {
+        if (overlay.second->m_is_open)
+        {
+            overlay.second->Render3D(ctx);
+        }
+    }
 }
 
- DebugOverlay::DebugOverlay(bool isOpen, std::string name)
-		: m_IsOpen(isOpen)
-		, m_Name(name)
+DebugOverlay::DebugOverlay(bool is_open, std::string name)
+  : m_is_open(is_open)
+  , m_name(std::move(name))
 {
 }
 
-const char* DebugOverlay::GetName() const
+char const* DebugOverlay::GetName() const
 {
-	return m_Name.c_str();
+    return m_name.c_str();
 }
 
 void DebugOverlay::SetVisible(bool visible)
 {
-	if (!m_IsOpen)
-	{
-		ImGui::SetWindowFocus("Overlays");
-	}
-	m_IsOpen = visible;
+    if (!m_is_open)
+    {
+        ImGui::SetWindowFocus("Overlays");
+    }
+    m_is_open = visible;
 }

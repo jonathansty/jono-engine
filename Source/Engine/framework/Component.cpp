@@ -1,32 +1,22 @@
 #include "engine.pch.h"
 #include "Component.h"
 
-#ifdef ENABLE_RTTR
-#include <rttr/policy.h>
-
-using namespace framework;
-
-RTTR_REGISTRATION 
+namespace Framework
 {
-	using namespace rttr;
-	registration::class_<Component>("Component")
-		.constructor<>()(
-				rttr::policy::ctor::as_raw_ptr
-		)
-		.property("Active", &Component::_active);
-}
-#endif
 
-namespace framework
+void Component::register_fields(TypeBuilder<Component>& builder)
 {
-Component::~Component()
-{
+    builder.field("active", &Component::m_active);
 }
 
-Component::Component()
-		: _active(true)
-		, _parent(nullptr)
+REGISTER_TYPE_WITH_FIELDS("/Types/Framework/Component", Component, &Component::register_fields);
+
+SERIALIZE_FN(Component)
 {
-}
+    TypeManager::serialize_fields(get_static_type(), file_stream, this);
 }
 
+Component::Component() = default;
+Component::~Component() = default;
+
+} // namespace Framework

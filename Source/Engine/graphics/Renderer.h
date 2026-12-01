@@ -1,5 +1,13 @@
 #pragma once
 
+#include <d2d1.h>
+#include <dwrite.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+using Microsoft::WRL::ComPtr;
+
+struct SDL_Window;
+
 #include "Graphics.h"
 #include "ConstantBuffer.h"
 #include "StructuredBuffer.h"
@@ -11,14 +19,14 @@
 #include "DirectXTK/VertexTypes.h"
 
 #include "Debug/OverlayManager.h"
-#include "Core/Math.h"
+#include "core/Math.h"
 #include <DirectXColors.h>
 #include <DirectXCollision.h>
 
 #include "Visibility.h"
 #include "RendererDebug.h"
 
-#include "Shaders/CommonShared.h"
+#include "shaders/CommonShared.h"
 
 #if FEATURE_D2D
 #include "2DRenderContext.h"
@@ -27,16 +35,16 @@
 #include "Graphics/RenderInterface.h"
 #include "Graphics/VertexLayout.h"
 
-#include "Core/TextureResource.h"
-#include "Core/ModelResource.h"
+#include "core/TextureResource.h"
+#include "core/ModelResource.h"
 
 class RenderWorld;
 class RenderWorldCamera;
 class Material;
 class MaterialInstance;
-using ShaderConstRef = shared_ptr<class Shader>;
+using ShaderConstRef = std::shared_ptr<class Shader>;
 
-namespace cli
+namespace Cli
 {
 using CommandLine = std::vector<std::string>;
 }
@@ -46,365 +54,334 @@ namespace Graphics
 
 using FrustumCorners = Math::FrustumCorners;
 
-
-struct RenderPass
+enum class RenderPass
 {
-	enum Value
-	{
-		ZPrePass,
-		Opaque,
-		Shadow_CSM0,
-		Shadow_CSM1,
-		Shadow_CSM2,
-		Shadow_CSM3,
-		Post
-
-	};
-
-	static bool IsShadowPass(RenderPass::Value pass) { return pass >= Shadow_CSM0 && pass <= Shadow_CSM3; }
-
-	static std::string ToString(RenderPass::Value pass)
-	{
-		switch (pass)
-		{
-			case Value::ZPrePass:
-				return "ZPrePass";
-			case Value::Opaque:
-				return "Opaque";
-			case Value::Post:
-				return "Post";
-			case Value::Shadow_CSM0:
-				return "Shadow_CSM0";
-			case Value::Shadow_CSM1:
-				return "Shadow_CSM1";
-			case Value::Shadow_CSM2:
-				return "Shadow_CSM2";
-			case Value::Shadow_CSM3:
-				return "Shadow_CSM3";
-			default:
-				return "Invalid";
-				break;
-		}
-	}
+    ZPrePass,
+    Opaque,
+    ShadowCSM0,
+    ShadowCSM1,
+    ShadowCSM2,
+    ShadowCSM3,
+    Post
 };
+
+inline bool is_shadow_pass(RenderPass pass)
+{
+    return pass >= RenderPass::ShadowCSM0 && pass <= RenderPass::ShadowCSM3;
+}
+
+inline std::string render_pass_to_string(RenderPass pass)
+{
+    switch (pass)
+    {
+        case RenderPass::ZPrePass:
+            return "ZPrePass";
+        case RenderPass::Opaque:
+            return "Opaque";
+        case RenderPass::Post:
+            return "Post";
+        case RenderPass::ShadowCSM0:
+            return "ShadowCSM0";
+        case RenderPass::ShadowCSM1:
+            return "ShadowCSM1";
+        case RenderPass::ShadowCSM2:
+            return "ShadowCSM2";
+        case RenderPass::ShadowCSM3:
+            return "ShadowCSM3";
+        default:
+            return "Invalid";
+    }
+}
 
 struct ViewParams
 {
-	float4x4 view;
-	float4x4 proj;
-	float3 view_position;
-	float3 view_direction;
-	Viewport viewport;
-	RenderPass::Value pass;
-	bool reverse_z = true;
+    float4x4 view;
+    float4x4 proj;
+    float3 view_position;
+    float3 view_direction;
+    Viewport viewport;
+    RenderPass pass;
+    bool reverse_z = true;
 };
 
-
-
-//__declspec(align(16)) 
-//struct DirectionalLightInfo
-//{
-//	float4   colour;
-//	float4   direction;
-//	float4x4 light_space;
-//
-//	float4x4 cascades[MAX_CASCADES];
-//	float4   cascade_distances[MAX_CASCADES];
-//
-//	u32 num_cascades;
-//
-//};
-
-__declspec(align(16)) 
-struct AmbientInfo
+struct alignas(16) AmbientInfo
 {
-	float4 ambient;
+    float4 ambient;
 };
 
-__declspec(align(16))
-struct ViewportCB
+struct alignas(16) ViewportCB
 {
-	float vp_half_width;
-	float vp_half_height;
-	float vp_top_x;
-	float vp_top_y;
-	float vp_min_depth;
-	float vp_max_depth;
-	float pad[2];
+    float vp_half_width;
+    float vp_half_height;
+    float vp_top_x;
+    float vp_top_y;
+    float vp_min_depth;
+    float vp_max_depth;
+    float pad[2];
 };
 
-
-__declspec(align(16)) 
-struct GlobalCB
+struct alignas(16) GlobalCB
 {
-	float4x4 view;
-	float4x4 inv_view;
-	float4x4 proj;
-	float4x4 inv_proj;
-	float4x4 inv_view_projection;
-	
-	float4 view_direction;
-	float4 view_pos;
+    float4x4 view;
+    float4x4 inv_view;
+    float4x4 proj;
+    float4x4 inv_proj;
+    float4x4 inv_view_projection;
 
-	ViewportCB vp;
-	AmbientInfo ambient;
-	DirectionalLightInfo lights[MAX_DIRECTIONAL_LIGHTS];
+    float4 view_direction;
+    float4 view_pos;
 
-	u32 num_directional_lights;
-	u32 num_lights; // local lights
-	u32 num_tiles_x;
-	float padding;
+    ViewportCB vp;
+    AmbientInfo ambient;
+    DirectionalLightInfo lights[MAX_DIRECTIONAL_LIGHTS];
+
+    u32 num_directional_lights;
+    u32 num_lights; // local lights
+    u32 num_tiles_x;
+    float padding;
 };
 
-__declspec(align(16)) 
-struct DebugCB
+struct alignas(16) DebugCB
 {
-	unsigned int m_VisualizeMode;
-	uint8_t pad[12];
+    u32 visualize_mode;
+    uint8_t pad[12];
 };
 
-__declspec(align(16)) 
-struct PostCB
+struct alignas(16) PostCB
 {
-	float m_ViewportWidth;
-	float m_ViewportHeight;
-	float padding[2];
+    f32 viewport_width;
+    f32 viewport_height;
+    f32 padding[2];
 };
 
 struct ModelCB
 {
-	float4x4 world;
-	float4x4 wv;
-	float4x4 wvp;
+    float4x4 world;
+    float4x4 wv;
+    float4x4 wvp;
 };
 
-
-// information that is needed to represent 1 draw call
+// Information that is needed to represent 1 draw call
 struct DrawCall
 {
-    float4x4 _transform;
+    float4x4 transform;
 
     // Mesh index buffer
-    GraphicsResourceHandle _index_buffer;
+    GraphicsResourceHandle index_buffer;
 
     // Vertex buffers
-    GraphicsResourceHandle _vertex_buffer;
+    GraphicsResourceHandle vertex_buffer;
 
-    VertexLayoutFlags _input_layout_flags;
-    GraphicsResourceHandle _input_layout;
+    VertexLayoutFlags input_layout_flags;
+    GraphicsResourceHandle input_layout;
 
     // First vertex offset this mesh starts at in the vertex buffer
-    u64 _first_vertex;
+    u64 first_vertex;
 
     // First index location offset this mesh starts at in the index buffer
-    u64 _first_index;
+    u64 first_index;
 
     // The amount of indices associated with this mesh
-    u64 _index_count;
+    u64 index_count;
 
     // Material (e.g. shaders, textures, constant buffer, input layouts)
-    MaterialInstance const* _material;
+    MaterialInstance const* material;
 
-	#ifdef _DEBUG
-    Model const* _model;
-	#endif
+#ifdef _DEBUG
+    Model const* model;
+#endif
 };
-
-
 
 class Renderer final
 {
-	friend class RendererDebugTool;	
+    friend class RendererDebugTool;
 
-	static constexpr u32 c_MaxLights = 2048;
+    static constexpr u32 c_max_lights = 2048;
 
 public:
-	void Init(EngineCfg const& settings, GameCfg const& game_settings, cli::CommandLine const& cmdline);
-	void InitForWindow(SDL_Window* wnd);
+    void init(RenderInterface* render_interface, EngineCfg const& settings, GameCfg const& game_settings, Cli::CommandLine const& cmdline);
+    void init_for_window(SDL_Window* wnd);
 
-	u32 GetDrawableWidth() const { return m_DrawableAreaWidth; };
-	u32 GetDrawableHeight() const { return m_DrawableAreaHeight; };
+    u32 get_drawable_width() const { return m_drawable_area_width; }
+    u32 get_drawable_height() const { return m_drawable_area_height; }
 
-	void DeInit();
+    void deinit();
 
-	ID3D11Device*              get_raw_device() const { return _device; };
-	//ID3D11DeviceContext*       get_raw_device_context() const { return m_DeviceCtx; };
-	GraphicsResourceHandle const& get_raw_output_rtv() const { return m_OutputTexture.GetRTV(); };
-	GraphicsResourceHandle const& get_raw_output_tex() const { return m_OutputTexture.GetResource(); };
-	GraphicsResourceHandle const& get_raw_output_non_msaa_tex() const { return _non_msaa_output_tex; };
-	GraphicsResourceHandle const& get_raw_output_non_msaa_srv() const { return _non_msaa_output_srv; };
+    ID3D11Device* get_raw_device() const { return m_device; }
+    GraphicsResourceHandle const& get_raw_output_rtv() const { return m_output_texture.get_rtv(); }
+    GraphicsResourceHandle const& get_raw_output_tex() const { return m_output_texture.get_resource(); }
+    GraphicsResourceHandle const& get_raw_output_non_msaa_tex() const { return m_non_msaa_output_tex; }
+    GraphicsResourceHandle const& get_raw_output_non_msaa_srv() const { return m_non_msaa_output_srv; }
 
-	SwapchainHandle				  get_raw_swapchain() const { return _swapchain; };
+    SwapchainHandle get_raw_swapchain() const { return m_swapchain; }
 
-	IWICImagingFactory*        get_raw_wic() const { return _wic_factory; };
+    IWICImagingFactory* get_raw_wic() const { return m_wic_factory; }
 #if FEATURE_D2D
-	ID2D1Factory*              get_raw_d2d_factory() const { return _d2d_factory; }
-	ID2D1RenderTarget*         get_2d_draw_ctx() const { return _d2d_rt; }
-	ID2D1SolidColorBrush*      get_2d_color_brush() const { return _color_brush; }
+    ID2D1Factory* get_raw_d2d_factory() const { return m_d2d_factory; }
+    ID2D1RenderTarget* get_2d_draw_ctx() const { return m_d2d_rt; }
+    ID2D1SolidColorBrush* get_2d_color_brush() const { return m_color_brush; }
 #endif
-	IDWriteFactory*            get_raw_dwrite_factory() const { return _dwrite_factory; }
-	DXGI_FORMAT get_swapchain_format() const { return _swapchain_format; }
+    IDWriteFactory* get_raw_dwrite_factory() const { return m_dwrite_factory; }
+    DXGI_FORMAT get_swapchain_format() const { return m_swapchain_format; }
 
+    void update_viewport(u32 x, u32 y, u32 w, u32 h)
+    {
+        m_viewport_pos.x = static_cast<f32>(x);
+        m_viewport_pos.y = static_cast<f32>(y);
+        m_viewport_width = w;
+        m_viewport_height = h;
+    }
 
-	void UpdateViewport(u32 x, u32 y, u32 w, u32 h)
-	{
-		m_ViewportPos.x = float(x);
-		m_ViewportPos.y = float(y);
-		m_ViewportWidth = w;
-		m_ViewportHeight = h;
-	}
-	// Respond to external swapchain change requests
-	void ResizeSwapchain(u32 w, u32 h);
+    // Respond to external swapchain change requests
+    void resize_swapchain(u32 w, u32 h);
 
-	void PreRender(RenderContext& ctx, RenderWorld const& world);
+    void pre_render(RenderContext& ctx, RenderWorld const& world);
 
-	// Rendering passes and commands
-    void DrawView(RenderContext& ctx, RenderWorld const& world, RenderPass::Value pass);
-    void DrawWorld(RenderContext& ctx, RenderWorld const& world, ViewParams const& params);
+    // Rendering passes and commands
+    void draw_view(RenderContext& ctx, RenderWorld const& world, RenderPass pass);
+    void draw_world(RenderContext& ctx, RenderWorld const& world, ViewParams const& params);
 
-	void PrepareShadowPass();
+    void prepare_shadow_pass();
 
-	// Call at start of frame to setup default state
-	void BeginFrame(RenderContext& ctx);
+    // Call at start of frame to setup default state
+    void begin_frame(RenderContext& ctx);
 
-	// Call at end to make sure the required systems are flushed
-	void EndFrame(RenderContext& ctx);
+    // Call at end to make sure the required systems are flushed
+    void end_frame(RenderContext& ctx);
 
-	// Renders the shadow pass for this world. (Currently just CSM)
-    void DrawShadowPass(RenderContext& ctx, RenderWorld const& world);
+    // Renders the shadow pass for this world. (Currently just CSM)
+    void draw_shadow_pass(RenderContext& ctx, RenderWorld const& world);
 
-	// Renders a zprepass for the world 
-	void DrawZPrePass(RenderContext& ctx, RenderWorld const& world);
+    // Renders a zprepass for the world
+    void draw_z_pre_pass(RenderContext& ctx, RenderWorld const& world);
 
-	// Renders the opaque pass 
-	void DrawOpaquePass(RenderContext& ctx, RenderWorld const& world);
+    // Renders the opaque pass
+    void draw_opaque_pass(RenderContext& ctx, RenderWorld const& world);
 
-	// Renders the final post processing pass. For now we also render ImGui and other debug code in here.
-    void DrawPost(RenderContext& ctx, RenderWorld const& world, shared_ptr<OverlayManager> const& overlays, bool doImgui = true);
+    // Renders the final post processing pass. For now we also render ImGui and other debug code in here.
+    void draw_post(RenderContext& ctx, RenderWorld const& world, std::shared_ptr<OverlayManager> const& overlays, bool do_imgui = true);
 
-	// Copies the last rendered main frustum depth to be used as input during the main pass
-	void CopyDepth(RenderContext& ctx);
-
-private:
-	void release_frame_resources();
-	void release_device_resources();
-
-	Math::Frustum get_frustum_world(RenderWorld const& world, u32 cam) const;
-
-	Math::Frustum get_cascade_frustum(shared_ptr<RenderWorldCamera> const& camera, u32 cascade, u32 num_cascades) const;
-
-	// Helper to setup the render state based on material
-    void setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vertexLayout, VertexLayoutFlags flags, MaterialInstance const* material, ViewParams const& params);
-
-	// Rendering
-	void render_post_predebug(RenderContext& ctx);
-	void render_post_postdebug(RenderContext& ctx);
-
-	struct PerfStats
-	{
-		u32 n_draws;
-		u32 n_primitives;
-	};
-	PerfStats const& get_stats() const { return m_FrameStats; }
+    // Copies the last rendered main frustum depth to be used as input during the main pass
+    void copy_depth(RenderContext& ctx);
 
 private:
-	PerfStats m_FrameStats;
+    void release_frame_resources();
+    void release_device_resources();
 
-	// 0: Game camera | 1: Debug camera
-	u32 _active_cam = 0;
-	EngineCfg _engine_settings;
-	GameCfg _game_settings;
+    Math::Frustum get_frustum_world(RenderWorld const& world, u32 cam) const;
 
-	MSAAMode _msaa;
-	SDL_Window* m_Window;
-	RenderInterface* m_RI;
+    Math::Frustum get_cascade_frustum(std::shared_ptr<RenderWorldCamera> const& camera, u32 cascade, u32 num_cascades) const;
 
-	DXGI_FORMAT   _swapchain_format;
+    // Helper to setup the render state based on material
+    void setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, MaterialInstance const* material, ViewParams const& params);
 
-	SwapchainHandle          _swapchain;
-	GraphicsResourceHandle   _swapchain_rtv;
-	GraphicsResourceHandle   _swapchain_srv;
+    // Rendering
+    void render_post_predebug(RenderContext& ctx);
+    void render_post_postdebug(RenderContext& ctx);
 
-	ID3D11Device*        _device;
-	//ID3D11DeviceContext* m_DeviceCtx;
+    struct PerfStats
+    {
+        u32 n_draws;
+        u32 n_primitives;
+    };
+    PerfStats const& get_stats() const { return m_frame_stats; }
 
-	// Intermediate MSAA game output.
-	// these textures get resolved to the swapchain before presenting
-    Texture m_OutputTexture;
-	GraphicsResourceHandle _non_msaa_output_tex;
-	GraphicsResourceHandle _non_msaa_output_srv;
-	GraphicsResourceHandle _non_msaa_output_tex_copy;
-	GraphicsResourceHandle _non_msaa_output_srv_copy;
+private:
+    PerfStats m_frame_stats{};
 
-	GraphicsResourceHandle _non_msaa_output_rtv;
-	GraphicsResourceHandle _output_depth;
-	GraphicsResourceHandle _output_depth_copy;
-	GraphicsResourceHandle _output_depth_srv;
-	GraphicsResourceHandle _output_depth_srv_copy;
-	GraphicsResourceHandle _output_dsv;
+    // 0: Game camera | 1: Debug camera
+    u32 m_active_cam = 0;
+    EngineCfg m_engine_settings{};
+    GameCfg m_game_settings{};
 
-	// D2D resources to support D2D1 on D3D11
-	ID2D1Factory* _d2d_factory;
-	IWICImagingFactory* _wic_factory;
-	ID2D1RenderTarget* _d2d_rt;
-	IDWriteFactory* _dwrite_factory;
-	ID2D1SolidColorBrush* _color_brush;
-	DXGI_SAMPLE_DESC _aa_desc;
-	D2D1_ANTIALIAS_MODE _d2d_aa_mode;
+    MSAAMode m_msaa = MSAAMode::Off;
+    SDL_Window* m_window = nullptr;
+    RenderInterface* m_ri = nullptr;
 
-	// Shadow mapping
-	GraphicsResourceHandle _shadow_map;
-	GraphicsResourceHandle _shadow_map_dsv[MAX_CASCADES];
-	GraphicsResourceHandle _shadow_map_srv;
-	GraphicsResourceHandle _debug_shadow_map_srv[MAX_CASCADES];
+    DXGI_FORMAT m_swapchain_format = DXGI_FORMAT_UNKNOWN;
 
-	std::unique_ptr<GPUStructuredBuffer> _light_buffer;
-	std::unique_ptr<GPUByteBuffer> _tile_light_index_buffer;
-	std::unique_ptr<GPUByteBuffer> _per_tile_info_buffer;
-	std::unique_ptr<ConstantBuffer> _fplus_cb;
-	std::shared_ptr<Shader> _fplus_cull_shader;
+    SwapchainHandle m_swapchain;
+    GraphicsResourceHandle m_swapchain_rtv;
+    GraphicsResourceHandle m_swapchain_srv;
 
-	// Constant buffers
-	ConstantBufferRef m_CBGlobal;
-	ConstantBufferRef m_CBModel;
-	ConstantBufferRef m_CBDebug;
-	ConstantBufferRef m_CBPost;
+    ID3D11Device* m_device = nullptr;
 
-	u32 _num_lights;
-	u32 _num_directional_lights;
-	u32 _num_tiles_x;
+    // Intermediate MSAA game output.
+    // These textures get resolved to the swapchain before presenting
+    Texture m_output_texture;
+    GraphicsResourceHandle m_non_msaa_output_tex;
+    GraphicsResourceHandle m_non_msaa_output_srv;
+    GraphicsResourceHandle m_non_msaa_output_tex_copy;
+    GraphicsResourceHandle m_non_msaa_output_srv_copy;
 
-	// Cubemap
-	ComPtr<ID3D11Texture2D> _cubemap;
-	GraphicsResourceHandle _cubemap_srv;
+    GraphicsResourceHandle m_non_msaa_output_rtv;
+    GraphicsResourceHandle m_output_depth;
+    GraphicsResourceHandle m_output_depth_copy;
+    GraphicsResourceHandle m_output_depth_srv;
+    GraphicsResourceHandle m_output_depth_srv_copy;
+    GraphicsResourceHandle m_output_dsv;
 
-	std::unique_ptr<class RendererDebugTool> _debug_tool;
+    // D2D resources to support D2D1 on D3D11
+    ID2D1Factory* m_d2d_factory = nullptr;
+    IWICImagingFactory* m_wic_factory = nullptr;
+    ID2D1RenderTarget* m_d2d_rt = nullptr;
+    IDWriteFactory* m_dwrite_factory = nullptr;
+    ID2D1SolidColorBrush* m_color_brush = nullptr;
+    DXGI_SAMPLE_DESC m_aa_desc{};
+    D2D1_ANTIALIAS_MODE m_d2d_aa_mode{};
 
-	// Rendering parameters
-	u32		m_ViewportWidth;
-	u32		m_ViewportHeight;
-	float2  m_ViewportPos;
+    // Shadow mapping
+    GraphicsResourceHandle m_shadow_map;
+    GraphicsResourceHandle m_shadow_map_dsv[MAX_CASCADES];
+    GraphicsResourceHandle m_shadow_map_srv;
+    GraphicsResourceHandle m_debug_shadow_map_srv[MAX_CASCADES];
 
-	u32 m_DrawableAreaWidth;
-	u32 m_DrawableAreaHeight;
+    std::unique_ptr<GPUStructuredBuffer> m_light_buffer;
+    std::unique_ptr<GPUByteBuffer> m_tile_light_index_buffer;
+    std::unique_ptr<GPUByteBuffer> m_per_tile_info_buffer;
+    std::unique_ptr<ConstantBuffer> m_fplus_cb;
+    std::shared_ptr<Shader> m_fplus_cull_shader;
 
-	std::unique_ptr<DirectX::DX11::CommonStates> _states = nullptr;
-	std::unique_ptr<DirectX::DX11::BasicEffect> _common_effect = nullptr;
-	ComPtr<ID3D11InputLayout> _layout = nullptr;
+    // Constant buffers
+    ConstantBufferRef m_cb_global;
+    ConstantBufferRef m_cb_model;
+    ConstantBufferRef m_cb_debug;
+    ConstantBufferRef m_cb_post;
 
-	std::unique_ptr<class VisibilityManager> m_Visibility;
+    u32 m_num_lights = 0;
+    u32 m_num_directional_lights = 0;
+    u32 m_num_tiles_x = 0;
 
-	std::vector<DrawCall> m_DrawCalls;
+    // Cubemap
+    ComPtr<ID3D11Texture2D> m_cubemap;
+    GraphicsResourceHandle m_cubemap_srv;
 
-	// State tracking
-	struct 
-	{
-		shared_ptr<Shader const> VS;
-		shared_ptr<Shader const> PS;
-		ID3D11InputLayout* InputLayout;
-		ID3D11RasterizerState* RS;
-	} m_PrevRenderState;
+    std::unique_ptr<class RendererDebugTool> m_debug_tool;
 
+    // Rendering parameters
+    u32 m_viewport_width = 0;
+    u32 m_viewport_height = 0;
+    float2 m_viewport_pos{};
+
+    u32 m_drawable_area_width = 0;
+    u32 m_drawable_area_height = 0;
+
+    std::unique_ptr<DirectX::DX11::CommonStates> m_states = nullptr;
+    std::unique_ptr<DirectX::DX11::BasicEffect> m_common_effect = nullptr;
+    ComPtr<ID3D11InputLayout> m_layout = nullptr;
+
+    std::unique_ptr<class VisibilityManager> m_visibility;
+
+    std::vector<DrawCall> m_draw_calls;
+
+    // State tracking
+    struct
+    {
+        std::shared_ptr<Shader const> vs;
+        std::shared_ptr<Shader const> ps;
+        ID3D11InputLayout* input_layout = nullptr;
+        ID3D11RasterizerState* rs = nullptr;
+    } m_prev_render_state;
 };
 
-}
+} // namespace Graphics

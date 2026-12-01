@@ -8,83 +8,76 @@ class TCachedResource : public Resource
 public:
     using init_parameters = InitT;
 
-    static std::mutex s_ResourcesLock;
-    static std::list<TCachedResource<ResourceT, InitT>*> s_Resources;
+    inline static std::mutex s_resources_lock;
+    inline static std::list<TCachedResource<ResourceT, InitT>*> s_resources;
 
     JONO_INLINE TCachedResource(InitT init_options = InitT())
-      : _init(init_options)
+      : m_init(init_options)
     {
-        std::lock_guard lk = std::lock_guard(s_ResourcesLock);
-        s_Resources.push_back(this);
+        std::lock_guard lk = std::lock_guard(s_resources_lock);
+        s_resources.push_back(this);
     }
 
     JONO_INLINE TCachedResource(TCachedResource const& rhs)
-      : _resource(rhs._resource)
-      , _init(rhs._init)
+      : m_resource(rhs.m_resource)
+      , m_init(rhs.m_init)
     {
     }
 
-    virtual ~TCachedResource()
+    ~TCachedResource() override
     {
-        std::lock_guard lk = std::lock_guard(s_ResourcesLock);
-        auto it = std::find(s_Resources.begin(), s_Resources.end(), this);
-        if (it != s_Resources.end())
+        std::lock_guard lk = std::lock_guard(s_resources_lock);
+        auto it = std::find(s_resources.begin(), s_resources.end(), this);
+        if (it != s_resources.end())
         {
-            s_Resources.erase(it);
+            s_resources.erase(it);
         }
     }
 
     JONO_INLINE ResourceT* operator->()
     {
-        return _resource.get();
+        return m_resource.get();
     }
 
     JONO_INLINE ResourceT const* operator*() const
     {
-        return _resource.get();
+        return m_resource.get();
     }
 
     JONO_INLINE ResourceT* operator*()
     {
-        return _resource.get();
+        return m_resource.get();
     }
 
     JONO_INLINE ResourceT const* get() const
     {
-        return _resource.get();
+        return m_resource.get();
     }
 
     JONO_INLINE ResourceT* get()
     {
-        return _resource.get();
+        return m_resource.get();
     }
 
     JONO_INLINE TCachedResource& operator=(TCachedResource const& rhs)
     {
-        this->_resource = rhs._resource;
-        this->_init = rhs._init;
+        m_resource = rhs.m_resource;
+        m_init = rhs.m_init;
         return *this;
     }
 
     JONO_INLINE operator bool() const
     {
-        return _resource != nullptr;
+        return m_resource != nullptr;
     }
 
-public:
-    InitT const& get_init_parameters() const { return _init; }
+    InitT const& get_init_parameters() const { return m_init; }
 
-    virtual std::string get_name() const { return _init.to_string(); }
+    std::string get_name() const override { return m_init.to_string(); }
 
 protected:
-    std::shared_ptr<ResourceT> _resource;
+    std::shared_ptr<ResourceT> m_resource;
 
 private:
-    InitT _init;
+    InitT m_init;
 };
-
-template <typename ResourceT, typename InitT /*= NoInit*/>
-__declspec(selectany) std::mutex TCachedResource<ResourceT, InitT>::s_ResourcesLock;
-
-template <typename ResourceT, typename InitT /*= NoInit*/>
-std::list<TCachedResource<ResourceT, InitT>*> TCachedResource<ResourceT, InitT>::s_Resources;

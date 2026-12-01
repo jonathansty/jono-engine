@@ -2,71 +2,67 @@
 
 struct MemoryAllocationInfo
 {
-	size_t size;
+    size_t size;
 };
 
 enum class MemoryCategory : u32
 {
-	None,
-	Core,
-	Graphics,
-	Game,
-	ResourceLoading,
-	Debug,
-	Count
+    None,
+    Core,
+    Graphics,
+    Game,
+    ResourceLoading,
+    Debug,
+    Count
 };
 ENUM_UNDERLYING_TYPE(MemoryCategory)
 
-CORE_API const char* MemoryCategoryToString(MemoryCategory category);
+CORE_API char const* memory_category_to_string(MemoryCategory category);
 
 #pragma warning(push)
-#pragma warning(disable: 4251)
+#pragma warning(disable : 4251)
 
 class CORE_API MemoryTracker final
 {
 public:
-	static void init();
-	bool should_track() const;
+    static void init();
+    bool should_track() const;
 
+    void track_allocation(void* mem, size_t size);
+    void track_deallocation(void* mem);
 
-	void TrackAllocation(void* mem, size_t size);
-	void TrackDeallocation(void* mem);
+    void dump_leak_info();
 
-	void DumpLeakInfo();
+    MemoryCategory m_current_category = MemoryCategory::None;
 
-	MemoryCategory _current_category = MemoryCategory::None;
+    std::mutex m_tracking_lock;
+    std::unordered_map<void*, MemoryAllocationInfo> m_allocation_map[*MemoryCategory::Count];
+    u64 m_total_per_category[*MemoryCategory::Count]{};
 
-	std::mutex _tracking_lock;
-	std::unordered_map<void*, MemoryAllocationInfo> _allocation_map[*MemoryCategory::Count];
-	u64 _total_per_category[*MemoryCategory::Count];
+    std::unordered_map<void*, MemoryCategory> m_allocation_to_category;
+    std::atomic<s64> m_current_allocs = 0;
+    std::atomic<u64> m_total_memory_usage = 0;
 
-	std::unordered_map<void*, MemoryCategory> _allocation_to_category;
-	std::atomic<s64> _current_allocs = 0;
-	std::atomic<u64> _total_memory_usage = 0;
-
-	std::atomic<u64> _total_allocated = 0;
-	std::atomic<u64> _total_freed = 0;
+    std::atomic<u64> m_total_allocated = 0;
+    std::atomic<u64> m_total_freed = 0;
 };
 
 CORE_API MemoryTracker* get_memory_tracker();
 
 struct MemoryTag final
 {
-	MemoryCategory _prev;
-	MemoryTag(MemoryCategory category)
-	{
-		_prev = get_memory_tracker()->_current_category;
-		get_memory_tracker()->_current_category = category;
-		
-	}
+    MemoryCategory m_prev;
+    MemoryTag(MemoryCategory category)
+    {
+        m_prev = get_memory_tracker()->m_current_category;
+        get_memory_tracker()->m_current_category = category;
+    }
 
-	~MemoryTag()
-	{
-		get_memory_tracker()->_current_category = _prev;
-	}
+    ~MemoryTag()
+    {
+        get_memory_tracker()->m_current_category = m_prev;
+    }
 };
 #define MEMORY_TAG(cat) MemoryTag _mem_tag##__COUNTER__ = MemoryTag(cat)
 
 #pragma warning(pop)
-
-

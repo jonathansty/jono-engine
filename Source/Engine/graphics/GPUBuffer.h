@@ -5,28 +5,30 @@
 
 enum class BufferUsage
 {
-	Default,
-	Dynamic,
-	Staging,
-	Immutable
+    Default,
+    Dynamic,
+    Staging,
+    Immutable
 };
 
-interface IGPUBuffer
+struct IGPUBuffer
 {
-	virtual void* map(RenderContext& ctx) = 0;
+    virtual ~IGPUBuffer() = default;
+
+    virtual void* map(RenderContext& ctx) = 0;
     virtual void unmap(RenderContext& ctx) = 0;
 
-	virtual GraphicsResourceHandle get_buffer() = 0;
+    virtual GraphicsResourceHandle get_buffer() = 0;
 
-	virtual GraphicsResourceHandle const& get_srv() const
-	{
-		FAILMSG("GPU Buffer does not support SRVs");
-        return GraphicsResourceHandle::Invalid();
-	}
+    virtual GraphicsResourceHandle const& get_srv() const
+    {
+        FAILMSG("GPU Buffer does not support SRVs");
+        return GraphicsResourceHandle::invalid();
+    }
 
-	virtual GraphicsResourceHandle const& get_uav() const 
-	{
-		FAILMSG("GPU Buffer does not support UAVs");
-        return GraphicsResourceHandle::Invalid();
-	}
+    virtual GraphicsResourceHandle const& get_uav() const
+    {
+        FAILMSG("GPU Buffer does not support UAVs");
+        return GraphicsResourceHandle::invalid();
+    }
 };

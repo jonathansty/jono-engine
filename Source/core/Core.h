@@ -9,33 +9,18 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
-#include <commdlg.h>
 #endif // _WIN64
 
-#ifdef ENABLE_RTTR
-#include <rttr/registration>
-#include <rttr/registration_friend>
-#include <rttr/type>
-#else
-#define RTTR_REGISTRATION_FRIEND
-#endif
-
 // Feature Defines used to control compile time behaviour
-//#define FEATURE_D2D    true    // Flag to control if D2D can be used or not
-//#define FEATURE_XAUDIO true    // Flag to control if XAudio can be used or not
-
-#define HLSLPP_FEATURE_TRANSFORM
-#include <hlsl++.h>
+// #define FEATURE_D2D    true    // Flag to control if D2D can be used or not
+// #define FEATURE_XAUDIO true    // Flag to control if XAudio can be used or not
 
 #include <stdint.h>
-#include <iostream>
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <array>
-#include <mutex>
 #include <thread>
 #include <vector>
 #include <unordered_map>
@@ -43,24 +28,16 @@
 #include <map>
 #include <set>
 
-#include "Identifier.h" 
+#include "Identifier.h"
 
 // Define M_PI and other constants
 #define _USE_MATH_DEFINES
 #include <math.h>
 
-#include <optional>
-
 #include <fmt/core.h>
 #include <fmt/format.h>
-#include <fmt/ostream.h>
-#include <fmt/printf.h>
-#include <fmt/xchar.h>
-
-#include <TaskScheduler.h>
 
 #include <cassert>
-#include <filesystem>
 
 // Unicode defs for svg parsing
 #ifdef _UNICODE
@@ -70,7 +47,6 @@
 #define tstring std::string
 #define tstringstream std::stringstream
 #endif
-
 
 // Optick integration
 #define JONO_FRAME(_arg0) OPTICK_FRAME(_arg0)
@@ -101,6 +77,11 @@
 #define CORE_API
 #endif
 
+namespace enki
+{
+class TaskScheduler;
+}
+
 namespace Tasks
 {
 
@@ -110,10 +91,5 @@ CORE_API enki::TaskScheduler* get_scheduler();
 
 #include "Asserts.h"
 #include "Hash.h"
-#include "Math.h"
 #include "Types.h"
-#include "Identifier.h"
 #include "Thread.h"
-#include <chrono>
-#include <semaphore>
-

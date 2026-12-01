@@ -2,82 +2,70 @@
 
 #include "Types/TypeManager.h"
 
-#include "Parsing/mini-yaml/MiniYaml.hpp"
-
 enum class SerializationMode
 {
-	Read,
-	Write
+    Read,
+    Write
 };
 
-
-template<typename Container> 
-struct is_container : std::false_type { };
-template <typename...Ts> struct is_container<std::vector<Ts...>> : std::true_type{};
-template <typename T, std::size_t N> struct is_container<std::array<T, N>> : std::true_type{};
+template <typename Container>
+struct is_container : std::false_type
+{
+};
+template <typename... Ts>
+struct is_container<std::vector<Ts...>> : std::true_type
+{
+};
+template <typename T, std::size_t N>
+struct is_container<std::array<T, N>> : std::true_type
+{
+};
 
 class IFileStream
 {
 public:
+    IFileStream() = default;
+    virtual ~IFileStream() = default;
 
-	IFileStream(){}; 
-	~IFileStream(){};
+    // Portable non-template overloads for built-in types (no MSVC-only in-class specializations)
+    bool read_property(char const* property_name, std::string& property_value) { return read_string_property(property_name, property_value); }
+    bool read_property(char const* property_name, int& property_value) { return read_int_property(property_name, property_value); }
+    bool read_property(char const* property_name, unsigned int& property_value) { return read_uint_property(property_name, property_value); }
+    bool read_property(char const* property_name, float& property_value) { return read_float_property(property_name, property_value); }
+    bool read_property(char const* property_name, double& property_value) { return read_double_property(property_name, property_value); }
+    bool read_property(char const* property_name, bool& property_value) { return read_bool_property(property_name, property_value); }
 
+    // Reflected struct/class property
+    template <typename T, std::enable_if_t<std::is_class_v<T> && !is_container<T>::value && !std::is_same_v<T, std::string>, bool> = true>
+    bool read_property(char const* property_name, T& property_value)
+    {
+        TypeMetaData const* meta = T::get_static_type();
+        return read_object(property_name, meta, static_cast<void*>(&property_value));
+    }
 
-	template<typename T, std::enable_if_t<std::is_class<T>::value && !is_container<T>::value, bool> = true>
-	bool ReadProperty(const char* propertyName, T& propertyValue)
-	{
-		TypeMetaData const* meta = T::GetStaticType();
-		return ReadObject(propertyName, meta, reinterpret_cast<void*>(&propertyValue));
-	}
+    // Enum class property serialized as u32
+    template <typename T, std::enable_if_t<std::is_enum_v<T>, bool> = true>
+    bool read_property(char const* property_name, T& property_value)
+    {
+        u32 value = static_cast<u32>(property_value);
+        bool result = read_uint_property(property_name, value);
+        if (result)
+        {
+            property_value = static_cast<T>(value);
+        }
+        return result;
+    }
 
-	template<typename T, std::size_t N, std::enable_if_t<is_container<T>::value, bool> = true>
-	bool ReadProperty(const char* propertyName, std::array<T, N>& propertyValue)
-	{
-		return false;
-	}
+    virtual bool read_object(char const* property_name, TypeMetaData const* meta, void* obj) { return false; }
+    virtual bool read_string_property(char const* property_name, std::string& property_value) { return false; }
+    virtual bool read_float_property(char const* property_name, float& property_value) { return false; }
+    virtual bool read_double_property(char const* property_name, double& property_value) { return false; }
+    virtual bool read_int_property(char const* property_name, int& property_value) { return false; }
+    virtual bool read_bool_property(char const* property_name, bool& property_value) { return false; }
+    virtual bool read_uint_property(char const* property_name, unsigned int& property_value) { return false; }
 
-	template <typename T, std::enable_if_t<is_container<T>::value, bool> = true>
-	bool ReadProperty(const char* propertyName, std::vector<T>& propertyValue)
-	{
-		return false;
-	}
+    SerializationMode get_mode() const { return m_mode; }
 
-	// Specialization to handle enum classes, they are serialized as u32
-	template <typename T, std::enable_if_t<std::is_enum<T>::value, bool> = true>
-	bool ReadProperty(const char* propertyName, T& propertyValue)
-	{
-		u32 value = (u32)propertyValue;
-		bool result = ReadProperty(propertyName, value);
-		if(result)
-		{
-			propertyValue = (T)value;
-		}
-		return result;
-	}
-
-	template<typename T, std::enable_if_t<std::is_fundamental<T>::value, bool> = true>
-	bool ReadProperty(const char* propertyName, T& propertyValue);
-
-
-	template <> bool ReadProperty(const char* propertyName, std::string& propertyValue) { return this->ReadStringProperty(propertyName, propertyValue); }
-	template <> bool ReadProperty(const char* propertyName, int& propertyValue) { return this->ReadIntProperty(propertyName, propertyValue); }
-	template <> bool ReadProperty(const char* propertyName, float& propertyValue) { return this->ReadFloatProperty(propertyName, propertyValue); }
-	template <> bool ReadProperty(const char* propertyName, double& propertyValue) { return this->ReadDoubleProperty(propertyName, propertyValue); }
-	template <> bool ReadProperty(const char* propertyName, bool& propertyValue) { return this->ReadBoolProperty(propertyName, propertyValue); }
-	template <> bool ReadProperty(const char* propertyName, unsigned int& propertyValue) { return this->ReadUIntProperty(propertyName, propertyValue); }
-
-	virtual bool ReadObject(const char* propertyName, TypeMetaData const* meta, void* obj) { return false; }
-	virtual bool ReadStringProperty(const char* propertyName, std::string& propertyValue) { return false; }
-	virtual bool ReadFloatProperty(const char* propertyName, float& propertyValue) { return false; }
-	virtual bool ReadDoubleProperty(const char* propertyName, double& propertyValue) { return false; }
-	virtual bool ReadIntProperty(const char* propertyName, int& propertyValue) { return false; }
-	virtual bool ReadBoolProperty(const char* propertyName, bool& propertyValue) { return false; }
-	virtual bool ReadUIntProperty(const char* propertyName, unsigned int& propertyValue) { return false; }
-
-	SerializationMode GetMode() const { return m_Mode; }
-
-protected: 
-	SerializationMode m_Mode;
-
+protected:
+    SerializationMode m_mode = SerializationMode::Read;
 };

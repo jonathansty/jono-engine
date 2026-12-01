@@ -1,36 +1,36 @@
 #pragma once
 
+#include "core/Types/TypeManager.h"
+
 enum class MSAAMode
 {
-	Off,
-	MSAA_2x,
-	MSAA_4x,
+    Off,
+    Msaa2x,
+    Msaa4x,
 };
 
 struct GraphicsSettings
 {
-	CLASS_BASE(GraphicsSettings)
+    CLASS_BASE(GraphicsSettings)
 
-	u32 m_Foo;
+    u32 foo = 0;
 };
 
 struct EngineCfg
 {
-	CLASS_BASE(EngineCfg);
+    CLASS_BASE(EngineCfg);
 
-	// Allow 2D rendering
-	bool m_UseD2D = false;
-	bool m_UseD2DAA = false;
+    // Allow 2D rendering
+    bool use_d2d = false;
+    bool use_d2d_aa = false;
 
-	// Allow 3D rendering
-	bool m_UseD3D = true;
-	MSAAMode m_MSAA = MSAAMode::Off;
+    // Allow 3D rendering
+    bool use_d3d = true;
+    MSAAMode msaa = MSAAMode::Off;
 
-	f64 m_MaxFrametime;
+    f64 max_frametime = 0.0;
 
-	GraphicsSettings m_GraphicsSettings;
+    GraphicsSettings graphics_settings;
 
-	std::vector<u32> m_Values;
-
+    std::vector<u32> values;
 };
-

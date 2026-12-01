@@ -5,21 +5,34 @@
 #include "CommandLine.h"
 #include "GlobalContext.h"
 #include "GameSettings.h"
-#include "PlatformIO.h"
-#include "Framework/World.h"
 #include "EngineCfg.h"
-#include <TaskScheduler.h>
+#include <functional>
 #include <memory>
-#include "Graphics/Perf.h"
-#include "Graphics/RenderWorld.h"
-#include "Graphics/GraphicsThread.h"
-#include "Graphics/2DRenderContext.h"
-#include "Graphics/Renderer.h"
-#include "Debug/MetricsOverlay.h"
-#include "Debug/OverlayManager.h"
+#include "graphics/Perf.h"
+#include "graphics/GraphicsThread.h"
+#include <box2d/b2_world_callbacks.h>
+#include <box2d/b2_settings.h>
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include <imgui.h>
 #include <semaphore>
-#include "Core/SmartPtr.h"
+#include "core/SmartPtr.h"
 
+struct ContactData
+{
+    b2BodyUserData contact_listener_ptr{};
+    b2FixtureUserData act_this_ptr{};
+    b2FixtureUserData act_other_ptr{};
+};
+
+struct ImpulseData
+{
+    b2BodyUserData contact_listener_a_ptr{};
+    b2BodyUserData contact_listener_b_ptr{};
+    f64 impulse_a = 0.0;
+    f64 impulse_b = 0.0;
+    void* act_a_ptr = nullptr;
+    void* act_b_ptr = nullptr;
+};
 
 class Bitmap;
 class Font;
@@ -27,258 +40,292 @@ class InputManager;
 class AbstractGame;
 class XAudioSystem;
 class PrecisionTimer;
+class EngineWindow;
+class RenderWorld;
+class MetricsOverlay;
+class OverlayManager;
+struct IEditorHost;
 class b2World;
+class b2ContactFilter;
 class ContactListener;
-struct ImVec2;
+class SceneManager;
 struct SDL_Window;
+union SDL_Event;
+struct IDWriteFactory;
+
+namespace enki
+{
+class TaskScheduler;
+}
+
+namespace IO
+{
+class IPlatformIO;
+}
+
+namespace Graphics
+{
+class GraphicsDevice;
+class D2DRenderContext;
+class Renderer;
+}
 
 namespace Perf
 {
 class Timer;
 }
 
-
 #if FEATURE_D2D
-using Graphics::bitmap_interpolation_mode;
+using Graphics::BitmapInterpolationMode;
 #endif
 
-namespace framework
+namespace Framework
 {
 class Entity;
+class World;
 }
 
-class ENGINE_API GameEngine : public TSingleton<GameEngine>, public b2ContactListener
+class ENGINE_API GameEngine final : public TSingleton<GameEngine>, public b2ContactListener
 {
-	friend class TSingleton<GameEngine>;
-	friend class Graphics::Renderer;
-	friend class GraphicsThread;
+    friend class TSingleton<GameEngine>;
+    friend class Graphics::Renderer;
+    friend class GraphicsThread;
 
 public:
-	static constexpr double c_FixedPhysicsTimestep = 1.0 / 60.0;
+    static constexpr f64 c_fixed_physics_timestep = 1.0 / 60.0;
 
-	GameEngine();
-	virtual ~GameEngine();
+    GameEngine();
+    ~GameEngine() override;
 
-	GameEngine(const GameEngine&) = delete;
-	GameEngine& operator=(const GameEngine&) = delete;
+    GameEngine(GameEngine const&) = delete;
+    GameEngine& operator=(GameEngine const&) = delete;
 
-	// entry point to run a specific game
-	static int Run(HINSTANCE hInstance, cli::CommandLine const& cmdLine, int iCmdShow, unique_ptr<class AbstractGame>&& game);
+    // Entry point to run a specific game
+    static int run(HINSTANCE h_instance, Cli::CommandLine const& cmd_line, int cmd_show, std::unique_ptr<class AbstractGame>&& game);
 
 public:
-	bool Startup();
-	void Update(f64 dt);
-	void Shutdown();
+    bool startup();
+    void update(f64 dt);
+    void shutdown();
 
-	// Quits the game
-	void Quit();
+    // Quits the game
+    void quit();
 
-	// Box2D virtual overloads
-	virtual void BeginContact(b2Contact* contactPtr);
-	virtual void EndContact(b2Contact* contactPtr);
-	virtual void PreSolve(b2Contact* contact, const b2Manifold* oldManifold);
-	virtual void PostSolve(b2Contact* contact, const b2ContactImpulse* impulse);
+    // Box2D virtual overloads
+    void BeginContact(b2Contact* contact_ptr) override;
+    void EndContact(b2Contact* contact_ptr) override;
+    void PreSolve(b2Contact* contact, b2Manifold const* old_manifold) override;
+    void PostSolve(b2Contact* contact, b2ContactImpulse const* impulse) override;
 
-	//! Darkens the output en displays the physics debug rendering
-	//! @param when true it draws the physicsdebug rendering
-	void SetPhysicsDebugRendering(bool enable);
+    //! Darkens the output and displays the physics debug rendering
+    void set_physics_debug_rendering(bool enable);
 
-	// Accessor Methods
-	string GetWindowTitle() const;
-	ImVec2 GetViewportSize(int id = 0) const;
-	ImVec2 GetViewportPos(int id = 0) const;
-	ImVec2 GetWindowSize() const;
-	int	   GetWindowWidth() const;
-	int    GetWindowHeight() const;
+    // Accessor Methods
+    std::string get_window_title() const;
+    ImVec2 get_viewport_size(int id = 0) const;
+    ImVec2 get_viewport_pos(int id = 0) const;
+    ImVec2 get_window_size() const;
+    int get_window_width() const;
+    int get_window_height() const;
 
-	bool WantCaptureMouse() const;
-	bool WantCaptureKeyboard() const;
+    bool want_capture_mouse() const;
+    bool want_capture_keyboard() const;
 
-	// Mouse position relative to the viewport position (Should be used in most cases for game logic)
-	float2 GetMousePosInViewport() const;
+    // Mouse position relative to the viewport position (Should be used in most cases for game logic)
+    float2 get_mouse_pos_in_viewport() const;
 
-	// Mouse position relative to the window
-	float2 GetMousePosInWindow() const;
+    // Mouse position relative to the window
+    float2 get_mouse_pos_in_window() const;
 
-	inline unique_ptr<struct IAudioSystem> const& GetAudioSystem() const { return m_AudioSystem; }
-	inline shared_ptr<b2World> const& GetBox2DWorld() const { return m_Box2DWorld; }
+    std::unique_ptr<struct IAudioSystem> const& get_audio_system() const { return m_audio_system; }
+    std::shared_ptr<b2World> const& get_box2d_world() const { return m_box2d_world; }
 
-	void ApplyGameCfg(GameCfg& gameSettings);
+    void apply_game_cfg(GameCfg& game_settings);
 
-	void SetVSyncEnabled(bool vsync);
-	bool GetVSyncEnabled();
+    void set_vsync_enabled(bool vsync);
+    bool get_vsync_enabled() const;
 
-	// The overlay manager manages all active IMGUI debug overlays
-	shared_ptr<OverlayManager> const& get_overlay_manager() const;
+    // The overlay manager manages all active IMGUI debug overlays
+    std::shared_ptr<OverlayManager> const& get_overlay_manager() const;
+    MetricsOverlay const* get_metrics_overlay() const { return m_metrics_overlay; }
 
-	// Enables/disables physics simulation stepping.
-	void SetPhysicsStep(bool bEnabled);
+    // Enables/disables physics simulation stepping.
+    void set_physics_step(bool enabled);
 
-	bool IsViewportFocused() const;
-	bool IsInputCaptured() const;
+    bool is_viewport_focused() const;
+    bool is_input_captured() const;
 
+    // Returns the platform IO interface
+    std::shared_ptr<IO::IPlatformIO> get_io() const { return m_platform_io; }
 
-	// Returns the platform IO interface
-	shared_ptr<IO::IPlatformIO> get_io() const { return m_PlatformIO; }
+    // Returns the current render world
+    std::shared_ptr<RenderWorld> get_render_world() const { return m_render_world; }
 
-	// Returns the current render world
-	std::shared_ptr<RenderWorld> get_render_world() const { return m_RenderWorld; }
+    // Returns the current game world
+    std::shared_ptr<Framework::World> get_world() const { return m_world; }
 
-	// Returns the current game world
-	std::shared_ptr<framework::World> get_world() const { return m_World; }
+    // Returns the scene manager
+    SceneManager* get_scene_manager() const { return m_scene_manager.get(); }
 
-	enum class BuildMenuOrder
-	{
-		First,
-		Last
-	};
-	void set_build_menu_callback(std::function<void(BuildMenuOrder)> fn) { _build_menu = fn; }
+    // Reloads all compiled shaders and rebinds material resources
+    void reload_all_shaders();
 
-	IDWriteFactory* GetDWriteFactory() const { return m_Renderer->get_raw_dwrite_factory(); }
+    enum class BuildMenuOrder
+    {
+        First,
+        Last
+    };
+    void set_build_menu_callback(std::function<void(BuildMenuOrder)> fn) { m_build_menu = std::move(fn); }
+    void invoke_game_menu_callback(BuildMenuOrder order) const;
 
-	SDL_Window* GetWindow() const { return m_Window; }
+    IDWriteFactory* get_dwrite_factory() const;
 
-	ImGuiID GetPropertyDockID() const { return m_PropertyDockID; }
+    SDL_Window* get_window() const;
 
-private:
-	// Sets the current game implementation
-	void set_game(unique_ptr<AbstractGame>&& gamePtr);
+    ImGuiID get_property_dock_id() const { return m_property_dock_id; }
+    void set_property_dock_id(ImGuiID id) { m_property_dock_id = id; }
 
-	// Sets the current command line
-	void set_command_line(cli::CommandLine const& cmdLine) { m_CommandLine = cmdLine; }
+    void set_editor_host(std::unique_ptr<IEditorHost> editor_host);
+    IEditorHost* get_editor_host() const { return m_editor_host.get(); }
 
-	// Opens the registered window. Should be called after wnd class has been registered
-	bool InitSubSystems();
-	bool InitWindow(int iCmdShow);
+    void update_viewport_layout(u32 x, u32 y, u32 width, u32 height, float2 screen_pos, bool focused);
+    ImTextureID get_viewport_texture_id(ImVec2& out_max_uv) const;
 
-	void DeInitSubSystems();
-
-	void ProcessEvent(SDL_Event& e);
-
-	void SetWindowTitle(const string& titleRef);
-
-	// Direct2D methods
-	void RenderD2D();
-
-	// Trigger Contacts are stored as pairs in a std::vector.
-	// Iterates the vector and calls the ContactListeners
-	// This for begin and endcontacts
-	void CallListeners();
-
-	void Sync();
-
-	void BuildEditorUI();
-	void BuildDebugLogUI(ImGuiID* dockID = nullptr);
-	void BuildViewportUI(ImGuiID* dockID = nullptr);
-    void BuildContentBrowserUI(ImGuiID* dockID = nullptr);
-	void BuildMenuBarUI();
-
-
-	// Callback for applications to create custom menu
-	std::function<void(BuildMenuOrder)> _build_menu;
+    ImTextureID get_imgui_texture_id(GraphicsResourceHandle srv) const;
 
 private:
-	static constexpr const char* s_RootImguiID = "RootWindow##Root";
+    // Sets the current game implementation
+    void set_game(std::unique_ptr<AbstractGame>&& game_ptr);
 
-	static enki::TaskScheduler* s_TaskScheduler;
-	static std::thread::id s_MainThreadID;
+    // Sets the current command line
+    void set_command_line(Cli::CommandLine const& cmd_line) { m_command_line = cmd_line; }
 
-	struct GpuTimer
-	{
-		enum Enum
-		{
-			Frame,
-			Count
-		};
-	};
+    // Opens the application window.
+    bool init_sub_systems();
+    bool init_window();
 
-	struct SDL_Window* m_Window;
+    void deinit_sub_systems();
 
-	std::array<Perf::Timer, 50> m_GpuTimings;
-	cli::CommandLine m_CommandLine;
+    void process_event(SDL_Event& e);
 
-	// Window properties
-	string  m_WindowTitle;
-	s32     m_WindowWidth;
-	s32     m_WindowHeight;
+    void set_window_title(std::string const& title_ref);
 
-	// Viewport properties
-	u32     m_ViewportWidth;
-	u32     m_ViewportHeight;
-	float2  m_ViewportPos;
+    // Direct2D methods
+    void render_d2d();
 
-	// Imgui Window IDs
-	ImGuiID m_ViewportImGuiID;
-	ImGuiID m_DockImGuiID;
-	ImGuiID m_PropertyDockID;
+    // Trigger Contacts are stored as pairs in a std::vector.
+    // Iterates the vector and calls the ContactListeners
+    // This for begin and endcontacts
+    void call_listeners();
 
-	// Fonts used for text rendering
-	shared_ptr<Font> m_DefaultFont;
+    void sync();
 
-	// Box2D
-	shared_ptr<b2World> m_Box2DWorld;
-	shared_ptr<b2ContactFilter> m_Box2DContactFilter;
-	double m_Box2DTime = 0;
+    // Callback for applications to create custom menu
+    std::function<void(BuildMenuOrder)> m_build_menu;
+
+private:
+    static constexpr char const* c_root_imgui_id = "RootWindow##Root";
+
+    static enki::TaskScheduler* s_task_scheduler;
+    static std::thread::id s_main_thread_id;
+
+    enum class GpuTimer
+    {
+        Frame,
+        Count
+    };
+
+    std::unique_ptr<EngineWindow> m_window;
+
+    std::array<Perf::Timer, 50> m_gpu_timings;
+    Cli::CommandLine m_command_line;
+
+    // Window properties
+    std::string m_window_title;
+    s32 m_window_width = 0;
+    s32 m_window_height = 0;
+
+    // Viewport properties
+    u32 m_viewport_x = 0;
+    u32 m_viewport_y = 0;
+    u32 m_viewport_width = 0;
+    u32 m_viewport_height = 0;
+    float2 m_viewport_pos{};
+
+    // Imgui Window IDs
+    ImGuiID m_viewport_imgui_id{};
+    ImGuiID m_dock_imgui_id{};
+    ImGuiID m_property_dock_id{};
+
+    // Fonts used for text rendering
+    std::shared_ptr<Font> m_default_font;
+
+    // Box2D
+    std::shared_ptr<b2World> m_box2d_world;
+    std::shared_ptr<b2ContactFilter> m_box2d_contact_filter;
+    f64 m_box2d_time = 0.0;
 
 #if FEATURE_D2D
-	Box2DDebugRenderer m_Box2DDebugRenderer;
+    Box2DDebugRenderer m_box2d_debug_renderer;
 #endif
 
-	std::vector<ContactData> m_Box2DBeginContactData;
-	std::vector<ContactData> m_Box2DEndContactData;
-	std::vector<ImpulseData> m_Box2DImpulseData;
-	float2 m_Gravity;
+    std::vector<ContactData> m_box2d_begin_contact_data;
+    std::vector<ContactData> m_box2d_end_contact_data;
+    std::vector<ImpulseData> m_box2d_impulse_data;
+    float2 m_gravity{};
 
-	// Systems
-	std::unique_ptr<PrecisionTimer> m_FrameTimer;
-	std::unique_ptr<InputManager> m_InputManager;
+    // Systems
+    std::unique_ptr<PrecisionTimer> m_frame_timer;
+    std::unique_ptr<InputManager> m_input_manager;
 
-	std::unique_ptr<struct IAudioSystem> m_AudioSystem;
+    std::unique_ptr<struct IAudioSystem> m_audio_system;
 
-	MetricsOverlay* m_MetricsOverlay;
-	std::shared_ptr<OverlayManager> m_OverlayManager;
-	GameCfg   m_GameCfg;
-	EngineCfg m_EngineCfg;
+    MetricsOverlay* m_metrics_overlay = nullptr;
+    std::shared_ptr<OverlayManager> m_overlay_manager;
+    GameCfg m_game_cfg{};
+    EngineCfg m_engine_cfg{};
 
-	std::shared_ptr<IO::IPlatformIO> m_PlatformIO;
+    std::shared_ptr<IO::IPlatformIO> m_platform_io;
 
-	// Game world and render world should be in sync!
-	std::shared_ptr<RenderWorld>      m_RenderWorld;
+    // Game world and render world should be in sync!
+    std::shared_ptr<RenderWorld> m_render_world;
 
-	std::shared_ptr<framework::World> m_World;
-	unique_ptr<AbstractGame>          m_Game;
+    std::shared_ptr<Framework::World> m_world;
+    std::unique_ptr<AbstractGame> m_game;
 
 #if FEATURE_2D
-	SharedPtr<class Graphics::D2DRenderContext> m_D2DRenderContext;
+    SharedPtr<class Graphics::D2DRenderContext> m_d2d_render_context;
 #endif
 
-	GraphicsThread m_GraphicsThread;
-	std::binary_semaphore m_SignalMainToGraphics;
-	std::binary_semaphore m_SignalGraphicsToMain;
+    std::unique_ptr<Graphics::GraphicsDevice> m_graphics_device;
+    GraphicsThread m_graphics_thread;
+    std::binary_semaphore m_signal_main_to_graphics;
+    std::binary_semaphore m_signal_graphics_to_main;
 
-	f64 m_TimeAccum;
-	f64 m_TimeT;
+    f64 m_time_accum = 0.0;
+    f64 m_time_t = 0.0;
 
-	bool m_IsRunning : 1; 
-	bool m_ShouldSleep : 1;
-	bool m_CanPaint2D : 1;
-	bool m_ViewportIsFocused : 1;
-	bool m_VSyncEnabled : 1;
-	bool m_DebugPhysicsRendering : 1;
-	bool m_RecreateGameTextureRequested : 1;
-	bool m_RecreateSwapchainRequested : 1; 
-	bool m_PhysicsStepEnabled : 1; 
+    bool m_is_running : 1 = false;
+    bool m_should_sleep : 1 = false;
+    bool m_can_paint_2d : 1 = false;
+    bool m_viewport_is_focused : 1 = false;
+    bool m_vsync_enabled : 1 = false;
+    bool m_debug_physics_rendering : 1 = false;
+    bool m_recreate_game_texture_requested : 1 = false;
+    bool m_recreate_swapchain_requested : 1 = false;
+    bool m_physics_step_enabled : 1 = false;
 
-	// State for debug tools
-	bool m_ShowViewport;
-	bool m_ShowImguiDemo;
-	bool m_ShowImplotDemo;
-	bool m_ShowEntityEditor;
+    // State for debug tools
+    bool m_show_viewport = true;
+    bool m_show_imgui_demo = false;
+    bool m_show_implot_demo = false;
+    bool m_show_entity_editor = false;
 
+    SharedPtr<Graphics::Renderer> m_renderer;
 
-	SharedPtr<Graphics::Renderer> m_Renderer;
+    std::unique_ptr<IEditorHost> m_editor_host;
+    std::unique_ptr<SceneManager> m_scene_manager;
 
-	friend class MetricsOverlay;
-	friend class EngineLoop;
+    friend class MetricsOverlay;
+    friend class EngineLoop;
 };
-

@@ -1,4 +1,4 @@
-#include "engine.pch.h"
+#include "editor.pch.h"
 #include "Widgets.h"
 
 #include "Core/Logging.h"
@@ -23,12 +23,12 @@ void DebugLog::Build(ImGuiID* dockID)
         ImGui::SameLine();
         if (ImGui::Button("Clear"))
         {
-            Logger::Instance()->clear();
+            Logger::instance()->clear();
         }
 
         // ImGui::BeginTable("LogData", 3);
         ImGui::BeginChild("123", ImVec2(0, 0), false, ImGuiWindowFlags_AlwaysHorizontalScrollbar | ImGuiWindowFlags_AlwaysVerticalScrollbar);
-        auto const& buffer = Logger::Instance()->GetBuffer();
+        auto const& buffer = Logger::instance()->get_buffer();
         for (auto it = buffer.begin(); it != buffer.end(); ++it)
         {
             LogEntry const* entry = *it;
@@ -40,35 +40,35 @@ void DebugLog::Build(ImGuiID* dockID)
                     continue;
             }
 
-            switch (entry->_severity)
+            switch (entry->m_severity)
             {
                 case Logger::Severity::Info:
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.3, 0.3, 1.0, 1.0));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.3f, 0.3f, 1.0f, 1.0f));
                     break;
                 case Logger::Severity::Warning:
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.7, 0.7, 0.1, 1.0));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.7f, 0.7f, 0.1f, 1.0f));
                     break;
                 case Logger::Severity::Error:
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.9, 0.1, 0.1, 1.0));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.9f, 0.1f, 0.1f, 1.0f));
                     break;
                 case Logger::Severity::Verbose:
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5, 0.5, 0.5, 1.0));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
                 default:
                     break;
             }
 
-            std::string filename = entry->_file ? entry->_file : "null";
-            if (s_shorten_file && entry->_file)
+            std::string filename = entry->m_file ? entry->m_file : "null";
+            if (s_shorten_file && entry->m_file)
             {
                 auto path = std::filesystem::path(filename);
                 filename = fmt::format("{}", path.filename().string());
             }
-            ImGui::Text("[%s(%d)][%s][%s] %s", filename.c_str(), it->_line, logging::to_string(it->_category), logging::to_string(it->_severity), it->_message.c_str());
+            ImGui::Text("[%s(%d)][%s][%s] %s", filename.c_str(), it->m_line, Logging::to_string(it->m_category), Logging::to_string(it->m_severity), it->m_message.c_str());
             ImGui::PopStyleColor();
         }
-        if (Logger::Instance()->_hasNewMessages && s_scroll_to_bottom)
+        if (Logger::instance()->m_has_new_messages && s_scroll_to_bottom)
         {
-            Logger::Instance()->_hasNewMessages = false;
+            Logger::instance()->m_has_new_messages = false;
             ImGui::SetScrollHereY();
         }
         // ImGui::EndTable();

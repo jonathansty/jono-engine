@@ -10,13 +10,13 @@
 #define Buffer_Material 3
 
 #define Texture_MaterialSlotStart 0
-#define Texture_MaterialSlotEnd 5 
-#define Texture_CSM Texture_MaterialSlotEnd 
+#define Texture_MaterialSlotEnd 5
+#define Texture_CSM Texture_MaterialSlotEnd
 #define Texture_Depth 6
 #define Texture_Cube 7
 #define Texture_Lights 8
 #define Texture_ForwardPlusPerTileLightIndex 9
-#define Texture_ForwardPlusTileInfo 10 
+#define Texture_ForwardPlusTileInfo 10
 
 #define Sampler_Linear 0
 #define Sampler_Point 1
@@ -26,22 +26,20 @@
 #define LIGHT_TYPE_POINT 0x1
 #define LIGHT_TYPE_SPOT 0x2
 
-
 #define FPLUS_TILE_RES 16
-#define FPLUS_NUM_THREADS_X FPLUS_TILE_RES 
-#define FPLUS_NUM_THREADS_Y FPLUS_TILE_RES 
-#define FPLUS_NUM_THREADS_PER_TILE FPLUS_NUM_THREADS_X * FPLUS_NUM_THREADS_Y
+#define FPLUS_NUM_THREADS_X FPLUS_TILE_RES
+#define FPLUS_NUM_THREADS_Y FPLUS_TILE_RES
+#define FPLUS_NUM_THREADS_PER_TILE FPLUS_NUM_THREADS_X* FPLUS_NUM_THREADS_Y
 #define FPLUS_MAX_NUM_LIGHTS_PER_TILE 200
-
 
 // Define type overrides for both C++ and hlsl
 #ifdef __cplusplus
-#include "ShaderTypes.h"
+#include "graphics/ShaderTypes.h"
 #define vec3 Shaders::float3
 #define vec4 Shaders::float4
 #define mat4x4 Shaders::float4x4
 #else // __cplusplus
-#define f32  float
+#define f32 float
 #define vec3 float3
 #define vec4 float4
 #define mat4x4 float4x4
@@ -49,41 +47,44 @@
 
 struct AmbientInfo
 {
-	vec4 ambient;
+    vec4 ambient;
 };
 struct DirectionalLightInfo
 {
-	vec4 colour;
-	vec4 direction;
-	mat4x4 light_space;
+    vec4 colour;
+    vec4 direction;
+    mat4x4 light_space;
 
-	mat4x4 cascade[MAX_CASCADES];
-	vec4 cascade_distance[MAX_CASCADES];
+    mat4x4 cascade[MAX_CASCADES];
+    vec4 cascade_distance[MAX_CASCADES];
 
-	int num_cascades;
+    int num_cascades;
+    int _pad0;
+    int _pad1;
+    int _pad2;
 };
 
 struct Viewport_t
 {
-	float HalfWidth;
-	float HalfHeight;
-	float TopLeftX;
-	float TopLeftY;
-	float MinDepth;
-	float MaxDepth;
+    float HalfWidth;
+    float HalfHeight;
+    float TopLeftX;
+    float TopLeftY;
+    float MinDepth;
+    float MaxDepth;
 };
 
 struct ProcessedLight
 {
-	vec3 position;
-	unsigned int flags;
+    vec3 position;
+    unsigned int flags;
 
-	vec3 color;
-	f32 range;
+    vec3 color;
+    f32 range;
 
-	vec3 direction;
-	f32 cone;
-	f32 outer_cone;
+    vec3 direction;
+    f32 cone;
+    f32 outer_cone;
 };
 
 #endif // _COMMON_H_

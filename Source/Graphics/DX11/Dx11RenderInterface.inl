@@ -1,100 +1,100 @@
 #pragma once
 
-void Dx11RenderContext::IASetIndexBuffer(GraphicsResourceHandle const& buffer, DXGI_FORMAT format, uint32_t offset)
+void Dx11RenderContext::set_index_buffer(GraphicsResourceHandle const& buffer, DXGI_FORMAT format, uint32_t offset)
 {
-    if(buffer == GraphicsResourceHandle::Invalid())
+    if (buffer == GraphicsResourceHandle::invalid())
     {
-        m_Context->IASetIndexBuffer(nullptr, format, offset);
+        m_context->IASetIndexBuffer(nullptr, format, offset);
     }
     else
     {
-        m_Context->IASetIndexBuffer(owner->GetRawBuffer(buffer), format, offset);
+        m_context->IASetIndexBuffer(m_owner->get_raw_buffer(buffer), format, offset);
     }
 }
 
-void Dx11RenderContext::IASetInputLayout(GraphicsResourceHandle const& inputLayout)
+void Dx11RenderContext::set_input_layout(GraphicsResourceHandle const& input_layout)
 {
-    if(m_PrevRenderState.InputLayout != inputLayout)
+    if (m_prev_render_state.input_layout != input_layout)
     {
-        m_Context->IASetInputLayout(owner->GetRawInputLayout(inputLayout));
+        m_context->IASetInputLayout(m_owner->get_raw_input_layout(input_layout));
     }
-    m_PrevRenderState.InputLayout = inputLayout;
+    m_prev_render_state.input_layout = input_layout;
 }
 
-void Dx11RenderContext::SetViewport(Viewport const& vp)
+void Dx11RenderContext::set_viewport(Viewport const& vp)
 {
-    D3D11_VIEWPORT dx11VP = { vp.x, vp.y, vp.width, vp.height, vp.minZ, vp.maxZ };
-    m_Context->RSSetViewports(1, &dx11VP);
+    D3D11_VIEWPORT dx11_vp = { vp.x, vp.y, vp.width, vp.height, vp.min_z, vp.max_z };
+    m_context->RSSetViewports(1, &dx11_vp);
 }
-void Dx11RenderContext::SetScissorRects(Span<Rect> rects)
+
+void Dx11RenderContext::set_scissor_rects(Span<Rect> rects)
 {
-    D3D11_RECT dx11r[16];
-    size_t numRects = std::min<size_t>(16, rects.size());
-    for (size_t i =0; i < numRects; ++i)
+    D3D11_RECT dx11_rects[16];
+    size_t num_rects = std::min<size_t>(16, rects.size());
+    for (size_t i = 0; i < num_rects; ++i)
     {
         Rect const& r = rects[i];
-        dx11r[i] = D3D11_RECT{ 
-            (LONG)r.topLeftX,
-            (LONG)r.topLeftY,
-            (LONG)r.bottomRightX,
-            (LONG)r.bottomRightY 
+        dx11_rects[i] = D3D11_RECT{
+            static_cast<LONG>(r.top_left_x),
+            static_cast<LONG>(r.top_left_y),
+            static_cast<LONG>(r.bottom_right_x),
+            static_cast<LONG>(r.bottom_right_y)
         };
     }
-    m_Context->RSSetScissorRects((UINT)numRects, dx11r);
+    m_context->RSSetScissorRects(static_cast<UINT>(num_rects), dx11_rects);
 }
 
-
-void Dx11RenderContext::IASetPrimitiveTopology(PrimitiveTopology topology)
+void Dx11RenderContext::set_primitive_topology(PrimitiveTopology topology)
 {
-    m_Context->IASetPrimitiveTopology(Dx11GetPrimitiveTopology(topology));
+    m_context->IASetPrimitiveTopology(get_dx11_primitive_topology(topology));
 }
 
-void Dx11RenderContext::ExecuteComputeItem(ComputeItem const& item)
+void Dx11RenderContext::execute_compute_item(ComputeItem const& item)
 {
-    ExecuteComputeItems({ item });
+    execute_compute_items({ item });
 }
 
-void Dx11RenderContext::RSSetState(GraphicsResourceHandle rs)
+void Dx11RenderContext::set_rasterizer_state(GraphicsResourceHandle rs)
 {
-    ASSERT(rs.data.type == GRT_RasterizerState);
-    if (m_PrevRenderState.RS != rs)
+    ASSERT(rs.data.type == GraphicsResourceType::RasterizerState);
+    if (m_prev_render_state.rs != rs)
     {
-        m_Context->RSSetState(owner->GetRawResourceAs<ID3D11RasterizerState>(rs));
+        m_context->RSSetState(m_owner->get_raw_resource_as<ID3D11RasterizerState>(rs));
     }
-    m_PrevRenderState.RS = rs;
+    m_prev_render_state.rs = rs;
 }
 
-void Dx11RenderContext::PSSetShader(ID3D11PixelShader* ps)
+void Dx11RenderContext::set_pixel_shader(ID3D11PixelShader* ps)
 {
-    if (m_PrevRenderState.PS != ps)
+    if (m_prev_render_state.ps != ps)
     {
-        m_Context->PSSetShader(ps, nullptr, 0);
+        m_context->PSSetShader(ps, nullptr, 0);
     }
-    m_PrevRenderState.PS = ps;
+    m_prev_render_state.ps = ps;
 }
 
-void Dx11RenderContext::VSSetShader(ID3D11VertexShader* vs)
+void Dx11RenderContext::set_vertex_shader(ID3D11VertexShader* vs)
 {
-    if (m_PrevRenderState.VS != vs)
+    if (m_prev_render_state.vs != vs)
     {
-        m_Context->VSSetShader(vs, nullptr, 0);
+        m_context->VSSetShader(vs, nullptr, 0);
     }
-    m_PrevRenderState.VS = vs;
+    m_prev_render_state.vs = vs;
 }
 
-inline void Dx11RenderContext::OMSetDepthStencilState(GraphicsResourceHandle dss, uint32_t stencilRef)
+inline void Dx11RenderContext::set_depth_stencil_state(GraphicsResourceHandle dss, uint32_t stencil_ref)
 {
-    ASSERT(dss.GetType() == GRT_DepthStencilState);
-    m_Context->OMSetDepthStencilState(owner->GetRawResourceAs<ID3D11DepthStencilState>(dss), (UINT)stencilRef);
+    ASSERT(dss.get_type() == GraphicsResourceType::DepthStencilState);
+    m_context->OMSetDepthStencilState(m_owner->get_raw_resource_as<ID3D11DepthStencilState>(dss), static_cast<UINT>(stencil_ref));
 }
 
-inline void Dx11RenderContext::OMSetBlendState(GraphicsResourceHandle bs, std::array<float, 4> blendFactor, uint32_t sampleMask)
+inline void Dx11RenderContext::set_blend_state(GraphicsResourceHandle bs, std::array<f32, 4> blend_factor, uint32_t sample_mask)
 {
-    ASSERT(bs.GetType() == GRT_BlendState);
-    m_Context->OMSetBlendState(owner->GetRawResourceAs<ID3D11BlendState>(bs), (FLOAT*)blendFactor.data(), sampleMask);
+    ASSERT(bs.get_type() == GraphicsResourceType::BlendState);
+    m_context->OMSetBlendState(m_owner->get_raw_resource_as<ID3D11BlendState>(bs), blend_factor.data(), sample_mask);
 }
 
-inline void Dx11RenderContext::SetViewports(Span<Viewport> vps)
+inline void Dx11RenderContext::set_viewports(Span<Viewport> vps)
 {
     std::array<D3D11_VIEWPORT, 16> viewports;
     ASSERT(vps.size() < viewports.size());
@@ -104,37 +104,37 @@ inline void Dx11RenderContext::SetViewports(Span<Viewport> vps)
         viewports[i].TopLeftY = vps[i].y;
         viewports[i].Width = vps[i].width;
         viewports[i].Height = vps[i].height;
-        viewports[i].MinDepth = vps[i].minZ;
-        viewports[i].MaxDepth = vps[i].maxZ;
+        viewports[i].MinDepth = vps[i].min_z;
+        viewports[i].MaxDepth = vps[i].max_z;
     }
 
-    m_Context->RSSetViewports((UINT)vps.size(), viewports.data());
+    m_context->RSSetViewports(static_cast<UINT>(vps.size()), viewports.data());
 }
 
-void Dx11RenderContext::IASetVertexBuffers(uint32_t startSlot, Span<GraphicsResourceHandle const> buffers, Span<UINT const> strides, Span<UINT const> offsets)
+void Dx11RenderContext::set_vertex_buffers(uint32_t start_slot, Span<GraphicsResourceHandle const> buffers, Span<UINT const> strides, Span<UINT const> offsets)
 {
-    if(buffers.size() == 0)
+    if (buffers.size() == 0)
     {
-        m_Context->IASetVertexBuffers(0, 0, nullptr, nullptr, nullptr);
+        m_context->IASetVertexBuffers(0, 0, nullptr, nullptr, nullptr);
     }
     else
     {
         // #TODO: Set as an array rather than each buffer independently
-        uint32_t slot = startSlot;
+        uint32_t slot = start_slot;
         size_t j = 0;
-        for(GraphicsResourceHandle const& handle : buffers)
+        for (GraphicsResourceHandle const& handle : buffers)
         {
-            UINT rawStrides = strides[j];
-            UINT rawOffsets = offsets[j];
-            ID3D11Buffer* b = owner->GetRawBuffer(handle);
-            m_Context->IASetVertexBuffers(slot, 1, &b, &rawStrides, &rawOffsets);
+            UINT raw_strides = strides[j];
+            UINT raw_offsets = offsets[j];
+            ID3D11Buffer* b = m_owner->get_raw_buffer(handle);
+            m_context->IASetVertexBuffers(slot, 1, &b, &raw_strides, &raw_offsets);
         }
     }
 }
 
-Texture2DDesc Dx11RenderInterface::GetTexture2DDesc(GraphicsResourceHandle const& resource) const
+Texture2DDesc Dx11RenderInterface::get_texture_2d_desc(GraphicsResourceHandle const& resource) const
 {
-    ID3D11Texture2D* tex = GetRawTexture2D(resource);
+    ID3D11Texture2D* tex = get_raw_texture_2d(resource);
 
     Texture2DDesc desc{};
     tex->GetDesc(&desc);
@@ -142,13 +142,12 @@ Texture2DDesc Dx11RenderInterface::GetTexture2DDesc(GraphicsResourceHandle const
     return desc;
 }
 
-void Dx11RenderContext::DrawIndexed(uint32_t indexCount, uint32_t indexOffset, uint32_t vertexOffset)
+void Dx11RenderContext::draw_indexed(uint32_t index_count, uint32_t index_offset, uint32_t vertex_offset)
 {
-    m_Context->DrawIndexed((UINT)indexCount, (UINT)indexOffset, (UINT)vertexOffset);
+    m_context->DrawIndexed(static_cast<UINT>(index_count), static_cast<UINT>(index_offset), static_cast<UINT>(vertex_offset));
 }
 
-void Dx11RenderContext::Draw(uint32_t vertexCount, uint32_t vertexStartLocation)
+void Dx11RenderContext::draw(uint32_t vertex_count, uint32_t vertex_start_location)
 {
-    m_Context->Draw(vertexCount, vertexStartLocation);
+    m_context->Draw(vertex_count, vertex_start_location);
 }
-

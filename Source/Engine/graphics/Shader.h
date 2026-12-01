@@ -1,5 +1,10 @@
 #pragma once
 
+#include <d3d11.h>
+#include <d3d11shader.h>
+#include <wrl/client.h>
+using Microsoft::WRL::ComPtr;
+
 #include "Graphics/VertexLayout.h"
 #include "Graphics/ShaderStage.h"
 #include "Graphics/GraphicsResourceHandle.h"
@@ -11,55 +16,55 @@ namespace Graphics
 
 using ShaderRef = std::shared_ptr<class Shader>;
 using ShaderConstRef = std::shared_ptr<class Shader const>;
-class Shader
+class Shader final
 {
 public:
-	Shader() {}
-	Shader(ShaderStage type, const u8* byte_code, uint32_t size, const char* debug_name = nullptr);
+    Shader() = default;
+    Shader(ShaderStage type, u8 const* byte_code, u32 size, char const* debug_name = nullptr);
 
-	~Shader();
+    ~Shader();
 
-	static std::unique_ptr<Shader> Create(ShaderStage type, const u8* byte_code, uint32_t size, const char* debug_name = nullptr);
+    static std::unique_ptr<Shader> create(ShaderStage type, u8 const* byte_code, u32 size, char const* debug_name = nullptr);
 
-	bool IsValid() const
-	{
-		return m_Shader != nullptr;
-	}
+    bool is_valid() const
+    {
+        return m_shader != nullptr;
+    }
 
-	template <typename T>
-	ComPtr<T> as() const
-	{
-		ComPtr<T> result;
-		m_Shader->QueryInterface(__uuidof(T), (void**)result.GetAddressOf());
+    template <typename T>
+    ComPtr<T> as() const
+    {
+        ComPtr<T> result;
+        m_shader->QueryInterface(__uuidof(T), reinterpret_cast<void**>(result.GetAddressOf()));
         ASSERT(result);
-		return result;
-	}
+        return result;
+    }
 
-	ComPtr<ID3D11Resource> GetShader() const { return m_Shader; }
+    ComPtr<ID3D11Resource> get_shader() const { return m_shader; }
 
-	GraphicsResourceHandle GetInputLayout() const
-	{
-        ASSERT(m_Type == ShaderStage::Vertex);
-        ASSERT(m_InputLayout.IsValid());
-		return m_InputLayout;
-	}
-    VertexLayoutFlags GetUsageFlags() const { return m_Flags; }
+    GraphicsResourceHandle get_input_layout() const
+    {
+        ASSERT(m_type == ShaderStage::Vertex);
+        ASSERT(m_input_layout.is_valid());
+        return m_input_layout;
+    }
+    VertexLayoutFlags get_usage_flags() const { return m_flags; }
 
-	ShaderStage get_type() const { return m_Type; }
+    ShaderStage get_type() const { return m_type; }
 
-	void* GetByteCode() const { return m_ByteCode; }
-    size_t GetByteCodeLength() const { return m_ByteCodeLength; }
+    void* get_byte_code() const { return m_byte_code; }
+    size_t get_byte_code_length() const { return m_byte_code_length; }
 
 private:
-	ShaderStage m_Type;
+    ShaderStage m_type{};
 
-	ComPtr<ID3D11ShaderReflection> m_Reflection;
-	ComPtr<ID3D11Resource> m_Shader;
-	GraphicsResourceHandle m_InputLayout;
-    VertexLayoutFlags m_Flags;
+    ComPtr<ID3D11ShaderReflection> m_reflection;
+    ComPtr<ID3D11Resource> m_shader;
+    GraphicsResourceHandle m_input_layout;
+    VertexLayoutFlags m_flags = VertexLayoutFlags(0);
 
-	void* m_ByteCode;
-    size_t m_ByteCodeLength;
+    void* m_byte_code = nullptr;
+    size_t m_byte_code_length = 0;
     friend class Model;
 };
 

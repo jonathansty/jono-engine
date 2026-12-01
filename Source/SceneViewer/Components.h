@@ -1,8 +1,9 @@
 #pragma once
 
-#include "Framework/framework.h"
-
-#include "graphics/2DRenderContext.h"
+#include "Engine/Bitmap.h"
+#include "Engine/framework/framework.h"
+#include "Engine/graphics/2DRenderContext.h"
+#include "Engine/graphics/RenderWorld.h"
 
 class ModelHandle;
 
@@ -11,177 +12,162 @@ using hlslpp::float4;
 using hlslpp::float4x4;
 using hlslpp::quaternion;
 
-class SimpleMovement2D final : public framework::Component
+class SimpleMovement2D final : public Framework::Component
 {
-	//RTTR_ENABLE(framework::Component);
-
 public:
-	SimpleMovement2D();
+    SimpleMovement2D();
 
-	SimpleMovement2D(float2 pos, float speed);
+    SimpleMovement2D(float2 pos, float speed);
 
-	~SimpleMovement2D();
+    ~SimpleMovement2D() override;
 
-	void on_attach(framework::Entity* ent) override;
-	void update(float dt) override;
+    void on_attach(Framework::Entity* ent) override;
+    void update(f32 dt) override;
 
-	void set_speed(float speed) { _speed = speed; }
+    void set_speed(float speed) { m_speed = speed; }
 
-	void reset() { _speed = 0.0; }
+    void reset() { m_speed = 0.0; }
 
-	float4 _offset;
-	float _elapsed = 0.0;
-	float _speed;
+    float4 m_offset;
+    float m_elapsed = 0.0;
+    float m_speed;
 };
 
-class SimpleMovement3D final : public framework::Component
+class SimpleMovement3D final : public Framework::Component
 {
-	//RTTR_ENABLE(framework::Component);
-
 public:
-	SimpleMovement3D() = default;
+    SimpleMovement3D() = default;
 
-	~SimpleMovement3D() = default;
+    ~SimpleMovement3D() override = default;
 
-	void update(float dt)
-	{
-		_elapsed += dt * _speed;
-		framework::Entity* ent = get_entity();
-		float3 up{ 0.0f, 1.0f, 0.0f };
+    void update(f32 dt) override
+    {
+        m_elapsed += dt * m_speed;
+        Framework::Entity* ent = get_entity();
+        float3 up{ 0.0f, 1.0f, 0.0f };
 
-		quaternion rot = ent->get_rotation();
-		quaternion added = quaternion::rotation_axis(up, hlslpp::radians(hlslpp::float1(dt * _speed)));
-		rot = hlslpp::mul(rot, added);
-		ent->set_rotation(rot);
-		//ent->set_local_position(_offset.x + cos(_elapsed) * 100.0, _offset.y + sin(_elapsed) * 100.0);
-	}
+        quaternion rot = ent->get_rotation();
+        quaternion added = quaternion::rotation_axis(up, hlslpp::radians(hlslpp::float1(dt * m_speed)));
+        rot = hlslpp::mul(rot, added);
+        ent->set_rotation(rot);
+        // ent->set_local_position(m_offset.x + cos(m_elapsed) * 100.0, m_offset.y + sin(m_elapsed) * 100.0);
+    }
 
-	void set_speed(float speed) { _speed = speed; }
+    void set_speed(float speed) { m_speed = speed; }
 
-	float _elapsed = 0.0f;
-	float _speed = 0.0f;
+    float m_elapsed = 0.0f;
+    float m_speed = 0.0f;
 };
 
 #if FEATURE_D2D
-class BitmapComponent final : public framework::Component
+class BitmapComponent final : public Framework::Component
 {
-	//RTTR_ENABLE(framework::Component);
-
 public:
-	BitmapComponent()
-			: Component()
-	{
-	}
+    BitmapComponent()
+      : Component()
+    {
+    }
 
-	BitmapComponent(std::string const& path)
-			: framework::Component()
-	{
-		_bmp = Bitmap::load(path);
-	}
-	~BitmapComponent()
-	{
-	}
+    BitmapComponent(std::string const& path)
+      : Framework::Component()
+    {
+        m_bmp = Bitmap::load(path);
+    }
+    ~BitmapComponent() override
+    {
+    }
 
-	void render()
-	{
-		//GameEngine::instance()->_d2d_ctx->draw_bitmap(_bmp.get(), (int)(-_bmp->get_width() / 2.0), (int)(-_bmp->get_height() / 2.0));
-	}
+    void render() override
+    {
+        // GameEngine::instance()->_d2d_ctx->draw_bitmap(m_bmp.get(), (int)(-m_bmp->get_width() / 2.0), (int)(-m_bmp->get_height() / 2.0));
+    }
 
-	unique_ptr<Bitmap> _bmp;
+    std::unique_ptr<Bitmap> m_bmp;
 };
 #endif
 
-class ModelComponent final : public framework::Component
+class ModelComponent final : public Framework::Component
 {
-	//RTTR_ENABLE(framework::Component);
-
 public:
-	using Entity = framework::Entity;
+    using Entity = Framework::Entity;
 
-	ModelComponent();
-	virtual ~ModelComponent();
+    ModelComponent();
+    ~ModelComponent() override;
 
-	virtual void on_attach(Entity* ent) override;
-	virtual void on_detach(Entity* ent) override;
+    void on_attach(Entity* ent) override;
+    void on_detach(Entity* ent) override;
 
-	bool is_loaded() const;
-	void set_model_path(std::string const& mesh);
+    bool is_loaded() const;
+    void set_model_path(std::string const& mesh);
 
-	std::string const& get_model_path();
+    std::string const& get_model_path();
 
 private:
-	std::string _model_path;
+    std::string m_model_path;
 
-	RenderWorldInstanceRef _instance;
-
+    RenderWorldInstanceRef m_instance;
 };
 
-class LightComponent final : public framework::Component
+class LightComponent final : public Framework::Component
 {
-	//RTTR_ENABLE(framework::Component);
-	//RTTR_REGISTRATION_FRIEND;
-
 public:
-	using Entity = framework::Entity;
+    using Entity = Framework::Entity;
 
-	LightComponent()
-			: _color({ float3(0.0, 0.0, 0.0) })
-			, _intensity(0.0)
-	{
-	}
+    LightComponent()
+      : m_color(float3(0.0f, 0.0f, 0.0f))
+      , m_intensity(0.0f)
+    {
+    }
 
-	virtual ~LightComponent() {}
+    ~LightComponent() override {}
 
-	hlslpp::float3 get_color() { return _color; }
+    hlslpp::float3 get_color() { return m_color; }
 
 private:
-	Helpers::WrapperFloat3 _color;
-	float _intensity;
+    hlslpp::float3 m_color;
+    float m_intensity;
 };
 
-class CameraComponent final : public framework::Component
+class CameraComponent final : public Framework::Component
 {
-	//RTTR_ENABLE(framework::Component);
-	//RTTR_REGISTRATION_FRIEND;
-
 public:
-	using Entity = framework::Entity;
+    using Entity = Framework::Entity;
 
-	CameraComponent();
-	~CameraComponent();
+    CameraComponent();
+    ~CameraComponent() override;
 
-	CameraComponent& operator=(CameraComponent const&) = delete;
+    CameraComponent& operator=(CameraComponent const&) = delete;
 
-	void update(float dt) override;
+    void update(f32 dt) override;
 
-	void look_at(float3 eye, float3 target, float3 up = { 0.0, 0.0f, 1.0f });
+    void look_at(float3 eye, float3 target, float3 up = { 0.0, 0.0f, 1.0f });
 
-	float get_fov() const { return _fov; }
-	float get_near_plane() const { return _near_plane; }
-	float get_far_plane() const { return _far_plane; }
+    float get_fov() const { return m_fov; }
+    float get_near_plane() const { return m_near_plane; }
+    float get_far_plane() const { return m_far_plane; }
 
-	float set_fov(float fov)
-	{
-		assert(fov > 0.01f && fov < 180.0f);
-		_fov = fov;
-	}
+    float set_fov(float fov)
+    {
+        assert(fov > 0.01f && fov < 180.0f);
+        m_fov = fov;
+    }
 
-	float set_planes(float n, float f)
-	{
-		_near_plane = n;
-		_far_plane = f;
-	}
+    float set_planes(float n, float f)
+    {
+        m_near_plane = n;
+        m_far_plane = f;
+    }
 
-	static const float DEFAULT_FOV;
+    static const float c_default_fov;
 
 private:
-	float _fly_speed;
-	float _fov;
-	float _near_plane;
-	float _far_plane;
+    float m_fly_speed;
+    float m_fov;
+    float m_near_plane;
+    float m_far_plane;
 
-	float _x_angle;
-	float _y_angle;
+    float m_x_angle;
+    float m_y_angle;
 
-	hlslpp::float2 _prev_position;
+    hlslpp::float2 m_prev_position;
 };

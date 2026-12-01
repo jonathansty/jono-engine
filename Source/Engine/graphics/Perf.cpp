@@ -1,132 +1,163 @@
 #include "engine.pch.h"
 #include "Perf.h"
+#include <chrono>
 
 namespace Perf
 {
 
-constexpr u32 s_frames = 2;
-static_assert(s_frames >= 2, "Number of buffered frames need to be atleast 2 to implement a double buffering strategy.");
+void precise_sleep(f64 seconds)
+{
+    static f64 s_estimate = 5e-3;
+    static f64 s_mean = 5e-3;
+    static f64 s_m2 = 0.0;
+    static s64 s_count = 1;
+
+    while (seconds > s_estimate)
+    {
+        auto start = std::chrono::high_resolution_clock::now();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        auto end = std::chrono::high_resolution_clock::now();
+
+        f64 observed = (end - start).count() / 1e9;
+        seconds -= observed;
+
+        ++s_count;
+        f64 delta = observed - s_mean;
+        s_mean += delta / s_count;
+        s_m2 += delta * (observed - s_mean);
+        f64 stddev = std::sqrt(s_m2 / (s_count - 1));
+        s_estimate = s_mean + stddev;
+    }
+
+    // spin lock
+    auto start = std::chrono::high_resolution_clock::now();
+    while ((std::chrono::high_resolution_clock::now() - start).count() / 1e9 < seconds)
+        ;
+}
+
+constexpr u32 c_frames = 2;
+static_assert(c_frames >= 2, "Number of buffered frames need to be atleast 2 to implement a double buffering strategy.");
 
 // Query stack to keep track of our disjoint queries
-ComPtr<ID3D11Query> s_disjoint_query[s_frames];
+static ComPtr<ID3D11Query> s_disjoint_query[c_frames];
 
 // Global state to track performance related states
-s64 s_frame = 0;
-s64 s_previous[s_frames] = {};
+static s64 s_frame = 0;
+static s64 s_previous[c_frames] = {};
 
 void Timer::begin(RenderContext const& ctx)
 {
-	// When the timer is not flushed this means we haven't retrieved the data. This is not valid behaviour.
-	assert(_flushed);
-	_flushed = false;
+    // When the timer is not flushed this means we haven't retrieved the data. This is not valid behaviour.
+    assert(m_flushed);
+    m_flushed = false;
 
-	_timer.reset();
-	_timer.start();
+    m_timer.reset();
+    m_timer.start();
 
-	ctx.m_Context->End(_begin.Get());
+    ctx.m_context->End(m_begin.Get());
 }
 
 void Timer::end(RenderContext const& ctx)
 {
-	_timer.stop();
+    m_timer.stop();
 
-	ctx.m_Context->End(_end.Get());
+    ctx.m_context->End(m_end.Get());
 }
 
-void Timer::flush(ComPtr<ID3D11DeviceContext> const& ctx, UINT64& start, UINT64& end, f64& cpuTime)
+void Timer::flush(ComPtr<ID3D11DeviceContext> const& ctx, u64& start, u64& end, f64& cpu_time)
 {
-	_flushed = true;
-	(ctx->GetData(_begin.Get(), &start, sizeof(UINT64), 0));
-	(ctx->GetData(_end.Get(), &end, sizeof(UINT64), 0));
+    m_flushed = true;
+    ctx->GetData(m_begin.Get(), &start, sizeof(u64), 0);
+    ctx->GetData(m_end.Get(), &end, sizeof(u64), 0);
 
-	cpuTime = _timer.get_delta_time();
+    cpu_time = m_timer.get_delta_time();
 }
 
 void initialize(ComPtr<ID3D11Device> const& device)
 {
-	D3D11_QUERY_DESC desc{};
-	desc.Query = D3D11_QUERY_TIMESTAMP_DISJOINT;
-	desc.MiscFlags = 0;
-	for (u32 i = 0; i < s_frames; ++i)
-	{
-		device->CreateQuery(&desc, s_disjoint_query[i].ReleaseAndGetAddressOf());
-	}
+    D3D11_QUERY_DESC desc{};
+    desc.Query = D3D11_QUERY_TIMESTAMP_DISJOINT;
+    desc.MiscFlags = 0;
+    for (u32 i = 0; i < c_frames; ++i)
+    {
+        device->CreateQuery(&desc, s_disjoint_query[i].ReleaseAndGetAddressOf());
+    }
 }
 
 void shutdown()
 {
-	for (u32 i = 0; i < s_frames; ++i)
-	{
-		s_disjoint_query[i].Reset();
-	}
+    for (u32 i = 0; i < c_frames; ++i)
+    {
+        s_disjoint_query[i].Reset();
+    }
 }
 
 void begin_frame(RenderContext& ctx)
 {
-	// #TODO: Remove raw D3D11 usage for queries
-    ctx.m_Context->Begin(s_disjoint_query[get_current_frame_resource_index()].Get());
+    // #TODO: Remove raw D3D11 usage for queries
+    ctx.m_context->Begin(s_disjoint_query[get_current_frame_resource_index()].Get());
 }
 
 void end_frame(RenderContext& ctx)
 {
-	// #TODO: Remove raw D3D11 usage for queries
-	ctx.m_Context->End(s_disjoint_query[get_current_frame_resource_index()].Get());
+    // #TODO: Remove raw D3D11 usage for queries
+    ctx.m_context->End(s_disjoint_query[get_current_frame_resource_index()].Get());
 
-	// Update our frame state
-	for (int i = 0; i < s_frames - 1; ++i)
-	{
-		int curr = s_frames - 1 - i;
-		int prev = s_frames - 2 - i;
-		s_previous[curr] = s_previous[prev];
-	}
-	s_previous[0] = (s_previous[0] + 1) % s_frames;
+    // Update our frame state
+    for (u32 i = 0; i < c_frames - 1; ++i)
+    {
+        u32 curr = c_frames - 1 - i;
+        u32 prev = c_frames - 2 - i;
+        s_previous[curr] = s_previous[prev];
+    }
+    s_previous[0] = (s_previous[0] + 1) % c_frames;
 
-	++s_frame;
+    ++s_frame;
 }
 
 bool collect_disjoint(ComPtr<ID3D11DeviceContext> const& ctx, D3D11_QUERY_DATA_TIMESTAMP_DISJOINT& disjoint)
 {
-	// TODO: Figure out how to really make this double buffered. In D3D11 our previous frame timers aren't even really done after executing 1 frame
-	s64 previous = get_previous_frame_resource_index();
-	while (S_OK != ctx->GetData(s_disjoint_query[previous].Get(), &disjoint, sizeof(D3D11_QUERY_DATA_TIMESTAMP_DISJOINT), 0))
-	{
-		Perf::PreciseSleep(0.001);
-	}
-	return !disjoint.Disjoint;
+    // TODO: Figure out how to really make this double buffered. In D3D11 our previous frame timers aren't even really done after executing 1 frame
+    s64 previous = get_previous_frame_resource_index();
+    while (S_OK != ctx->GetData(s_disjoint_query[previous].Get(), &disjoint, sizeof(D3D11_QUERY_DATA_TIMESTAMP_DISJOINT), 0))
+    {
+        Perf::precise_sleep(0.001);
+    }
+    return !disjoint.Disjoint;
 }
 
 bool can_collect()
 {
-	return s_frame > (s_frames - 2);
+    return s_frame > (static_cast<s64>(c_frames) - 2);
 }
 
 s64 get_frame_count()
 {
-	return s_frame;
+    return s_frame;
 }
 
 s64 get_current_frame_resource_index()
 {
-	return s_previous[0];
+    return s_previous[0];
 }
 
 s64 get_previous_frame_resource_index()
 {
-	return s_previous[s_frames - 1];
+    return s_previous[c_frames - 1];
 }
 
- scoped_gpu_event::scoped_gpu_event(RenderContext* ctx, std::string_view v)
-	 : m_Name(v)
+ScopedGPUEvent::ScopedGPUEvent(RenderContext* ctx, std::string_view name)
+  : m_name(name)
+  , m_ctx(ctx)
 {
-    m_Ctx = ctx;
-    m_Ctx->DebugBeginEvent(v.data());
+    m_ctx->begin_debug_event(name.data());
 }
 
- scoped_gpu_event::~scoped_gpu_event()
+ScopedGPUEvent::~ScopedGPUEvent()
 {
-    if (m_Ctx)
+    if (m_ctx)
     {
-        m_Ctx->DebugEndEvent();
+        m_ctx->end_debug_event();
     }
 }
 

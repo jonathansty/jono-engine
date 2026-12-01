@@ -2,23 +2,27 @@
 
 #include "mini-yaml/MiniYaml.hpp"
 
-namespace yaml
+namespace Yaml
 {
 
 class Document final
 {
-	public:
-		Document(const char* path);
+public:
+    Document(char const* path);
 
-		~Document();
+    ~Document();
 
-		Yaml::Node& GetRoot()  { return m_Root; }
+    Document(Document const&) = delete;
+    Document& operator=(Document const&) = delete;
 
-		bool IsValid() const { return m_IsValid; }
-	private:
-		char* m_Data;
-		bool m_IsValid;
-		Yaml::Node m_Root;
+    Yaml::Node& get_root() { return m_root; }
+
+    bool is_valid() const { return m_is_valid; }
+
+private:
+    char* m_data = nullptr;
+    bool m_is_valid = false;
+    Yaml::Node m_root;
 };
 
-} // namespace yaml
+} // namespace Yaml

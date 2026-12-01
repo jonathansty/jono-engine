@@ -6,88 +6,85 @@
 class GPUByteBuffer final : public IGPUBuffer
 {
 public:
-	GPUByteBuffer()
-			:_mapped()
-			,_buffer()
-			, _srv()
-			,_uav()
-			,_size_bytes(0)
-	{};
-	~GPUByteBuffer(){};
+    GPUByteBuffer() = default;
+    ~GPUByteBuffer() override = default;
 
+    GPUByteBuffer(GPUByteBuffer const&) = delete;
+    GPUByteBuffer& operator=(GPUByteBuffer const&) = delete;
 
-	static std::unique_ptr<GPUByteBuffer> create(RenderInterface* device, size_t buffer_size_bytes, bool cpu_write = false, BufferUsage usage = BufferUsage::Default);
+    static std::unique_ptr<GPUByteBuffer> create(RenderInterface* device, size_t buffer_size_bytes, bool cpu_write = false, BufferUsage usage = BufferUsage::Default);
 
-	virtual GraphicsResourceHandle get_buffer() { return _buffer; }
+    GraphicsResourceHandle get_buffer() override { return m_buffer; }
 
-	virtual void* map(RenderContext& ctx) override;
-	virtual void unmap(RenderContext& ctx) override;
+    void* map(RenderContext& ctx) override;
+    void unmap(RenderContext& ctx) override;
 
-	GraphicsResourceHandle const& get_srv() const override { return _srv; }
-    GraphicsResourceHandle  const& get_uav() const override { return _uav; };
+    GraphicsResourceHandle const& get_srv() const override { return m_srv; }
+    GraphicsResourceHandle const& get_uav() const override { return m_uav; }
 
-	private:
-	D3D11_MAPPED_SUBRESOURCE _mapped;
+private:
+    D3D11_MAPPED_SUBRESOURCE m_mapped{};
 
-	GraphicsResourceHandle _buffer;
-	GraphicsResourceHandle _srv;
-	GraphicsResourceHandle _uav;
+    GraphicsResourceHandle m_buffer;
+    GraphicsResourceHandle m_srv;
+    GraphicsResourceHandle m_uav;
 
-	size_t _size_bytes;
+    size_t m_size_bytes = 0;
 };
 
 class GPUStructuredBuffer final : public IGPUBuffer
 {
 public:
+    GPUStructuredBuffer() = default;
+    ~GPUStructuredBuffer() override = default;
 
-	GPUStructuredBuffer(){};
-	~GPUStructuredBuffer() {}
+    GPUStructuredBuffer(GPUStructuredBuffer const&) = delete;
+    GPUStructuredBuffer& operator=(GPUStructuredBuffer const&) = delete;
 
-	static std::unique_ptr<GPUStructuredBuffer> create(RenderInterface* device, size_t struct_size_bytes, size_t element_count, bool cpu_write = false, BufferUsage usage = BufferUsage::Default);
+    static std::unique_ptr<GPUStructuredBuffer> create(RenderInterface* device, size_t struct_size_bytes, size_t element_count, bool cpu_write = false, BufferUsage usage = BufferUsage::Default);
 
+    GraphicsResourceHandle get_buffer() override { return m_buffer; }
 
-	virtual GraphicsResourceHandle get_buffer() { return _buffer; }
+    void* map(RenderContext& ctx) override;
+    void unmap(RenderContext& ctx) override;
 
-	virtual void* map(RenderContext& ctx) override;
-	virtual void unmap(RenderContext& ctx) override;
-
-	GraphicsResourceHandle const& get_srv() const override { return _srv; }
-	GraphicsResourceHandle const& get_uav() const override { return _uav; };
-
+    GraphicsResourceHandle const& get_srv() const override { return m_srv; }
+    GraphicsResourceHandle const& get_uav() const override { return m_uav; }
 
 private:
-	D3D11_MAPPED_SUBRESOURCE _mapped;
+    D3D11_MAPPED_SUBRESOURCE m_mapped{};
 
-	GraphicsResourceHandle _buffer;
-	GraphicsResourceHandle _srv;
-	GraphicsResourceHandle _uav;
+    GraphicsResourceHandle m_buffer;
+    GraphicsResourceHandle m_srv;
+    GraphicsResourceHandle m_uav;
 
-	size_t _size_bytes;
-	size_t _struct_size_bytes;
-
+    size_t m_size_bytes = 0;
+    size_t m_struct_size_bytes = 0;
 };
 
 class ScopedBufferAccess final
 {
 public:
-	explicit ScopedBufferAccess(RenderContext& ctx, IGPUBuffer* buffer)
-		: _buffer(buffer)
-		, _ctx(ctx)
-	{
-		ptr = _buffer->map(ctx);
-	}
+    explicit ScopedBufferAccess(RenderContext& ctx, IGPUBuffer* buffer)
+      : m_ptr(buffer->map(ctx))
+      , m_buffer(buffer)
+      , m_ctx(ctx)
+    {
+    }
 
-	~ScopedBufferAccess()
-	{
-		_buffer->unmap(_ctx);
-	}
+    ~ScopedBufferAccess()
+    {
+        m_buffer->unmap(m_ctx);
+    }
 
-	void* get_ptr() const { return ptr; }
+    ScopedBufferAccess(ScopedBufferAccess const&) = delete;
+    ScopedBufferAccess& operator=(ScopedBufferAccess const&) = delete;
+
+    void* get_ptr() const { return m_ptr; }
 
 private:
-	void* ptr = nullptr; 
+    void* m_ptr = nullptr;
 
-	IGPUBuffer* _buffer;
-	RenderContext& _ctx;
-
+    IGPUBuffer* m_buffer = nullptr;
+    RenderContext& m_ctx;
 };

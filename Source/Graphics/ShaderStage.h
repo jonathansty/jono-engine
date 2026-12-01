@@ -1,16 +1,16 @@
 #pragma once
 enum class ShaderStage : u32
 {
-    Vertex   = 1 << 0,
-    Pixel    = 1 << 1,
-    Compute  = 1 << 2,
-    Domain   = 1 << 3,
+    Vertex = 1 << 0,
+    Pixel = 1 << 1,
+    Compute = 1 << 2,
+    Domain = 1 << 3,
     Geometry = 1 << 4,
-    Hull     = 1 << 5,
+    Hull = 1 << 5,
 };
 ENUM_BITFLAGS(ShaderStage);
 
-inline const char* get_target(ShaderStage stage)
+inline char const* get_target(ShaderStage stage)
 {
     switch (stage)
     {

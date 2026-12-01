@@ -13,17 +13,17 @@ CLI_API void split_string(std::string_view const& in, std::string_view const& de
 
 CLI_API void split_lines(std::string_view const& in, std::vector<std::string_view>& lines);
 
-} // namespace helpers
+} // namespace Helpers
 
-namespace cli
+namespace Cli
 {
 
 // Typedef'd for future refactoring.
 using CommandLine = std::vector<std::string>;
 
 // Parsing interface
-CLI_API CommandLine parse(std::string cmdLine);
-CLI_API CommandLine parse(char** cmdLine, int argc);
+CLI_API CommandLine parse(std::string cmd_line);
+CLI_API CommandLine parse(char** argvs, int argc);
 
 // Convert parsed command line back into string
 CLI_API std::string to_string(CommandLine const& cmd);
@@ -39,6 +39,6 @@ CLI_API bool get_string(CommandLine const& cmd_args, std::string const& arg, std
 CLI_API bool get_bool(CommandLine const& cmd_args, std::string const& arg, bool& val);
 CLI_API bool get_number(CommandLine const& cmd_args, std::string const& arg, int& number);
 
-CLI_API void set(CommandLine const& cmdLine);
+CLI_API void set(CommandLine const& cmd_line);
 
-} // namespace cli
+} // namespace Cli

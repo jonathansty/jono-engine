@@ -1,85 +1,82 @@
 #include "core.pch.h"
 #include "Yaml.h"
 
-#include "GlobalContext.h"	
+#include "GlobalContext.h"
 #include "PlatformIO.h"
 #include "Logging.h"
 
 #include "mini-yaml/MiniYaml.hpp"
 
-namespace yaml
+namespace Yaml
 {
 
 struct TextReadStream
 {
-	const char* m_Data;
-	u32 m_Size;
-	u32 m_Idx;
+    char const* data = nullptr;
+    u32 size = 0;
+    u32 idx = 0;
 
-	bool ReadLine(std::string_view& outView)
-	{
-		if(m_Idx >= m_Size)
-		{
-			return false;
-		}
+    bool read_line(std::string_view& out_view)
+    {
+        if (idx >= size)
+        {
+            return false;
+        }
 
-		if (m_Data[m_Idx] == '\n')
-		{
-			return false;
-		}
+        if (data[idx] == '\n')
+        {
+            return false;
+        }
 
+        u32 start = idx;
+        u32 end = start;
+        while (data[end] != '\n')
+        {
+            ++end;
+        }
 
-		u32 start = m_Idx;
-		u32 end = start;
-		while (m_Data[end] != '\n')
-		{
-			++end;
-		}
+        // Update idx
+        idx = end + 1;
 
-		// Update idx
-		m_Idx = end + 1;
-
-		outView = std::string_view(m_Data + start, m_Data + end);
-		return true;
-	}
-
+        out_view = std::string_view(data + start, data + end);
+        return true;
+    }
 };
 
-Document::Document(const char* path)
-: m_Data(nullptr)
+Document::Document(char const* path)
+  : m_data(nullptr)
 {
-	IO::IPlatformIO* io = GetGlobalContext()->m_PlatformIO;
+    IO::IPlatformIO* io = get_global_context()->m_platform_io;
 
-	IO::IFileRef file = io->OpenFile(path, IO::Mode::Read, false);
-	if(file)
-	{
-		u64 size = file->GetSize();
+    IO::IFileRef file = io->open_file(path, IO::Mode::Read, false);
+    if (file)
+    {
+        u64 size = file->get_size();
 
-		m_Data = new char[size + 1];
-		memset(m_Data, 0, size + 1);
-		u32 readBytes = file->read(m_Data, (u32)size);
+        m_data = new char[size + 1];
+        memset(m_data, 0, size + 1);
+        u32 read_bytes = file->read(m_data, static_cast<u32>(size));
 
-		try
-		{
-			Yaml::Parse(m_Root, m_Data, readBytes);
-			m_IsValid = true;
-		}
-		catch(Yaml::ParsingException e)
-		{
-			LOG_ERROR(IO, "Failed to parse yaml: {}", e.what());
-			m_IsValid = false;
-		}
-
-	}
-
+        try
+        {
+            Yaml::Parse(m_root, m_data, read_bytes);
+            m_is_valid = true;
+        }
+        catch (Yaml::ParsingException const& e)
+        {
+            LOG_ERROR(IO, "Failed to parse yaml: {}", e.what());
+            m_is_valid = false;
+        }
+    }
 }
 
 Document::~Document()
 {
-	if (m_Data)
-	{
-		m_Data = nullptr;
-	}
+    if (m_data)
+    {
+        delete[] m_data;
+        m_data = nullptr;
+    }
 }
 
-}
+} // namespace Yaml

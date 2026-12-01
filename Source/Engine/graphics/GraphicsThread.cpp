@@ -1,468 +1,458 @@
 #include "engine.pch.h"
+#include "GraphicsThread.h"
+
 #include "Logging.h"
 #include "Graphics.h"
-#include "GraphicsThread.h"
 #include "Perf.h"
 #include "GameEngine.h"
-#include "Graphics/Renderer.h"
-#include "Graphics/2DRenderContext.h"
-#include "Graphics/ShaderCache.h"
-#include "Graphics/Shader.h"
-#include "Core/TextureResource.h"
+#include "Debug/MetricsOverlay.h"
+#include "graphics/Renderer.h"
+#include "graphics/2DRenderContext.h"
+#include "graphics/ShaderCache.h"
+#include "graphics/Shader.h"
+#include "core/TextureResource.h"
 #include "AbstractGame.h"
 
- GraphicsThread::GraphicsThread()
-		: Thread("Graphics")
-		, m_Stage(Stage::Initialization)
+GraphicsThread::GraphicsThread()
+  : Thread("Graphics")
+  , m_stage(Stage::Initialization)
 {
-	 ASSERT(!GetGlobalContext()->m_GraphicsThread);
-	 GetGlobalContext()->m_GraphicsThread = this;
- }
-
-void GraphicsThread::WaitForStage(Stage stage)
-{
-	if (stage == m_Stage)
-	{
-		return;
-	}
-
-	std::unique_lock _lock(m_StageChangedCS);
-	m_StageChangedCV.wait(_lock);
+    ASSERT(!get_global_context()->m_graphics_thread);
+    get_global_context()->m_graphics_thread = this;
 }
 
-void GraphicsThread::ChangeStage(Stage targetStage)
+void GraphicsThread::wait_for_stage(Stage stage)
 {
-	std::lock_guard stageGuard(m_StageChangedCS);
-	m_Stage = targetStage;
-	m_StageChangedCV.notify_all();
+    std::unique_lock lock(m_stage_changed_cs);
+    m_stage_changed_cv.wait(lock, [this, stage]() { return m_stage == stage; });
 }
 
-void GraphicsThread::Run()
+void GraphicsThread::change_stage(Stage target_stage)
 {
-	::SetThreadDescription(GetCurrentThread(), L"GraphicsThread");
-	JONO_THREAD("GraphicsThread");
-
-	m_Running = true;
-
-	ChangeStage(Stage::Initialization);
-
-	LOG_INFO(Graphics, "Launching graphics thread...");
-
-	using namespace Graphics;
-	GameEngine* engine = GetGlobalContext()->m_Engine;
-	Renderer* renderer = engine->m_Renderer.get();
-
-	ChangeStage(Stage::Running);
-
-	u64 _frame = 0;
-	while (IsRunning())
-	{
-		// Wait until the engine has signalled a new frame is ready
-		engine->m_SignalMainToGraphics.acquire();
-		++_frame;
-		OPTICK_FRAME_EVENT(Optick::FrameType::GPU);
-		OPTICK_TAG("Frame", _frame);
-		DoFrame();
-	}
-	ChangeStage(Stage::Cleanup);
-	DoCleanup();
-	LOG_INFO(Graphics, "Shutting down render thread...");
-	ChangeStage(Stage::Terminated);
-	m_Running = false;
+    std::lock_guard stage_guard(m_stage_changed_cs);
+    m_stage = target_stage;
+    m_stage_changed_cv.notify_all();
 }
 
-void GraphicsThread::Sync()
+void GraphicsThread::run()
 {
-	if (!m_VertexShader)
-	{
-		using namespace Graphics;
-		ShaderCreateParams params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_2d.vx.hlsl");
-		m_VertexShader = ShaderCache::Instance()->find_or_create(params);
+    ::SetThreadDescription(GetCurrentThread(), L"GraphicsThread");
+    JONO_THREAD("GraphicsThread");
 
-		params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_2d.px.hlsl");
-		m_PixelShader = ShaderCache::Instance()->find_or_create(params);
+    m_running = true;
 
-		m_GlobalCB = ConstantBuffer::create(GetRI(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);
-	}
+    change_stage(Stage::Initialization);
 
-	// Setup the graphics thread parameters
-	GlobalContext* context = GetGlobalContext();
-	GameEngine* engine = context->m_Engine;
-	ASSERT(std::this_thread::get_id() == GameEngine::s_MainThreadID);
+    LOG_INFO(Graphics, "Launching graphics thread...");
 
-	m_FrameData.m_VSyncEnabled = engine->m_VSyncEnabled;
-	m_FrameData.m_RecreateSwapchain = engine->m_RecreateSwapchainRequested;
-	m_FrameData.m_RenderWorld = *engine->get_render_world();
-	m_FrameData.m_EngineCfg = engine->m_EngineCfg;
-	m_FrameData.m_DebugPhysicsRendering = engine->m_DebugPhysicsRendering;
+    GameEngine* engine = get_global_context()->m_engine;
 
-	m_FrameData.m_ViewportSize = uint2(engine->GetViewportSize().x, engine->GetViewportSize().y);
-	m_FrameData.m_WindowSize = uint2(engine->GetWindowSize().x, engine->GetWindowSize().y);
+    change_stage(Stage::Running);
 
-	#if FEATURE_2D
-	if(engine->m_D2DRenderContext.IsValid())
-	{
-		m_FrameData.m_Render2DData.m_DrawCommands = engine->m_D2DRenderContext->GetCommands();
-		m_FrameData.m_Render2DData.m_TotalIndices = engine->m_D2DRenderContext->m_TotalIndices;
-		m_FrameData.m_Render2DData.m_TotalVertices = engine->m_D2DRenderContext->m_TotalVertices;
-		m_FrameData.m_Render2DData.m_ProjectionMatrix = engine->m_D2DRenderContext->m_ProjectionMatrix;
-	}
-	#endif
+    u64 frame = 0;
+    while (is_running())
+    {
+        // Wait until the engine has signalled a new frame is ready
+        engine->m_signal_main_to_graphics.acquire();
+        if (!is_running())
+        {
+            break;
+        }
+        ++frame;
+        OPTICK_FRAME_EVENT(Optick::FrameType::GPU);
+        OPTICK_TAG("Frame", frame);
+        do_frame();
+    }
+    change_stage(Stage::Cleanup);
+    do_cleanup();
+    LOG_INFO(Graphics, "Shutting down render thread...");
+    change_stage(Stage::Terminated);
+    m_running = false;
+}
 
-	// #TODO: Fix this hacky stuff.
-	// The reason it's hacky is because of multithreading. We copy main thread imgui commands so when we resize the swapchain 
-	// we can no longer rely on those. For swapchain resizes we should somehow create a sync point before the main thread does a frame.
-	if(m_FrameData.m_RecreateSwapchain)
-	{
-        Graphics::Renderer* renderer = GetGlobalContext()->m_Engine->m_Renderer.get();
-        renderer->ResizeSwapchain(engine->m_WindowWidth, engine->m_WindowHeight);
-		m_FrameData.m_RecreateSwapchain = false;
-        ImDrawData* gtDrawData = &m_FrameData.m_DrawData;
-		gtDrawData->Clear();
-	}
-	else
+void GraphicsThread::sync()
+{
+    if (!m_vertex_shader)
+    {
+        using namespace Graphics;
+        ShaderCreateParams params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_2d.vx.hlsl");
+        m_vertex_shader = ShaderCache::instance()->find_or_create(params);
+
+        params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_2d.px.hlsl");
+        m_pixel_shader = ShaderCache::instance()->find_or_create(params);
+
+        m_global_cb = ConstantBuffer::create(get_ri(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);
+    }
+
+    // Setup the graphics thread parameters
+    GlobalContext* context = get_global_context();
+    GameEngine* engine = context->m_engine;
+    ASSERT(std::this_thread::get_id() == GameEngine::s_main_thread_id);
+
+    m_frame_data.vsync_enabled = engine->m_vsync_enabled;
+    m_frame_data.recreate_swapchain = engine->m_recreate_swapchain_requested;
+    m_frame_data.render_world = *engine->get_render_world();
+    m_frame_data.engine_cfg = engine->m_engine_cfg;
+    m_frame_data.debug_physics_rendering = engine->m_debug_physics_rendering;
+
+    m_frame_data.viewport_size = uint2(static_cast<u32>(engine->get_viewport_size().x), static_cast<u32>(engine->get_viewport_size().y));
+    m_frame_data.window_size = uint2(static_cast<u32>(engine->get_window_size().x), static_cast<u32>(engine->get_window_size().y));
+
+#if FEATURE_2D
+    if (engine->m_d2d_render_context.is_valid())
+    {
+        m_frame_data.render_2d_data.draw_commands = engine->m_d2d_render_context->get_commands();
+        m_frame_data.render_2d_data.total_indices = engine->m_d2d_render_context->m_total_indices;
+        m_frame_data.render_2d_data.total_vertices = engine->m_d2d_render_context->m_total_vertices;
+        m_frame_data.render_2d_data.projection_matrix = engine->m_d2d_render_context->m_projection_matrix;
+    }
+#endif
+
+    // #TODO: Fix this hacky stuff.
+    // The reason it's hacky is because of multithreading. We copy main thread imgui commands so when we resize the swapchain
+    // we can no longer rely on those. For swapchain resizes we should somehow create a sync point before the main thread does a frame.
+    if (m_frame_data.recreate_swapchain)
+    {
+        Graphics::Renderer* renderer = get_global_context()->m_engine->m_renderer.get();
+        renderer->resize_swapchain(engine->m_window_width, engine->m_window_height);
+        m_frame_data.recreate_swapchain = false;
+        ImDrawData* gt_draw_data = &m_frame_data.draw_data;
+        gt_draw_data->Clear();
+    }
+    else
     {
         // Copy over ImDrawData for next frame
-        ImDrawData* drawData = ImGui::GetDrawData();
-        ImDrawData* gtDrawData = &m_FrameData.m_DrawData;
-        if (gtDrawData->CmdLists != nullptr)
+        ImDrawData* draw_data = ImGui::GetDrawData();
+        ImDrawData* gt_draw_data = &m_frame_data.draw_data;
+        if (gt_draw_data->CmdLists != nullptr)
         {
-            for (int i = 0; i < gtDrawData->CmdListsCount; i++)
+            for (int i = 0; i < gt_draw_data->CmdListsCount; i++)
             {
-                delete gtDrawData->CmdLists[i];
+                delete gt_draw_data->CmdLists[i];
             }
-            delete gtDrawData->CmdLists;
-            gtDrawData->CmdLists = nullptr;
+            delete gt_draw_data->CmdLists;
+            gt_draw_data->CmdLists = nullptr;
         }
-        gtDrawData->Clear();
+        gt_draw_data->Clear();
         {
-            *gtDrawData = *drawData;
-            gtDrawData->CmdLists = new ImDrawList*[drawData->CmdListsCount];
-            for (int i = 0; i < drawData->CmdListsCount; i++)
+            *gt_draw_data = *draw_data;
+            gt_draw_data->CmdLists = new ImDrawList*[draw_data->CmdListsCount];
+            for (int i = 0; i < draw_data->CmdListsCount; i++)
             {
-                gtDrawData->CmdLists[i] = drawData->CmdLists[i]->CloneOutput();
+                gt_draw_data->CmdLists[i] = draw_data->CmdLists[i]->CloneOutput();
             }
         }
     }
 }
 
-void GraphicsThread::DoCleanup()
+void GraphicsThread::do_cleanup()
 {
-	m_VertexShader = nullptr;
-	m_PixelShader = nullptr;
-    m_GlobalCB = nullptr;
+    m_frame_data.render_world.clear();
+    m_vertex_shader = nullptr;
+    m_pixel_shader = nullptr;
+    m_global_cb = nullptr;
 }
 
-void GraphicsThread::DoFrame()
+void GraphicsThread::do_frame()
 {
-	ASSERT(std::this_thread::get_id() == GetThread().get_id());
+    ASSERT(std::this_thread::get_id() == get_thread().get_id());
 
-	GameEngine* engine = GetGlobalContext()->m_Engine;
-	Graphics::Renderer* renderer = GetGlobalContext()->m_Engine->m_Renderer.get();
-	RenderWorld& world = m_FrameData.m_RenderWorld;
+    GameEngine* engine = get_global_context()->m_engine;
+    Graphics::Renderer* renderer = engine->m_renderer.get();
 
-
-	RenderContext& ctx = GetRI()->BeginContext();
+    RenderContext& ctx = get_ri()->begin_context();
     Perf::begin_frame(ctx);
 
-	if (m_FrameData.m_RecreateSwapchain)
-	{
-		renderer->ResizeSwapchain(engine->m_WindowWidth, engine->m_WindowHeight);
-	}
+    if (m_frame_data.recreate_swapchain)
+    {
+        renderer->resize_swapchain(engine->m_window_width, engine->m_window_height);
+    }
 
-	this->Render(ctx);
-	this->Present(ctx);
+    render(ctx);
+    present(ctx);
 
-	engine->m_SignalGraphicsToMain.release();
+    engine->m_signal_graphics_to_main.release();
 }
 
-void GraphicsThread::Present(RenderContext& ctx)
+void GraphicsThread::present(RenderContext& ctx)
 {
-    RenderInterface* ri = GetRI();
-	GameEngine* engine = GetGlobalContext()->m_Engine;
-	Graphics::Renderer* renderer = GetGlobalContext()->m_Engine->m_Renderer.get();
-	RenderWorld& world = m_FrameData.m_RenderWorld;
+    RenderInterface* ri = get_ri();
+    GameEngine* engine = get_global_context()->m_engine;
+    Graphics::Renderer* renderer = engine->m_renderer.get();
 
-	PrecisionTimer present_timer{};
-	present_timer.reset();
-	present_timer.start();
+    PrecisionTimer present_timer{};
+    present_timer.reset();
+    present_timer.start();
 
-	JONO_EVENT();
-	auto d3d_swapchain = renderer->get_raw_swapchain();
+    JONO_EVENT();
+    auto d3d_swapchain = renderer->get_raw_swapchain();
 
-	size_t idx = Perf::get_current_frame_resource_index();
+    size_t idx = Perf::get_current_frame_resource_index();
 
-	// Present,
-	GPU_MARKER(&ctx, "DrawEnd");
-	u32 flags = 0;
-	if (!m_FrameData.m_VSyncEnabled)
-	{
-		flags |= DXGI_PRESENT_ALLOW_TEARING;
-	}
-    ctx.SetTarget(GraphicsResourceHandle::Invalid(), GraphicsResourceHandle::Invalid());
+    // Present
+    GPU_MARKER(&ctx, "DrawEnd");
+    u32 flags = 0;
+    if (!m_frame_data.vsync_enabled)
+    {
+        flags |= DXGI_PRESENT_ALLOW_TEARING;
+    }
+    ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
 
-	ri->Present(d3d_swapchain, m_FrameData.m_VSyncEnabled ? 1 : 0, flags);
+    ri->present(d3d_swapchain, m_frame_data.vsync_enabled ? 1 : 0, flags);
 
-	auto& timer = engine->m_GpuTimings[idx];
-	timer.end(ctx);
-	Perf::end_frame(ctx);
+    auto& timer = engine->m_gpu_timings[idx];
+    timer.end(ctx);
+    Perf::end_frame(ctx);
 
-	// Render all other imgui windows
-	ImGui::RenderPlatformWindowsDefault();
+    // Render all other imgui windows
+    ImGui::RenderPlatformWindowsDefault();
 
-	present_timer.stop();
-	engine->m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::PresentCPU, present_timer.get_delta_time() * 1000.0);
+    present_timer.stop();
+    engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::PresentCPU, present_timer.get_delta_time() * 1000.0);
 }
 
-void GraphicsThread::Render(RenderContext& ctx)
+void GraphicsThread::render(RenderContext& ctx)
 {
-	// JonS: When recreating swapchain imgui is a bit broken at the moment. Therefore skip imgui rendering till next frame
-	bool doImgui = !m_FrameData.m_RecreateSwapchain;
-	RenderWorld& world = m_FrameData.m_RenderWorld;
+    // JonS: When recreating swapchain imgui is a bit broken at the moment. Therefore skip imgui rendering till next frame
+    bool do_imgui = !m_frame_data.recreate_swapchain;
+    RenderWorld& world = m_frame_data.render_world;
 
-	GameEngine* engine = GetGlobalContext()->m_Engine;
-	Graphics::Renderer* renderer = engine->m_Renderer.get();
+    GameEngine* engine = get_global_context()->m_engine;
+    Graphics::Renderer* renderer = engine->m_renderer.get();
 
-	JONO_EVENT();
-	GPU_SCOPED_EVENT(&ctx, "Frame");
+    JONO_EVENT();
+    GPU_SCOPED_EVENT(&ctx, "Frame");
 
-	// Process the previous frame gpu timers here to allow our update thread to run first
-	// #TODO: Move to graphics thread
-	if (Perf::can_collect())
-	{
-		JONO_EVENT("PerfCollect");
-		size_t current = Perf::get_previous_frame_resource_index();
+    // Process the previous frame gpu timers here to allow our update thread to run first
+    // #TODO: Move to graphics thread
+    if (Perf::can_collect())
+    {
+        JONO_EVENT("PerfCollect");
+        size_t current = Perf::get_previous_frame_resource_index();
 
-		D3D11_QUERY_DATA_TIMESTAMP_DISJOINT timestampDisjoint;
-		UINT64 start;
-		UINT64 end;
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT timestamp_disjoint;
+        UINT64 start;
+        UINT64 end;
 
-		if (Perf::collect_disjoint(GetRI()->Dx11GetDeviceContext(), timestampDisjoint))
-		{
-			auto& timing_data = engine->m_GpuTimings[current];
-			f64 cpuTime;
-			timing_data.flush(GetRI()->Dx11GetDeviceContext(), start, end, cpuTime);
+        if (Perf::collect_disjoint(get_ri()->get_dx11_device_context(), timestamp_disjoint))
+        {
+            auto& timing_data = engine->m_gpu_timings[current];
+            f64 cpu_time;
+            timing_data.flush(get_ri()->get_dx11_device_context(), start, end, cpu_time);
 
-			double diff = (double)(end - start) / (double)timestampDisjoint.Frequency;
-			engine->m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::RenderGPU, (float)(diff * 1000.0));
-			engine->m_MetricsOverlay->UpdateTimer(MetricsOverlay::Timer::RenderCPU, (float)(cpuTime * 1000.0));
-		}
-	}
+            f64 diff = static_cast<f64>(end - start) / static_cast<f64>(timestamp_disjoint.Frequency);
+            engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::RenderGPU, static_cast<f32>(diff * 1000.0));
+            engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::RenderCPU, static_cast<f32>(cpu_time * 1000.0));
+        }
+    }
 
-	size_t idx = Perf::get_current_frame_resource_index();
+    size_t idx = Perf::get_current_frame_resource_index();
 
-	// Begin frame gpu timer
-	auto& timer = engine->m_GpuTimings[idx];
+    // Begin frame gpu timer
+    auto& timer = engine->m_gpu_timings[idx];
     timer.begin(ctx);
 
-	renderer->BeginFrame(ctx);
+    renderer->begin_frame(ctx);
 
-	// Render 3D before 2D
-	EngineCfg const& cfg = m_FrameData.m_EngineCfg;
-	if (cfg.m_UseD3D)
-	{
-		renderer->PreRender(ctx, world);
+    // Render 3D before 2D
+    EngineCfg const& cfg = m_frame_data.engine_cfg;
+    if (cfg.use_d3d)
+    {
+        renderer->pre_render(ctx, world);
 
-		GPU_SCOPED_EVENT(&ctx, "Render");
-		// Render the shadows
-		if (Graphics::s_EnableShadowRendering)
-		{
-			renderer->DrawShadowPass(ctx, world);
-		}
+        GPU_SCOPED_EVENT(&ctx, "Render");
+        // Render the shadows
+        if (Graphics::g_enable_shadow_rendering)
+        {
+            renderer->draw_shadow_pass(ctx, world);
+        }
 
-		{
-			GPU_SCOPED_EVENT(&ctx, "Main");
-			renderer->DrawZPrePass(ctx, world);
-			renderer->DrawOpaquePass(ctx, world);
-		}
-	}
+        {
+            GPU_SCOPED_EVENT(&ctx, "Main");
+            renderer->draw_z_pre_pass(ctx, world);
+            renderer->draw_opaque_pass(ctx, world);
+        }
+    }
 
-	// Render Direct2D to the swapchain
-	if (cfg.m_UseD2D)
-	{
+    // Render Direct2D to the swapchain
+    if (cfg.use_d2d)
+    {
 #if FEATURE_D2D
-		this->RenderD2D(ctx);
+        render_d2d(ctx);
 #else
-		LOG_ERROR(System, "Trying to use D2D but the build isn't compiled with D2D enabled!");
-		DebugBreak();
+        LOG_ERROR(System, "Trying to use D2D but the build isn't compiled with D2D enabled!");
+        DebugBreak();
 #endif
-	}
+    }
 
-	shared_ptr<OverlayManager> overlayManager = nullptr;
-	if(cfg.m_UseD3D)
-	{
-		overlayManager = engine->m_OverlayManager;
-	}
-	renderer->DrawPost(ctx, world, overlayManager, doImgui);
-	renderer->EndFrame(ctx);
+    std::shared_ptr<OverlayManager> overlay_manager = nullptr;
+    if (cfg.use_d3d)
+    {
+        overlay_manager = engine->m_overlay_manager;
+    }
+    renderer->draw_post(ctx, world, overlay_manager, do_imgui);
+    renderer->end_frame(ctx);
 }
 
 #if FEATURE_D2D
-void GraphicsThread::RenderD2D(RenderContext& ctx)
+void GraphicsThread::render_d2d(RenderContext& ctx)
 {
-	//#TODO: Revisit thread safety here. Remove engine->m_DefaultFont
-	GameEngine* engine = GetGlobalContext()->m_Engine;
-	Graphics::Renderer* renderer = engine->m_Renderer.get();
+    // #TODO: Revisit thread safety here. Remove engine->m_default_font
+    GameEngine* engine = get_global_context()->m_engine;
+    Graphics::Renderer* renderer = engine->m_renderer.get();
 
-	// Plan to modernize the 2D and deprecate Direct2D
-	// 1. Collect all the draw commands in buffers and capture the required data
-	// 2. during end_paint 'flush' draw commands and create required vertex buffers
-	// 3. Execute each draw command binding the right buffers and views
-	uint2 size = m_FrameData.m_ViewportSize;
+    // Plan to modernize the 2D and deprecate Direct2D
+    // 1. Collect all the draw commands in buffers and capture the required data
+    // 2. during end_paint 'flush' draw commands and create required vertex buffers
+    // 3. Execute each draw command binding the right buffers and views
+    FrameData::Render2DData& render_data = m_frame_data.render_2d_data;
+    std::vector<Graphics::DrawCmd>& commands = render_data.draw_commands;
 
-	FrameData::Render2DData& renderData = m_FrameData.m_Render2DData;
-	std::vector<Graphics::DrawCmd>& commands =renderData.m_DrawCommands;
+    // Execute all the 2D draw commands
+    {
+        using namespace Graphics;
+        GPU_SCOPED_EVENT(&ctx, "D2D:Paint");
 
-	// Execute all the 2D draw commands 
-	{
-		using namespace Graphics;
-		GPU_SCOPED_EVENT(&ctx, "D2D:Paint");
+        // First construct the necessary caching
+        {
+            std::vector<SimpleVertex2D> vertices;
+            std::vector<u32> indices;
 
-		// First construct the necessary caching
-		{
-			std::vector<SimpleVertex2D> vertices;
-			std::vector<u32> indices;
+            vertices.reserve(render_data.total_vertices);
+            indices.reserve(render_data.total_indices);
 
-			vertices.reserve(renderData.m_TotalVertices);
-			indices.reserve(renderData.m_TotalIndices);
+            for (DrawCmd& cmd : commands)
+            {
+                cmd.idx_offset = static_cast<u32>(indices.size());
+                cmd.vertex_offset = static_cast<u32>(vertices.size());
 
-			u32 vtx_offset = 0;
-			for (DrawCmd& cmd : commands)
-			{
-				cmd.m_IdxOffset = u32(indices.size());
-				cmd.m_VertexOffset = u32(vertices.size());
-
-				for (SimpleVertex2D const& vert : cmd.m_VertexBuffer)
-				{
-					vertices.push_back(vert);
-				}
-
-				for (u32 const& index : cmd.m_IdxBuffer)
-				{
-					indices.push_back(index);
-				}
-			}
-
-			if (renderData.m_TotalVertices > renderData.m_CurrentVertices)
-			{
-				if(renderData.m_VertexBuffer.IsValid())
+                for (SimpleVertex2D const& vert : cmd.vertex_buffer)
                 {
-                    GetRI()->ReleaseResource(renderData.m_VertexBuffer);
-				}
-				renderData.m_CurrentVertices = renderData.m_TotalVertices;
+                    vertices.push_back(vert);
+                }
 
-				CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(renderData.m_CurrentVertices * sizeof(SimpleVertex2D), D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, 0, sizeof(SimpleVertex2D));
-				D3D11_SUBRESOURCE_DATA initial_data{};
-				initial_data.pSysMem = vertices.data();
-                renderData.m_VertexBuffer = GetRI()->CreateBuffer(desc, &initial_data, "2D Dynamic Vertex Buffer");
-			}
-			else if(renderData.m_TotalVertices > 0)
-			{
-                void* pData = ctx.Map(renderData.m_VertexBuffer);
-
-				SimpleVertex2D* data = (SimpleVertex2D*)pData;
-				memcpy(data, vertices.data(), vertices.size() * sizeof(SimpleVertex2D));
-                ctx.Unmap(renderData.m_VertexBuffer);
-			}
-
-			if (renderData.m_TotalIndices > renderData.m_CurrentIndices)
-			{
-				if(renderData.m_IndexBuffer.IsValid())
+                for (u32 const& index : cmd.idx_buffer)
                 {
-                    GetRI()->ReleaseResource(renderData.m_IndexBuffer);
-				}
-				renderData.m_CurrentIndices = renderData.m_TotalIndices;
+                    indices.push_back(index);
+                }
+            }
 
-				CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(renderData.m_CurrentIndices * sizeof(u32), D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, 0, 0);
-				D3D11_SUBRESOURCE_DATA initial_data{};
-				initial_data.pSysMem = indices.data();
-                renderData.m_IndexBuffer = GetRI()->CreateBuffer(desc, &initial_data);
-			}
-			else if(renderData.m_TotalIndices > 0)
-			{
-                void* pData = ctx.Map(renderData.m_IndexBuffer);
-                u32* data = (u32*)pData;
-				memcpy(data, indices.data(), indices.size() * sizeof(u32));
-                ctx.Unmap(renderData.m_IndexBuffer);
-			}
-		}
+            if (render_data.total_vertices > render_data.current_vertices)
+            {
+                if (render_data.vertex_buffer.is_valid())
+                {
+                    get_ri()->release_resource(render_data.vertex_buffer);
+                }
+                render_data.current_vertices = render_data.total_vertices;
 
-		{
-			Viewport viewport{};
+                CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(render_data.current_vertices * sizeof(SimpleVertex2D), D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, 0, sizeof(SimpleVertex2D));
+                D3D11_SUBRESOURCE_DATA initial_data{};
+                initial_data.pSysMem = vertices.data();
+                render_data.vertex_buffer = get_ri()->create_buffer(desc, &initial_data, "2D Dynamic Vertex Buffer");
+            }
+            else if (render_data.total_vertices > 0)
+            {
+                void* p_data = ctx.map(render_data.vertex_buffer);
+
+                SimpleVertex2D* data = static_cast<SimpleVertex2D*>(p_data);
+                memcpy(data, vertices.data(), vertices.size() * sizeof(SimpleVertex2D));
+                ctx.unmap(render_data.vertex_buffer);
+            }
+
+            if (render_data.total_indices > render_data.current_indices)
+            {
+                if (render_data.index_buffer.is_valid())
+                {
+                    get_ri()->release_resource(render_data.index_buffer);
+                }
+                render_data.current_indices = render_data.total_indices;
+
+                CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(render_data.current_indices * sizeof(u32), D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, 0, 0);
+                D3D11_SUBRESOURCE_DATA initial_data{};
+                initial_data.pSysMem = indices.data();
+                render_data.index_buffer = get_ri()->create_buffer(desc, &initial_data);
+            }
+            else if (render_data.total_indices > 0)
+            {
+                void* p_data = ctx.map(render_data.index_buffer);
+                u32* data = static_cast<u32*>(p_data);
+                memcpy(data, indices.data(), indices.size() * sizeof(u32));
+                ctx.unmap(render_data.index_buffer);
+            }
+        }
+
+        {
+            Viewport viewport{};
             viewport.x = 0.0f;
             viewport.y = 0.0f;
-            viewport.width = (FLOAT)renderer->GetDrawableWidth();
-            viewport.height = (FLOAT)renderer->GetDrawableHeight();
-            viewport.minZ = 0.0f;
-            viewport.maxZ = 1.0f;
+            viewport.width = static_cast<f32>(renderer->get_drawable_width());
+            viewport.height = static_cast<f32>(renderer->get_drawable_height());
+            viewport.min_z = 0.0f;
+            viewport.max_z = 1.0f;
 
-			TRect<u32> rect = TRect<u32>{ (u32)viewport.x, (u32)viewport.y, (u32)viewport.x + (u32)viewport.width, (u32)viewport.y + (u32)viewport.height };
-            ctx.SetViewports({ viewport });
-            ctx.SetScissorRects({ rect });
+            TRect<u32> rect = TRect<u32>{ static_cast<u32>(viewport.x), static_cast<u32>(viewport.y), static_cast<u32>(viewport.x) + static_cast<u32>(viewport.width), static_cast<u32>(viewport.y) + static_cast<u32>(viewport.height) };
+            ctx.set_viewports({ viewport });
+            ctx.set_scissor_rects({ rect });
 
-			ctx.IASetIndexBuffer(renderData.m_IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
+            ctx.set_index_buffer(render_data.index_buffer, DXGI_FORMAT_R32_UINT, 0);
 
-			GraphicsResourceHandle rtv = renderer->get_raw_output_rtv();
-            ctx.SetTarget(rtv, GraphicsResourceHandle::Invalid());
+            GraphicsResourceHandle rtv = renderer->get_raw_output_rtv();
+            ctx.set_target(rtv, GraphicsResourceHandle::invalid());
 
-			constexpr UINT vertexStride = sizeof(SimpleVertex2D);
-			constexpr UINT vertexOffset = 0;
-            ctx.IASetVertexBuffers(0, { renderData.m_VertexBuffer }, { sizeof(SimpleVertex2D) }, { 0 });
+            ctx.set_vertex_buffers(0, { render_data.vertex_buffer }, { sizeof(SimpleVertex2D) }, { 0 });
 
-			ctx.IASetInputLayout(m_VertexShader->GetInputLayout());
-            ctx.IASetPrimitiveTopology(PrimitiveTopology::TriangleList);
+            ctx.set_input_layout(m_vertex_shader->get_input_layout());
+            ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
 
-			ctx.VSSetShader(m_VertexShader->as<ID3D11VertexShader>().Get());
-			ctx.PSSetShader(m_PixelShader->as<ID3D11PixelShader>().Get());
+            ctx.set_vertex_shader(m_vertex_shader->as<ID3D11VertexShader>().Get());
+            ctx.set_pixel_shader(m_pixel_shader->as<ID3D11PixelShader>().Get());
 
-            ctx.SetConstantBuffers(ShaderStage::Vertex, 0, { m_GlobalCB->get_buffer() });
+            ctx.set_constant_buffers(ShaderStage::Vertex, 0, { m_global_cb->get_buffer() });
 
-			GraphicsResourceHandle rss = Graphics::GetRasterizerState(RasterizerState::CullNone);
-            GraphicsResourceHandle bss = (Graphics::GetBlendState(BlendState::AlphaBlend));
-            GraphicsResourceHandle dss = (Graphics::GetDepthStencilState(DepthStencilState::NoDepth));
-            ctx.RSSetState(rss);
-            ctx.OMSetBlendState(bss, {}, 0xFFFFFF);
-            ctx.OMSetDepthStencilState(dss, 0);
+            GraphicsResourceHandle rss = Graphics::get_rasterizer_state(RasterizerState::CullNone);
+            GraphicsResourceHandle bss = Graphics::get_blend_state(BlendState::AlphaBlend);
+            GraphicsResourceHandle dss = Graphics::get_depth_stencil_state(DepthStencilState::NoDepth);
+            ctx.set_rasterizer_state(rss);
+            ctx.set_blend_state(bss, {}, 0xFFFFFF);
+            ctx.set_depth_stencil_state(dss, 0);
 
-			GraphicsResourceHandle samplers = {
-				Graphics::GetSamplerState(SamplerState::MinMagMip_Linear)
-			};
-            ctx.SetSamplers(ShaderStage::Pixel, 0, { samplers });
-			for (DrawCmd const& cmd : renderData.m_DrawCommands)
-			{
-				if(cmd.m_Type == DrawCmd::DC_MESH)
-				{
-                    GraphicsResourceHandle srv = cmd.m_TextureSRV ? cmd.m_TextureSRV : TextureHandle::white()->GetSRV();
-                    ctx.SetShaderResources(ShaderStage::Pixel, 0, { srv });
+            GraphicsResourceHandle samplers = Graphics::get_sampler_state(SamplerState::MinMagMipLinear);
+            ctx.set_samplers(ShaderStage::Pixel, 0, { samplers });
+            for (DrawCmd const& cmd : render_data.draw_commands)
+            {
+                if (cmd.type == DrawCmd::Command::Mesh)
+                {
+                    GraphicsResourceHandle srv = cmd.texture_srv ? cmd.texture_srv : TextureHandle::white()->get_srv();
+                    ctx.set_shader_resources(ShaderStage::Pixel, 0, { srv });
 
-					float4x4 wv = cmd.m_WorldViewMatrix;
-					float4x4 result = hlslpp::mul(wv, renderData.m_ProjectionMatrix);
-					result._13 = 0.0f;
-					result._23 = 0.0f;
-					result._33 = 1.0f;
-					result._43 = 0.0f;
+                    float4x4 wv = cmd.world_view_matrix;
+                    float4x4 result = hlslpp::mul(wv, render_data.projection_matrix);
+                    result._13 = 0.0f;
+                    result._23 = 0.0f;
+                    result._33 = 1.0f;
+                    result._43 = 0.0f;
 
-					// Copy matrix to shader
-					struct DrawData
-					{
-						Shaders::float4x4 mat;
-						Shaders::float4 colour;
-					};
+                    // Copy matrix to shader
+                    struct DrawData
+                    {
+                        Shaders::float4x4 mat;
+                        Shaders::float4 colour;
+                    };
 
-					DrawData* dst = (DrawData*)m_GlobalCB->map(ctx);
-					dst->mat = Shaders::float4x4(result);
-					dst->colour = cmd.m_Colour;
-					m_GlobalCB->unmap(ctx);
+                    DrawData* dst = static_cast<DrawData*>(m_global_cb->map(ctx));
+                    dst->mat = Shaders::float4x4(result);
+                    dst->colour = cmd.colour;
+                    m_global_cb->unmap(ctx);
 
-					ctx.DrawIndexed((UINT)cmd.m_IdxBuffer.size(), (UINT)cmd.m_IdxOffset, (UINT)cmd.m_VertexOffset);
-				}
-				else if(cmd.m_Type == DrawCmd::DC_CLEAR)
-				{
-					float const* color = reinterpret_cast<float const*>(&cmd.m_Data[0]);
-                    ctx.ClearRenderTarget(rtv, float4(color[0], color[1], color[2], color[3]));
-				}
-			}
-		}
-	}
+                    ctx.draw_indexed(static_cast<UINT>(cmd.idx_buffer.size()), static_cast<UINT>(cmd.idx_offset), static_cast<UINT>(cmd.vertex_offset));
+                }
+                else if (cmd.type == DrawCmd::Command::Clear)
+                {
+                    f32 const* color = reinterpret_cast<f32 const*>(&cmd.data[0]);
+                    ctx.clear_render_target(rtv, float4(color[0], color[1], color[2], color[3]));
+                }
+            }
+        }
+    }
 }
 #endif

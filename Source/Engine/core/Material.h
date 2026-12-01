@@ -1,187 +1,180 @@
 #pragma once
-#include "Graphics/ShaderTypes.h"
-#include "Graphics/ConstantBuffer.h"
-#include "Graphics/Graphics.h"
-#include "Graphics/Shader.h"
+#include "graphics/ShaderTypes.h"
+#include "graphics/ConstantBuffer.h"
+#include "graphics/Graphics.h"
+#include "graphics/Shader.h"
 #include "Graphics/VertexLayout.h"
-#include "Core/TextureResource.h"
+#include "core/TextureResource.h"
 
 namespace Graphics
 {
-	using ShaderRef = std::shared_ptr<class Shader>;
-}
-
-namespace Graphics
-{
+using ShaderRef = std::shared_ptr<class Shader>;
 
 class Shader;
 class Renderer;
 struct ViewParams;
-
-}
+} // namespace Graphics
 
 struct ParameterInfo
 {
-	size_t offset; // Offset into buffer data
-	size_t size; // Size in float slots (not bytes)
+    std::size_t offset = 0; // Offset into buffer data
+    std::size_t size = 0; // Size in float slots (not bytes)
 };
 
 struct IMaterialObject
 {
-	virtual ~IMaterialObject(){};
+    virtual ~IMaterialObject() = default;
 
-	virtual void apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const = 0;
+    virtual void apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const = 0;
 
-	virtual u32 get_texture_count() const = 0;
-	virtual u32  get_slot(Identifier64 const& slot_id) const = 0;
-	virtual void get_texture_views(std::vector<GraphicsResourceHandle>& views) const = 0;
-	virtual ConstantBufferRef const& get_cb() const = 0;
-	virtual std::vector<u8> const& get_param_data() const = 0;
-	virtual bool is_double_sided() const = 0;
+    virtual u32 get_texture_count() const = 0;
+    virtual u32 get_slot(Identifier64 const& slot_id) const = 0;
+    virtual void get_texture_views(std::vector<GraphicsResourceHandle>& views) const = 0;
+    virtual ConstantBufferRef const& get_cb() const = 0;
+    virtual std::vector<u8> const& get_param_data() const = 0;
+    virtual bool is_double_sided() const = 0;
 
-	virtual Graphics::ShaderRef const& get_vertex_shader() const = 0;
-	virtual Graphics::ShaderRef const& get_pixel_shader() const = 0;
-	virtual Graphics::ShaderRef const& get_debug_pixel_shader() const = 0;
+    virtual Graphics::ShaderRef const& get_vertex_shader() const = 0;
+    virtual Graphics::ShaderRef const& get_pixel_shader() const = 0;
+    virtual Graphics::ShaderRef const& get_debug_pixel_shader() const = 0;
 
-	virtual ParameterInfo const* find_parameter(Identifier64 const& id) const = 0;
-
+    virtual ParameterInfo const* find_parameter(Identifier64 const& id) const = 0;
 };
 
-class Material  : public IMaterialObject
+class Material final : public IMaterialObject
 {
 public:
-	Material();
+    Material();
 
-	virtual ~Material() {}
+    ~Material() override = default;
 
-	__declspec(align(16)) struct ConstantBufferData
-	{
-		Shaders::float3 albedo;
-		f32 roughness;
-		f32 metalness;
-		f32 padding[3];
-	};
+    struct alignas(16) ConstantBufferData
+    {
+        Shaders::float3 albedo;
+        f32 roughness;
+        f32 metalness;
+        f32 padding[3];
+    };
 
-	static std::unique_ptr<Material> create(Graphics::ShaderRef const& vertex_shader, Graphics::ShaderRef const& pixel_shader, u32 intialDataSize, void* initialData = nullptr);
+    static std::unique_ptr<Material> create(Graphics::ShaderRef const& vertex_shader, Graphics::ShaderRef const& pixel_shader, u32 initial_data_size, void* initial_data = nullptr);
 
-	static std::unique_ptr<Material> load(std::string const& path);
+    static std::unique_ptr<Material> load(std::string const& path);
 
-	bool is_double_sided() const override { return _double_sided; }
+    bool is_double_sided() const override { return m_double_sided; }
 
-	GraphicsResourceHandle get_input_layout() const;
+    GraphicsResourceHandle get_input_layout() const;
 
-	Graphics::ShaderRef const& get_vertex_shader() const override { return _vertex_shader; }
-	Graphics::ShaderRef const& get_pixel_shader() const override { return _pixel_shader; }
-	Graphics::ShaderRef const& get_debug_pixel_shader() const override { return _debug_pixel_shader; }
+    Graphics::ShaderRef const& get_vertex_shader() const override { return m_vertex_shader; }
+    Graphics::ShaderRef const& get_pixel_shader() const override { return m_pixel_shader; }
+    Graphics::ShaderRef const& get_debug_pixel_shader() const override { return m_debug_pixel_shader; }
 
-	void get_texture_views(std::vector<GraphicsResourceHandle>& views) const;
+    void get_texture_views(std::vector<GraphicsResourceHandle>& views) const override;
 
-	ConstantBufferRef const& get_cb() const { return _material_cb; }
+    ConstantBufferRef const& get_cb() const override { return m_material_cb; }
 
-	u32 get_slot(Identifier64 const& slot_id) const { 
-		if(auto it = _texture_slot_mapping.find(slot_id); it != _texture_slot_mapping.end())
+    u32 get_slot(Identifier64 const& slot_id) const override
+    {
+        if (auto it = m_texture_slot_mapping.find(slot_id); it != m_texture_slot_mapping.end())
         {
             return it->second;
-		}
+        }
 
         return static_cast<u32>(-1);
-	}
+    }
 
-	void set_texture(u32 slot, TextureHandle const& resource) {  _textures[slot] = resource; }
+    void set_texture(u32 slot, TextureHandle const& resource) { m_textures[slot] = resource; }
 
-	u32 get_texture_count() const override;
+    u32 get_texture_count() const override;
 
-	std::vector<u8> const& get_param_data() const override;
+    std::vector<u8> const& get_param_data() const override;
 
-	ParameterInfo const* find_parameter(Identifier64 const& id) const override;
+    ParameterInfo const* find_parameter(Identifier64 const& id) const override;
 
-	// #TODO: Move apply out of material and only query the material for data needed for rendering
-	void apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const override;
+    // #TODO: Move apply out of material and only query the material for data needed for rendering
+    void apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const override;
 
 private:
-	bool _double_sided;
+    bool m_double_sided = false;
 
-	ConstantBufferRef _material_cb;
+    ConstantBufferRef m_material_cb;
 
-	Graphics::ShaderRef _vertex_shader;
-	Graphics::ShaderRef _pixel_shader;
-	Graphics::ShaderRef _debug_pixel_shader;
+    Graphics::ShaderRef m_vertex_shader;
+    Graphics::ShaderRef m_pixel_shader;
+    Graphics::ShaderRef m_debug_pixel_shader;
 
-	std::vector<u8> _param_data;
+    std::vector<u8> m_param_data;
 
-	std::vector<TextureHandle> _textures;
-	std::unordered_map<Identifier64, u32> _texture_slot_mapping;
-	std::unordered_map<Identifier64, ParameterInfo> _parameters;
+    std::vector<TextureHandle> m_textures;
+    std::unordered_map<Identifier64, u32> m_texture_slot_mapping;
+    std::unordered_map<Identifier64, ParameterInfo> m_parameters;
 
-	friend class MaterialHandle;
-	friend class MaterialInstance;
+    friend class MaterialHandle;
+    friend class MaterialInstance;
 };
 
 class ENGINE_API MaterialInstance final : public IMaterialObject
 {
-	public:
-		MaterialInstance(std::shared_ptr<MaterialHandle const>const& baseMaterial);
-		MaterialInstance();
+public:
+    MaterialInstance(std::shared_ptr<MaterialHandle const> const& base_material);
+    MaterialInstance();
 
-		~MaterialInstance();
+    ~MaterialInstance() override;
 
-		void bind(IMaterialObject const* obj);
+    void bind(IMaterialObject const* obj);
 
-		virtual void apply(RenderContext& ctx, GraphicsResourceHandle vertexLayout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const;
+    void apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const override;
 
+    u32 get_slot(Identifier64 const& slot_id) const override;
 
-		u32 get_slot(Identifier64 const& slot_id) const;
+    void set_texture(u32 slot, std::shared_ptr<TextureHandle> const& resource);
+    void set_texture(Identifier64 const& slot_id, std::shared_ptr<TextureHandle> const& tex);
 
-		void set_texture(u32 slot, std::shared_ptr<class TextureHandle> const& resource);
-		void set_texture(Identifier64 const& slot_id, std::shared_ptr<class TextureHandle> const& tex);
+    void set_param_float(Identifier64 const& parameter_id, f32 value);
+    void set_param_float3(Identifier64 const& parameter_id, float3 value);
 
-		void set_param_float(Identifier64 const& parameter_id, float value);
-		void set_param_float3(Identifier64 const& parameter_id, float3 value);
+    void update();
 
-		void update();
+    void get_texture_views(std::vector<GraphicsResourceHandle>& views) const override;
 
-		void get_texture_views(std::vector<GraphicsResourceHandle>& views) const;
+    Graphics::ShaderRef const& get_vertex_shader() const override { return get_material_obj()->get_vertex_shader(); }
+    Graphics::ShaderRef const& get_pixel_shader() const override { return get_material_obj()->get_pixel_shader(); }
+    Graphics::ShaderRef const& get_debug_pixel_shader() const override { return get_material_obj()->get_debug_pixel_shader(); }
 
-		Graphics::ShaderRef const& get_vertex_shader() const { return GetMaterialObj()->get_vertex_shader(); }
-		Graphics::ShaderRef const& get_pixel_shader() const { return GetMaterialObj()->get_pixel_shader(); }
-		Graphics::ShaderRef const& get_debug_pixel_shader() const { return GetMaterialObj()->get_debug_pixel_shader(); }
+    ConstantBufferRef const& get_cb() const override;
 
-		ConstantBufferRef const& get_cb() const;
+    Material const* get_material() const;
 
-		Material const* get_material() const;
+    bool is_double_sided() const override;
+    u32 get_texture_count() const override;
+    std::vector<u8> const& get_param_data() const override;
+    ParameterInfo const* find_parameter(Identifier64 const& id) const override;
 
-		bool is_double_sided() const override;
-		u32 get_texture_count() const override;
-		std::vector<u8> const& get_param_data() const override;
-		ParameterInfo const* find_parameter(Identifier64 const& id) const override;
+    template <typename T>
+    struct TParameter
+    {
+        Identifier64 hash;
+        T value;
+    };
+    using FloatParameter = TParameter<f32>;
+    using Float2Parameter = TParameter<float2>;
+    using Float3Parameter = TParameter<float3>;
+    using Float4Parameter = TParameter<float4>;
 
-		template<typename T>
-		struct TParameter
-		{
-			Identifier64 hash;
-			T value;
-		};
-		using FloatParameter = TParameter<float>;
-		using Float2Parameter = TParameter<float2>;
-		using Float3Parameter = TParameter<float3>;
-		using Float4Parameter = TParameter<float4>;
+private:
+    IMaterialObject const* get_material_obj() const;
 
-	private:
-		IMaterialObject const* GetMaterialObj()  const;
+    IMaterialObject const* m_obj = nullptr;
+    std::shared_ptr<MaterialHandle const> m_resource;
 
+    template <typename ParamType>
+    using ParameterCollection = std::vector<TParameter<ParamType>>;
+    ParameterCollection<f32> m_float_parameters;
+    ParameterCollection<float3> m_float3_parameters;
 
-		IMaterialObject const* m_Obj;
-		std::shared_ptr<MaterialHandle const> m_Resource;
+    bool m_has_overridden_parameters = false;
+    bool m_needs_flush = false;
+    std::vector<u8> m_material_data;
 
-		template<typename ParamType> 
-		using ParameterCollection = std::vector<TParameter<ParamType>>;
-		ParameterCollection<float>  m_FloatParameters;
-		ParameterCollection<float3> m_Float3Parameters;
-
-		bool m_HasOverriddenParameters;
-		bool m_NeedsFlush;
-		std::vector<u8> m_MaterialData;
-
-		std::vector<std::shared_ptr<class TextureHandle>> m_Textures;
-		ConstantBufferRef m_InstanceCB;
+    std::vector<std::shared_ptr<TextureHandle>> m_textures;
+    ConstantBufferRef m_instance_cb;
 };

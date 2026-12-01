@@ -5,83 +5,72 @@
 // PrecisionTimer.cpp by Frank Luna (C) 2008 All Rights Reserved.
 // Adapted for DAE GP1 by Bart Uyttenhove
 //=======================================================================================
-PrecisionTimer::PrecisionTimer() : _seconds_per_tick(0.0), _start_time(0), _stop_time(0), _stopped(false)
+PrecisionTimer::PrecisionTimer()
 {
-	__int64 countsPerSec;
-	QueryPerformanceFrequency((LARGE_INTEGER*)&countsPerSec);
-	_seconds_per_tick = 1.0 / (f64)countsPerSec;
+    s64 counts_per_sec = 0;
+    QueryPerformanceFrequency(reinterpret_cast<LARGE_INTEGER*>(&counts_per_sec));
+    m_seconds_per_tick = 1.0 / static_cast<f64>(counts_per_sec);
 
-
-	reset();
+    reset();
 }
 
-PrecisionTimer::~PrecisionTimer()
-{}
+PrecisionTimer::~PrecisionTimer() = default;
 
-double PrecisionTimer::get_delta_time() 
+f64 PrecisionTimer::get_delta_time()
 {
-	if(!_stopped)
-	{
-		QueryPerformanceCounter((LARGE_INTEGER*)&_stop_time);
-		_delta_time = _stop_time - _start_time;
-
-	}
-	return (f64)_delta_time * _seconds_per_tick;
+    if (!m_is_stopped)
+    {
+        QueryPerformanceCounter(reinterpret_cast<LARGE_INTEGER*>(&m_stop_time));
+        m_delta_time = m_stop_time - m_start_time;
+    }
+    return static_cast<f64>(m_delta_time) * m_seconds_per_tick;
 }
 
 void PrecisionTimer::reset()
 {
-	u64 currTime;
-	QueryPerformanceCounter((LARGE_INTEGER*)&currTime);
+    u64 curr_time = 0;
+    QueryPerformanceCounter(reinterpret_cast<LARGE_INTEGER*>(&curr_time));
 
-	_stop_time = currTime;
-	_start_time = currTime;
-	_stopped = false;
+    m_stop_time = curr_time;
+    m_start_time = curr_time;
+    m_is_stopped = false;
 }
 
 void PrecisionTimer::start()
 {
-	QueryPerformanceCounter((LARGE_INTEGER*)&_start_time);
-	_stop_time = _start_time;
-	_stopped = false;
+    QueryPerformanceCounter(reinterpret_cast<LARGE_INTEGER*>(&m_start_time));
+    m_stop_time = m_start_time;
+    m_is_stopped = false;
 }
 
 void PrecisionTimer::stop()
 {
-	QueryPerformanceCounter((LARGE_INTEGER*)&_stop_time);
+    QueryPerformanceCounter(reinterpret_cast<LARGE_INTEGER*>(&m_stop_time));
 
-	_delta_time = _stop_time - _start_time;
+    m_delta_time = m_stop_time - m_start_time;
 
-	_stopped = true;
+    m_is_stopped = true;
 }
 
 bool PrecisionTimer::is_stopped() const
 {
-	return _stopped;
+    return m_is_stopped;
 }
 
-void Timer::Start()
+void Timer::start()
 {
-	assert(m_bStopped);
-	QueryPerformanceCounter((LARGE_INTEGER*)&m_BaseTime);
-	m_bStopped = false;
+    assert(m_is_stopped);
+    QueryPerformanceCounter(reinterpret_cast<LARGE_INTEGER*>(&m_base_time));
+    m_is_stopped = false;
 }
 
-void Timer::Stop()
+void Timer::stop()
 {
-	assert(!m_bStopped);
-	QueryPerformanceCounter((LARGE_INTEGER*)&m_StopTime);
-	m_bStopped = true;
-
+    assert(!m_is_stopped);
+    QueryPerformanceCounter(reinterpret_cast<LARGE_INTEGER*>(&m_stop_time));
+    m_is_stopped = true;
 }
 
-Timer::Timer()
-	: m_bStopped(true)
-{
+Timer::Timer() = default;
 
-}
-
-Timer::~Timer()
-{
-
-}
+Timer::~Timer() = default;

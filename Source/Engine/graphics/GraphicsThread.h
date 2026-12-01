@@ -1,6 +1,7 @@
 #pragma once
-#include "Core/Thread.h" 
-#include "Graphics/RenderWorld.h"
+#include <imgui.h>
+#include "core/Thread.h"
+#include "graphics/RenderWorld.h"
 
 #include "SmartPtr.h"
 #include "EngineCfg.h"
@@ -12,87 +13,85 @@ class Renderer;
 class RendererDebugTool;
 class D2DRenderContext;
 class Shader;
-}
+} // namespace Graphics
 
-class GraphicsThread : public Threading::Thread
+class GraphicsThread final : public Threading::Thread
 {
-	friend class Graphics::Renderer;
-	friend class Graphics::RendererDebugTool;
+    friend class Graphics::Renderer;
+    friend class Graphics::RendererDebugTool;
 
 public:
-	GraphicsThread();
-	virtual ~GraphicsThread() {}
+    GraphicsThread();
+    ~GraphicsThread() override = default;
 
-	enum class Stage
-	{
-		Initialization, // During this stage all D3D objects are being setup
-		Running, // During this stage we are processing frames and running the game
-		Cleanup, // During this stage we are doing cleanup
-		Terminated
-	};
+    enum class Stage
+    {
+        Initialization, // During this stage all D3D objects are being setup
+        Running, // During this stage we are processing frames and running the game
+        Cleanup, // During this stage we are doing cleanup
+        Terminated
+    };
 
-	void WaitForStage(Stage stage);
-	void ChangeStage(Stage targetStage);
+    void wait_for_stage(Stage stage);
+    void change_stage(Stage target_stage);
 
-	void Run() override;
+    void run() override;
 
-	void Sync();
+    void sync();
 
 private:
+    void do_cleanup();
+    void do_frame();
 
-    void DoCleanup();
-	void DoFrame();
+    void present(RenderContext& ctx);
+    void render(RenderContext& ctx);
 
-	void Present(RenderContext& ctx);
-    void Render(RenderContext& ctx);
+    void render_d2d(RenderContext& ctx);
 
-	void RenderD2D(RenderContext& ctx);
+    struct FrameData
+    {
+        bool vsync_enabled = false;
+        bool recreate_swapchain = false;
+        bool debug_physics_rendering = false;
 
-	struct FrameData
-	{
-		bool m_VSyncEnabled = false;
-		bool m_RecreateSwapchain = false;
-		bool m_DebugPhysicsRendering = false;
+        EngineCfg engine_cfg{};
 
-		EngineCfg m_EngineCfg;
+        uint2 viewport_size{};
+        uint2 window_size{};
 
-		uint2 m_ViewportSize;
-		uint2 m_WindowSize;
+        RenderWorld render_world;
+        ImDrawData draw_data;
 
-		RenderWorld m_RenderWorld;
-		ImDrawData m_DrawData;
+        struct Render2DData
+        {
+#if FEATURE_D2D
+            std::vector<Graphics::DrawCmd> draw_commands;
+#endif
+            u32 total_vertices = 0;
+            u32 total_indices = 0;
 
-		struct Render2DData
-		{
-        #if FEATURE_D2D
-			std::vector<Graphics::DrawCmd> m_DrawCommands;
-        #endif
-			u32 m_TotalVertices = 0;
-			u32 m_TotalIndices = 0;
+            u32 current_vertices = 0;
+            u32 current_indices = 0;
 
-			u32 m_CurrentVertices = 0;
-			u32 m_CurrentIndices = 0;
+            GraphicsResourceHandle vertex_buffer;
+            GraphicsResourceHandle index_buffer;
+            ComPtr<ID3D11InputLayout> input_layout;
 
-			GraphicsResourceHandle m_VertexBuffer;
-			GraphicsResourceHandle m_IndexBuffer;
-			ComPtr<ID3D11InputLayout> m_InputLayout;
+            ConstantBufferRef global_cb;
 
-			ConstantBufferRef m_GlobalCB;
+            float4x4 projection_matrix;
+        };
+        Render2DData render_2d_data;
+    };
 
-			float4x4 m_ProjectionMatrix;
-		};
-		Render2DData m_Render2DData;
-	};
+    FrameData m_frame_data;
 
-	FrameData m_FrameData;
+    std::mutex m_stage_changed_cs;
+    std::condition_variable m_stage_changed_cv;
 
+    Stage m_stage = Stage::Initialization;
 
-	std::mutex m_StageChangedCS;
-	std::condition_variable m_StageChangedCV;
-
-	Stage m_Stage;
-
-	ConstantBufferRef m_GlobalCB;
-	shared_ptr<Graphics::Shader> m_VertexShader;
-	shared_ptr<Graphics::Shader> m_PixelShader;
+    ConstantBufferRef m_global_cb;
+    std::shared_ptr<Graphics::Shader> m_vertex_shader;
+    std::shared_ptr<Graphics::Shader> m_pixel_shader;
 };

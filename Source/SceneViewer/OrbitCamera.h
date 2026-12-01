@@ -1,22 +1,24 @@
 #pragma once
 
+#include "core/MathTypes.h"
+
 class RenderWorld;
 class RenderWorldCamera;
 
 class OrbitCamera
 {
 public:
-	OrbitCamera(shared_ptr<RenderWorld> const& world);
+    OrbitCamera(std::shared_ptr<RenderWorld> const& world);
 
-	~OrbitCamera();
+    ~OrbitCamera();
 
-	void Tick(double deltaTime);
+    void tick(double delta_time);
 
 private:
-	shared_ptr<RenderWorld> m_World;
+    std::shared_ptr<RenderWorld> m_world;
 
-	float3 _center;
-	float _zoom;
-	float _timer;
-	float _up_timer;
+    float3 m_center;
+    float m_zoom;
+    float m_timer;
+    float m_up_timer;
 };

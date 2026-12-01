@@ -1,18 +1,17 @@
 #include "core.pch.h"
-
+#include <TaskScheduler.h>
 
 namespace Tasks
 {
-std::unique_ptr<enki::TaskScheduler> g_Scheduler;
+static std::unique_ptr<enki::TaskScheduler> s_scheduler;
 
 enki::TaskScheduler* get_scheduler()
 {
-	if (!g_Scheduler)
-	{
-		g_Scheduler = std::make_unique<enki::TaskScheduler>();
-	}
-	return g_Scheduler.get();
-
+    if (!s_scheduler)
+    {
+        s_scheduler = std::make_unique<enki::TaskScheduler>();
+    }
+    return s_scheduler.get();
 }
 
 } // namespace Tasks

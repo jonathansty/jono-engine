@@ -106,7 +106,7 @@ UseTab:          Never
 ---
 ### C++ specific config ###
 Language:        Cpp
-Standard:        Cpp11
+Standard:        c++20
 ---
 ### ObjC specific config ###
 Language:        ObjC

@@ -5,8 +5,8 @@
 uint compute_shadow_cascade(float depth, in DirectionalLightInfo info)
 {
 	// Calculate the layer based on the view position depth
-	uint layer = 0;
-	for (uint j = 0; j < info.num_cascades.x; ++j)
+	uint layer = max(info.num_cascades, 1) - 1;
+	for (uint j = 0; j < (uint)info.num_cascades; ++j)
 	{
 		if (depth < info.cascade_distance[j].x)
 		{
@@ -59,25 +59,18 @@ float3 map_projected_to_uv(float3 projected_coords)
 	return result;
 }
 
-float4 compute_shadow(float4 world_pos, float4 view_pos, float4 proj_pos, in DirectionalLightInfo info, float3 normal) 
+float4 compute_shadow(float4 world_pos, float4 view_pos, in DirectionalLightInfo info, float3 normal) 
 {
-	float3 ndc = proj_pos.xyz / proj_pos.w;
+	if (info.num_cascades <= 0)
+	{
+		return 0.0;
+	}
 
-	float depthWidth,depthHeight,elements;
-	g_depth.GetDimensions(depthWidth,depthHeight);
-	float2 depth_texel_size = float2(rcp(depthWidth), rcp(depthHeight));
-
-	float w,h;
-	g_shadow_map.GetDimensions(w,h,elements);
+	float w, h, elements;
+	g_shadow_map.GetDimensions(w, h, elements);
 	float2 shadow_texel_size = float2(rcp(w), rcp(h));
 
-	float2 vp_texel_size = float2(rcp(Viewport.HalfWidth*2.0), rcp(Viewport.HalfHeight*2.0));
-	float3 vp_pos = get_viewport_pos(ndc);
-
-	// Samples the depth from the depth texture
-	float sampled_depth = g_depth.Load(int3(vp_pos.xy, 0));
-	float3 depth_view = Unproject(float3(0.0f,0.0f, sampled_depth));
-	float  depth = depth_view.z;
+	float depth = view_pos.z;
 
 	uint layer = compute_shadow_cascade(depth, info);
 #ifdef DEBUG_SHADOW
@@ -85,16 +78,19 @@ float4 compute_shadow(float4 world_pos, float4 view_pos, float4 proj_pos, in Dir
 	return debugColor;
 #endif
 
-	float4 reprojected_pos = mul(InvView, mul(InvProjection, proj_pos ));
-
-	// Compute which cascade based on our unprojected depth
-	float3 light = normalize(info.direction);
-	float4 light_space_pos = mul(info.cascade[layer], reprojected_pos);
+	float3 light = -normalize(info.direction.xyz);
+	float4 light_space_pos = mul(info.cascade[layer], world_pos);
 	
 	// Calculate our sampling coordinates relative to our light projection
 	// taken from https://learnopengl.com/Advanced-Lighting/Shadows/Shadow-Mapping
 	float3 proj_coords = map_projected_to_uv(light_space_pos.xyz / light_space_pos.w);
 	float current_depth = proj_coords.z;
+	if (current_depth > 1.0 || current_depth < 0.0)
+	{
+		return 0.0;
+	}
+
+	float bias = max(0.0005 * (1.0 - saturate(dot(normal, light))), 0.00005);
 
 	// Samples the depth from the depth texture
 	float4 shadow = 0.0;
@@ -102,10 +98,7 @@ float4 compute_shadow(float4 world_pos, float4 view_pos, float4 proj_pos, in Dir
 	{
 		for(int y = -1; y <= 1; ++y)
 		{
-			float closest_depth = g_shadow_map.Sample(g_SamplerLinearClamp, float3(proj_coords.xy + float2(x,y)*shadow_texel_size, layer)).r;
-
-			float bias = 0.000003; 
-			bias = max(bias * (1.0 - dot(normal, light)), bias);
+			float closest_depth = g_shadow_map.SampleLevel(g_SamplerPointClamp, float3(proj_coords.xy + float2(x,y)*shadow_texel_size, layer), 0).r;
 			shadow += ( (current_depth - bias) > closest_depth ? 1.0 : 0.0);
 		}
 	}

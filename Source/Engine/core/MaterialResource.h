@@ -4,67 +4,64 @@
 class Material;
 using MaterialRef = std::shared_ptr<class MaterialHandle>;
 
-// Materialinitialization parameters
+// Material initialization parameters
 struct MaterialInitParameters
 {
-	enum LoadType
-	{
-		LoadType_FromFile,
-		LoadType_FromMemory
-	};
-	LoadType load_type;
+    enum class LoadType
+    {
+        FromFile,
+        FromMemory
+    };
+    LoadType load_type = LoadType::FromFile;
 
-	std::string name;
+    std::string name;
 
-	bool double_sided;
+    bool double_sided = false;
 
-	// Textures
-	enum TextureType
-	{
-		TextureType_Albedo,
-		TextureType_MetalnessRoughness,
-		TextureType_Normal,
-		TextureType_AO,
-		TextureType_Emissive,
-		TextureType_Count,
-	};
+    // Textures
+    enum class TextureType : u32
+    {
+        Albedo,
+        MetalnessRoughness,
+        Normal,
+        AO,
+        Emissive,
+        Count,
+    };
 
-	std::array<std::string, TextureType_Count> m_texture_paths;
+    std::array<std::string, static_cast<std::size_t>(TextureType::Count)> texture_paths;
 
-	std::string to_string() const;
+    std::string to_string() const;
 };
 
-namespace std 
+namespace std
 {
 
-
-	template<>
-	struct hash<MaterialInitParameters>
-	{
-		std::size_t operator()(MaterialInitParameters const& obj)
-		{
-			uint32_t hash = 0;
-			hash = Hash::fnv1a(obj.name, hash);
-			hash = Hash::fnv1a(obj.double_sided, hash);
-			for (auto& p : obj.m_texture_paths)
-			{
-				hash = Hash::fnv1a(p, hash);
-			}
-			return std::size_t(hash);
-		}
-	};
-}
+template <>
+struct hash<MaterialInitParameters>
+{
+    std::size_t operator()(MaterialInitParameters const& obj) const
+    {
+        u32 hash = 0;
+        hash = Hash::fnv1a(obj.name, hash);
+        hash = Hash::fnv1a(obj.double_sided, hash);
+        for (auto const& p : obj.texture_paths)
+        {
+            hash = Hash::fnv1a(p, hash);
+        }
+        return std::size_t(hash);
+    }
+};
+} // namespace std
 
 class MaterialHandle final : public TCachedResource<Material, MaterialInitParameters>
 {
 public:
-	MaterialHandle(MaterialInitParameters params)
-			: TCachedResource(params)
-	{
-	}
-	~MaterialHandle() { }
+    MaterialHandle(MaterialInitParameters params)
+      : TCachedResource(params)
+    {
+    }
+    ~MaterialHandle() override = default;
 
-	bool load(enki::ITaskSet* parent) override;
-
+    bool load(enki::ITaskSet* parent) override;
 };
-

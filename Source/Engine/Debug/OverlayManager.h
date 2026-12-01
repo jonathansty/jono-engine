@@ -7,54 +7,54 @@ using RenderContext = Dx11RenderContext;
 
 struct ENGINE_API IOverlay
 {
-	virtual ~IOverlay() = default;
+    virtual ~IOverlay() = default;
 
-	// Render function called when building ImGui UI
-	virtual void RenderOverlay() = 0;
+    // Render function called when building ImGui UI
+    virtual void RenderOverlay() = 0;
 
-	// Render function called when rendering the ImGui viewport
-	virtual void RenderViewport() {}
+    // Render function called when rendering the ImGui viewport
+    virtual void RenderViewport() {}
 
-	virtual void Render3D(RenderContext& ctx) {}
+    virtual void Render3D(RenderContext& ctx) {}
 };
 
 class ENGINE_API DebugOverlay : public IOverlay
 {
 public:
-	DebugOverlay(bool isOpen, std::string name);
-	virtual ~DebugOverlay() = default;
+    DebugOverlay(bool is_open, std::string name);
+    ~DebugOverlay() override = default;
 
-	const char* GetName() const;
+    char const* GetName() const;
 
-	bool GetVisible() const { return m_IsOpen; }
-	void SetVisible(bool visible);
+    bool GetVisible() const { return m_is_open; }
+    void SetVisible(bool visible);
 
 protected:
-	bool m_IsOpen;
-	std::string m_Name;
+    bool m_is_open = false;
+    std::string m_name;
 
 private:
-	friend class OverlayManager;
+    friend class OverlayManager;
 };
 
 class OverlayManager : public DebugOverlay
 {
 public:
-	OverlayManager(bool isOpen = false)
-			: DebugOverlay(isOpen, "Overlays") {}
-	~OverlayManager();
+    OverlayManager(bool is_open = false)
+      : DebugOverlay(is_open, "Overlays") {}
+    ~OverlayManager() override;
 
-	void RenderOverlay() override;
-	void RenderViewport() override;
-	void Render3D(RenderContext& ctx) override;
+    void RenderOverlay() override;
+    void RenderViewport() override;
+    void Render3D(RenderContext& ctx) override;
 
-	void register_overlay(DebugOverlay* overlay);
-	void unregister_overlay(DebugOverlay* overlay);
+    void register_overlay(DebugOverlay* overlay);
+    void unregister_overlay(DebugOverlay* overlay);
 
-	DebugOverlay* get_overlay(std::string const& name);
+    DebugOverlay* get_overlay(std::string const& name);
 
-	std::vector<DebugOverlay*> get_overlays() const;
+    std::vector<DebugOverlay*> get_overlays() const;
 
 private:
-	std::unordered_map<std::string, DebugOverlay*> _overlays;
+    std::unordered_map<std::string, DebugOverlay*> m_overlays;
 };

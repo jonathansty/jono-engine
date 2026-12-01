@@ -4,22 +4,28 @@
 #include "CommandLine.h"
 #include "Types/FileStream.h"
 
+REGISTER_TYPE_WITH_FIELDS("/Types/Core/GraphicsSettings", GraphicsSettings, [](TypeBuilder<GraphicsSettings>& builder)
+    {
+        builder.field("Foo", &GraphicsSettings::foo);
+    });
 
-REGISTER_TYPE("/Types/Core/EngineCfg", EngineCfg);
-REGISTER_TYPE("/Types/Core/GraphicsSettings", GraphicsSettings);
+REGISTER_TYPE_WITH_FIELDS("/Types/Core/EngineCfg", EngineCfg, [](TypeBuilder<EngineCfg>& builder)
+    {
+        builder.field("UseD2D", &EngineCfg::use_d2d)
+            .field("UseD2DAA", &EngineCfg::use_d2d_aa)
+            .field("UseD3D", &EngineCfg::use_d3d)
+            .field("MSAA", &EngineCfg::msaa)
+            .field("MaxFrametime", &EngineCfg::max_frametime)
+            .field("GraphicsSettings", &EngineCfg::graphics_settings);
+    });
 
 SERIALIZE_FN(EngineCfg)
 {
-	SERIALIZE_PROPERTY(UseD2D);
-	SERIALIZE_PROPERTY(UseD2DAA);
-	SERIALIZE_PROPERTY(UseD3D);
-	SERIALIZE_PROPERTY(MSAA);
-	SERIALIZE_PROPERTY(MaxFrametime);
-	SERIALIZE_PROPERTY(GraphicsSettings);
-	SERIALIZE_CONTAINER(Values);
+    TypeManager::serialize_fields(get_static_type(), file_stream, this);
+    reinterpret_cast<YamlStream*>(file_stream)->read_container<u32>("Values", values);
 }
 
 SERIALIZE_FN(GraphicsSettings)
 {
-	SERIALIZE_PROPERTY(Foo);
+    TypeManager::serialize_fields(get_static_type(), file_stream, this);
 }

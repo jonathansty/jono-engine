@@ -1,66 +1,48 @@
 #pragma once
 
 #include "AbstractGame.h"
-#include "Framework/World.h"
-#include "Graphics/Graphics.h"
-
+#include "framework/World.h"
+#include "graphics/Graphics.h"
 
 class OrbitCamera;
-class FreeCam;	
+class FreeCam;
+class RenderWorld;
+class RenderWorldInstance;
 
 class SceneViewer final : public AbstractGame
 {
-	CLASS(SceneViewer, AbstractGame);
+    CLASS(SceneViewer, AbstractGame);
 
 public:
-	using Super = AbstractGame;
+    SceneViewer();
+    ~SceneViewer();
 
-	SceneViewer();
-	SceneViewer(std::string const& path);
-	virtual ~SceneViewer();
+    void configure_engine(EngineCfg& engine_settings) override;
+    void configure_game(GameCfg& game_settings) override;
+    void on_startup() override;
+    void on_shutdown() override;
 
-	virtual void ConfigureEngine(EngineCfg &engineSettings) override;
-	virtual void ConfigureGame(GameCfg& gameSettings);
-	virtual void OnStartup() override;
-
-    void OpenScene(const char* path);
-
-    virtual void OnShutdown() override;
-
-	#if FEATURE_D2D
-	virtual void OnPaint2D(Graphics::D2DRenderContext& ctx) override;
-	#endif
-	virtual void OnUpdate(double deltaTime) override;
-	virtual void OnDebugUI() override;
+#if FEATURE_D2D
+    void on_paint_2d(Graphics::D2DRenderContext& ctx) override;
+#endif
+    void on_update(f64 delta_time) override;
+    void on_debug_ui() override;
 
 private:
+    void swap_model(const char* path);
 
-	void OpenFile();
-	void RebuildAllShaders();
+    // World to store our scene data in
+    std::shared_ptr<Framework::World> m_world;
+    std::shared_ptr<RenderWorldInstance> m_current_model;
 
-	bool LoadWorld(const char* path);
-	void SaveWorld(const char* path);
+    // Orbit camera behaviour
+    s32 m_camera_type = 0;
+    OrbitCamera* m_orbit_camera = nullptr;
+    FreeCam* m_free_camera = nullptr;
 
-	void SwapModel(const char* path);
+    Framework::EntityDebugOverlay* m_entity_overlay = nullptr;
 
-	// Initial scene path to view 
-	std::string m_ScenePath;
+    float m_light_t = 0.0f;
 
-	// World to store our scene data in
-	std::shared_ptr<framework::World> m_World;
-	shared_ptr<RenderWorldLight> m_SunLight;
-	shared_ptr<RenderWorldInstance> m_CurrentModel;
-
-	// Orbit camera behaviour
-	s32 m_CameraType = 0;
-	OrbitCamera* m_OrbitCamera;
-	FreeCam* m_FreeCamera;
-
-	framework::EntityDebugOverlay* m_EntityOverlay;
-
-	float m_LightT;
-
-    void CreateCamera(std::shared_ptr<RenderWorld> render_world);
+    void create_camera(std::shared_ptr<RenderWorld> render_world);
 };
-
-

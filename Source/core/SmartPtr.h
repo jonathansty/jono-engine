@@ -1,155 +1,145 @@
 #pragma once
 
-
-template<typename ObjectType>
+template <typename ObjectType>
 class RefCounter
 {
 public:
-	RefCounter(ObjectType* obj)
-			: m_Ptr(obj)
-			, m_RefCount(0)
-	{
-	
-	}
+    RefCounter(ObjectType* obj)
+      : m_ptr(obj)
+      , m_ref_count(0)
+    {
+    }
 
-	~RefCounter()
-	{
-		ASSERT(m_RefCount == 0);
-		m_Ptr = nullptr;
-	}
+    ~RefCounter()
+    {
+        ASSERT(m_ref_count == 0);
+        m_ptr = nullptr;
+    }
 
-	void AddRef() 
-	{ 
-		++m_RefCount; 
-	}
+    void add_ref()
+    {
+        ++m_ref_count;
+    }
 
-	void DecRef()
-	{
-		ASSERT(m_RefCount);
-		--m_RefCount;
-	}
+    void dec_ref()
+    {
+        ASSERT(m_ref_count);
+        --m_ref_count;
+    }
 
-	u64 GetRefCount() const { return m_RefCount; }
-	ObjectType* GetPtr() const { return m_Ptr; }
+    u64 get_ref_count() const { return m_ref_count; }
+    ObjectType* get_ptr() const { return m_ptr; }
 
 private:
-	ObjectType* m_Ptr;
-	std::atomic<u64> m_RefCount;
+    ObjectType* m_ptr = nullptr;
+    std::atomic<u64> m_ref_count = 0;
 };
 
-template<typename ObjectType>
+template <typename ObjectType>
 class SharedPtr final
 {
 public:
+    SharedPtr() = default;
 
-	SharedPtr()
-		: m_Ptr(nullptr)
-		, m_Counter(nullptr)
-	{
-	}
+    SharedPtr(ObjectType* obj)
+      : m_ptr(obj)
+      , m_counter(new RefCounter<ObjectType>(obj))
+    {
+        m_counter->add_ref();
+    }
 
-	SharedPtr(ObjectType* obj)
-		: m_Ptr(obj)
-		, m_Counter(new RefCounter<ObjectType>(obj))
-	{
-		m_Counter->AddRef();
-	}
+    SharedPtr(RefCounter<ObjectType>& counter)
+      : m_ptr(counter.get_ptr())
+      , m_counter(&counter)
+    {
+        m_counter->add_ref();
+    }
 
-	SharedPtr(RefCounter<ObjectType>& counter)
-		: m_Counter(&counter)
-		, m_Ptr(counter.GetPtr())
-	{
-		m_Counter->AddRef();
-	}
+    SharedPtr(SharedPtr<ObjectType> const& rhs)
+      : m_ptr(rhs.m_ptr)
+      , m_counter(rhs.m_counter)
+    {
+        if (m_counter)
+        {
+            m_counter->add_ref();
+        }
+    }
 
-	SharedPtr(SharedPtr<ObjectType> const& rhs)
-		: m_Ptr(rhs.m_Ptr)
-		, m_Counter(rhs.m_Counter)
-	{
-		m_Counter->AddRef();
-	}
+    SharedPtr<ObjectType> const& operator=(SharedPtr<ObjectType> const& rhs)
+    {
+        m_ptr = rhs.m_ptr;
+        m_counter = rhs.m_counter;
+        if (m_counter)
+        {
+            m_counter->add_ref();
+        }
+        return *this;
+    }
 
-	SharedPtr<ObjectType> const& operator=(SharedPtr<ObjectType> const& rhs)
-	{
-		m_Ptr = rhs.m_Ptr;
-		m_Counter = rhs.m_Counter;
-		m_Counter->AddRef();
-		return *this;
-	}
+    ~SharedPtr()
+    {
+        if (is_valid())
+        {
+            m_counter->dec_ref();
+            if (m_counter->get_ref_count() == 0)
+            {
+                delete m_counter;
+                m_counter = nullptr;
 
-	~SharedPtr()
-	{
-		if(IsValid())
-		{
-			m_Counter->DecRef();
-			if (m_Counter->GetRefCount() == 0)
-			{
-				delete m_Counter;
-				m_Counter = nullptr;
+                delete m_ptr;
+                m_ptr = nullptr;
+            }
+        }
+    }
 
-				delete m_Ptr;
-				m_Ptr = nullptr;
-			}
-		}
-	}
-	bool IsValid() const { return m_Ptr; }
+    bool is_valid() const { return m_ptr != nullptr; }
 
-	ObjectType* operator->() { return m_Ptr; }
+    ObjectType* operator->() { return m_ptr; }
 
-	ObjectType const* operator->() const { return m_Ptr; }
+    ObjectType const* operator->() const { return m_ptr; }
 
-	ObjectType* Get() { return get(); }
-	ObjectType const* Get() const { return get(); }
+    ObjectType* get() { return m_ptr; }
+    ObjectType const* get() const { return m_ptr; }
 
-	// Compatibility with C++
-	ObjectType* get() { return m_Ptr; }
-	ObjectType const* get() const { return m_Ptr; }
+    ObjectType& operator*()
+    {
+        ASSERT(m_ptr);
+        return *m_ptr;
+    }
+    ObjectType const& operator*() const
+    {
+        ASSERT(m_ptr);
+        return *m_ptr;
+    }
 
-	ObjectType& operator*()
-	{
-		ASSERT(m_Ptr);
-		return *m_Ptr;
-	}
-	ObjectType const& operator*() const 
-	{
-		ASSERT(m_Ptr);
-		return *m_Ptr;
-	}
-
-	size_t use_count() const { return m_Counter->GetRefCount(); }
-
+    size_t use_count() const { return m_counter->get_ref_count(); }
 
 private:
-	ObjectType* m_Ptr;
-	RefCounter<ObjectType>* m_Counter;
-
+    ObjectType* m_ptr = nullptr;
+    RefCounter<ObjectType>* m_counter = nullptr;
 };
 
-template<typename ObjectType>
+template <typename ObjectType>
 class WeakPtr
 {
 public:
-	WeakPtr(SharedPtr<ObjectType> const& data)
-		: m_Counter(data)
-	{
-	
-	}
+    WeakPtr(SharedPtr<ObjectType> const& data)
+      : m_counter(data)
+    {
+    }
 
-	~WeakPtr()
-	{
-	
-	}
+    ~WeakPtr() = default;
 
-	SharedPtr<ObjectType> lock() 
-	{
-		if(m_Counter->GetRefCount() > 0)
-		{
-			return SharedPtr(m_Counter->m_Ptr);
-		}
-	}
+    SharedPtr<ObjectType> lock()
+    {
+        if (m_counter && m_counter->get_ref_count() > 0)
+        {
+            return SharedPtr(m_counter->get_ptr());
+        }
+        return {};
+    }
 
 private:
-	ObjectType* m_Ptr;
-	RefCounter<ObjectType>* m_Counter;
-
+    ObjectType* m_ptr = nullptr;
+    RefCounter<ObjectType>* m_counter = nullptr;
 };
