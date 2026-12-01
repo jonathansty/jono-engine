@@ -107,8 +107,6 @@ void SceneViewer::on_paint_2d(Graphics::D2DRenderContext& ctx)
 }
 #endif
 
-int* s_data = nullptr;
-
 void SceneViewer::on_update(f64 delta_time)
 {
     AbstractGame::on_update(delta_time);
@@ -155,9 +153,9 @@ void SceneViewer::on_update(f64 delta_time)
     SceneManager* sm = get_game_engine()->get_scene_manager();
     if (RenderWorldLightRef sun_light = sm ? sm->get_primary_directional_light() : nullptr; sun_light)
     {
-        constexpr float radius = 10.0f;
+        constexpr float c_radius = 10.0f;
 
-        float4x4 m = float4x4::look_at(float3{ radius * sin(m_light_t), 5.0f, radius * cos(m_light_t) }, { 0.0f, 0.0f, 0.0f }, Math::c_up);
+        float4x4 m = float4x4::look_at(float3{ c_radius * sin(m_light_t), 5.0f, c_radius * cos(m_light_t) }, { 0.0f, 0.0f, 0.0f }, Math::c_up);
         sun_light->set_view(m);
     }
 
@@ -211,10 +209,10 @@ void SceneViewer::on_debug_ui()
             MaterialInstance* inst = m_current_model->get_material_instance(0);
             if (inst)
             {
-                static float col[3] = { 1.0f, 1.0f, 1.0f };
-                if (ImGui::ColorPicker3("Color", col))
+                static float s_color[3] = { 1.0f, 1.0f, 1.0f };
+                if (ImGui::ColorPicker3("Color", s_color))
                 {
-                    inst->set_param_float3("Albedo", { col[0], col[1], col[2] });
+                    inst->set_param_float3("Albedo", { s_color[0], s_color[1], s_color[2] });
                 }
 
                 static f32 s_roughness = 0.25f;
@@ -238,14 +236,14 @@ void SceneViewer::on_debug_ui()
         if (RenderWorldLightRef sun_light = sm ? sm->get_primary_directional_light() : nullptr; sun_light)
         {
             static float s_intensity = 1.0f;
-            static float col[3] = { 1.0f, 1.0f, 1.0f };
+            static float s_color[3] = { 1.0f, 1.0f, 1.0f };
             bool refresh = false;
             refresh |= ImGui::SliderFloat("Intensity", &s_intensity, 0.0f, 10.0f);
-            refresh |= ImGui::ColorPicker3("Color", col);
+            refresh |= ImGui::ColorPicker3("Color", s_color);
 
             if (refresh)
             {
-                sun_light->set_colour(float3(col[0] * s_intensity, col[1] * s_intensity, col[2] * s_intensity));
+                sun_light->set_colour(float3(s_color[0] * s_intensity, s_color[1] * s_intensity, s_color[2] * s_intensity));
             }
         }
     }

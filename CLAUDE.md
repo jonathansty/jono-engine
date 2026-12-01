@@ -31,7 +31,7 @@ Not a priority (research engine). Only add tests for obvious math or very small 
 **Status:** Premake5 (`premake5.lua`, `dependencies.lua`) is the active build system (legacy `*.sharpmake.cs` / `SharpMake/` kept temporarily until final sign-off).
 
 - Third-party deps + solution gen: `Tools/Bootstrap.cmd` (submodules + CMake builds of fmt, assimp, box2d + `premake5.exe vs2026`).
-- Generate (premake): `./premake5.exe vs2026` (outputs the solution and build artifacts into `build/`; the `tests` project (`Source/tests`, MSVC CppUnitTest) is always included for VS actions and skipped for `ninja`).
+- Generate (premake): `./premake5.exe vs2026` (outputs the solution and build artifacts into `build/`; pass `--with-tests` to include the `tests` project (`Source/tests`, MSVC CppUnitTest; VS actions only)).
 - Build single target (fast iteration, defaults to `SceneViewer Debug Win64`, errors + summary only): `Tools/BuildTarget.cmd [Target] [Debug|Release] [Win64] [warnings]`
 - Boot test (runs target for N seconds, verifies no early crash / empty stderr): `Tools/BootTest.cmd [Target] [Debug|Release] [Seconds]`
 - Build + boot test in one step: `Tools/BuildAndBoot.cmd [Target] [Debug|Release] [Seconds]`

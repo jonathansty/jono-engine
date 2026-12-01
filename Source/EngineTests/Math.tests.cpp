@@ -37,7 +37,7 @@ namespace EngineTests {
 			XMMATRIX translation = XMMatrixTranslation(0.0, 100.0, 0.0);
 
 			hlslpp::float4x4 result;
-			hlslpp_helpers::XMStoreFloat4x4(translation, result);
+			HlslppHelpers::XMStoreFloat4x4(translation, result);
 			float t = result._m31;
 			Assert::AreEqual<float>(t, 100.0f);
 		};
@@ -45,7 +45,7 @@ namespace EngineTests {
 		TEST_METHOD(load_translation) {
 
 			hlslpp::float4x4 tmp = hlslpp::float4x4::translation(hlslpp::float3{ 1.0f, 100.0f, 69.0f });
-			XMMATRIX result = hlslpp_helpers::XMLoadFloat4x4(tmp);
+			XMMATRIX result = HlslppHelpers::XMLoadFloat4x4(tmp);
 
 			XMFLOAT4X4 mat;
 			XMStoreFloat4x4(&mat, result);
@@ -64,7 +64,7 @@ namespace EngineTests {
 			XMMATRIX translation = XMMatrixIdentity();
 
 			hlslpp::float4x4 result;
-			hlslpp_helpers::XMStoreFloat4x4(translation, result);
+			HlslppHelpers::XMStoreFloat4x4(translation, result);
 
 			hlslpp::float4x4 id = hlslpp::float4x4::identity(); 
 			hlslpp::float4 row = hlslpp::float4(id._11_12_13_14);
@@ -77,7 +77,7 @@ namespace EngineTests {
 			XMMATRIX ref = XMMATRIX(0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f);
 
 			hlslpp::float4x4 result;
-			hlslpp_helpers::XMStoreFloat4x4(ref, result);
+			HlslppHelpers::XMStoreFloat4x4(ref, result);
 
 			bool is_equal = all(result == hlslpp::float4x4(0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f));
 			Assert::IsTrue(is_equal);
@@ -85,7 +85,7 @@ namespace EngineTests {
 
 		TEST_METHOD(load_increasing) {
 			float4x4 ref = float4x4(0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f);
-			XMMATRIX xmmat = hlslpp_helpers::XMLoadFloat4x4(ref);
+			XMMATRIX xmmat = HlslppHelpers::XMLoadFloat4x4(ref);
 
 			XMFLOAT4X4 res;
 			XMStoreFloat4x4(&res, xmmat);

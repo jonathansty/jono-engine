@@ -59,15 +59,15 @@ void EntityDebugOverlay::render_overlay()
     {
         ImGui::Text("Number Of Entities: %zu", m_world->m_entities.size());
 
-        static char tmp[255]{};
+        static char s_name_buffer[255]{};
         ImGui::PushID("#EntityName");
-        ImGui::InputText("", tmp, 255, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::InputText("", s_name_buffer, 255, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::PopID();
         ImGui::SameLine();
         if (ImGui::Button("Create"))
         {
             auto handle = m_world->create_entity();
-            handle->set_name(tmp);
+            handle->set_name(s_name_buffer);
 
             if (m_selected)
             {

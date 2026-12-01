@@ -46,7 +46,7 @@ class ENGINE_API RenderWorldCamera
 public:
     enum class Projection
     {
-        Ortographic,
+        Orthographic,
         Perspective
     };
 

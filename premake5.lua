@@ -350,7 +350,7 @@ project "PathFindingTest"
     AddEngineIncludes()
     filter {}
 
-if _ACTION ~= "ninja" then
+if _ACTION ~= "ninja" and _OPTIONS["with-tests"] then
 group "Tests"
 
 project "tests"

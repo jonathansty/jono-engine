@@ -181,7 +181,7 @@ void RenderWorldCamera::update() const
             hlslpp::projection proj(hlslpp::frustum::field_of_view_y(m_settings.fov, m_settings.aspect, near_clip, far_clip), reverse_z ? hlslpp::zclip::minus_one : hlslpp::zclip::zero);
             m_proj = float4x4::perspective(proj);
         }
-        else if (m_settings.projection_type == Projection::Ortographic)
+        else if (m_settings.projection_type == Projection::Orthographic)
         {
             hlslpp::projection proj(hlslpp::frustum(m_settings.width, m_settings.height, near_clip, far_clip), reverse_z ? hlslpp::zclip::minus_one : hlslpp::zclip::zero);
             m_proj = float4x4::orthographic(proj);

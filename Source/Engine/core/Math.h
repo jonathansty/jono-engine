@@ -84,7 +84,7 @@ bool test_frustum_sphere(Frustum const& frustum, float3 pos, f32 radius);
 
 } // namespace Math
 
-namespace hlslpp_helpers
+namespace HlslppHelpers
 {
 
 hlslpp::float3 to_euler(hlslpp::quaternion q);

@@ -79,8 +79,8 @@ void Renderer::init(RenderInterface* render_interface, EngineCfg const& settings
 	int mip_levels = 1;
 	for (size_t i = 0; i < faces.size(); ++i)
 	{
-		int nrChannels;
-		stbi_uc* data = stbi_load(faces[i].data(), &width, &height, &nrChannels, 4);
+		int channel_count;
+		stbi_uc* data = stbi_load(faces[i].data(), &width, &height, &channel_count, 4);
 
 		CD3D11_TEXTURE2D_DESC desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R8G8B8A8_UNORM, width, height, 1,0);
 		desc.ArraySize = 1;
@@ -226,9 +226,9 @@ void Renderer::resize_swapchain(u32 w, u32 h)
     }
 
     UINT quality_levels = 0;
-    constexpr DXGI_FORMAT hdr_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    constexpr DXGI_FORMAT c_hdr_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 
-    m_device->CheckMultisampleQualityLevels(hdr_format, aa_desc.Count, &quality_levels);
+    m_device->CheckMultisampleQualityLevels(c_hdr_format, aa_desc.Count, &quality_levels);
     aa_desc.Quality = (m_msaa != MSAAMode::Off) ? quality_levels - 1 : 0;
     m_aa_desc = aa_desc;
 
@@ -241,7 +241,7 @@ void Renderer::resize_swapchain(u32 w, u32 h)
     // Create the 3D HDR output target and non-MSAA resolved/display targets
     {
         auto hdr_desc = CD3D11_TEXTURE2D_DESC(
-            hdr_format,
+            c_hdr_format,
             w,
             h,
             1,
