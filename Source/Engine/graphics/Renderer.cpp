@@ -55,6 +55,17 @@ void Renderer::init(RenderInterface* render_interface, EngineCfg const& settings
     m_cb_debug = ConstantBuffer::create(m_ri, sizeof(DebugCB), true, BufferUsage::Dynamic, nullptr);
     m_cb_post = ConstantBuffer::create(m_ri, sizeof(PostCB), true, BufferUsage::Dynamic, nullptr);
 
+    // 1x1 staging textures used to read back the object id under the cursor without stalling.
+    // Independent of the window size, so they live as long as the renderer.
+    {
+        auto staging_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_UINT, 1, 1, 1, 1, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
+        for (u32 i = 0; i < c_pick_readback_count; ++i)
+        {
+            m_pick_readbacks[i] = {};
+            m_pick_readbacks[i].staging = m_ri->create_texture(staging_desc, nullptr, fmt::format("ObjectId Readback {}", i));
+        }
+    }
+
     // Setup Light buffer
     {
         m_light_buffer = GPUStructuredBuffer::create(m_ri, sizeof(ProcessedLight), c_max_lights, true, BufferUsage::Dynamic);
@@ -162,6 +173,12 @@ void Renderer::deinit()
 
     release_frame_resources();
     release_device_resources();
+
+    for (PickReadback& readback : m_pick_readbacks)
+    {
+        m_ri->release_resource(readback.staging);
+        readback = {};
+    }
 }
 
 void Renderer::release_device_resources()
@@ -195,6 +212,8 @@ void Renderer::release_frame_resources()
     m_ri->release_resource(m_output_depth_srv_copy);
 
     m_ri->release_resource(m_output_dsv);
+
+    release_object_id_targets();
 }
 
 void Renderer::resize_swapchain(u32 w, u32 h)
@@ -295,6 +314,8 @@ void Renderer::resize_swapchain(u32 w, u32 h)
     auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(depth, srv_view_dim, DXGI_FORMAT_R16_UNORM);
     m_output_depth_srv = m_ri->create_shader_resource_view(m_output_depth, srv_desc, "Renderer::Output Depth");
     m_output_depth_srv_copy = m_ri->create_shader_resource_view(m_output_depth_copy, srv_desc, "Renderer::Output Depth(COPY)");
+
+    create_object_id_targets(w, h);
 
     // Either create the swapchain or retrieve the existing description
     DXGI_SWAP_CHAIN_DESC desc{};
@@ -644,7 +665,8 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
     // ideally we would be able to have more detailed logic here to decided based on pass and mesh/material
     {
         DepthStencilState depth_stencil_state = DepthStencilState::Equal;
-        if (params.pass == RenderPass::ZPrePass || is_shadow_pass(params.pass))
+        // The object id pass has its own depth buffer (no z-prepass), so it depth tests like the z-prepass does.
+        if (params.pass == RenderPass::ZPrePass || params.pass == RenderPass::ObjectId || is_shadow_pass(params.pass))
         {
             depth_stencil_state = DepthStencilState::LessEqual;
         }
@@ -759,6 +781,7 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
                     dc.first_index = mesh.first_index;
                     dc.first_vertex = mesh.first_vertex;
                     dc.index_count = mesh.index_count;
+                    dc.object_id = inst->m_object_id;
 #ifdef _DEBUG
                     dc.model = model;
 #endif
@@ -801,6 +824,7 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
         data->world = dc.transform;
         data->wv = hlslpp::mul(data->world, params.view);
         data->wvp = hlslpp::mul(data->world, vp);
+        data->object_id = dc.object_id;
         model_cb->unmap(ctx);
 
         if (prev_index != dc.index_buffer)
@@ -820,6 +844,12 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
         // Setup the material render state
         {
             setup_renderstate(ctx, dc.input_layout, dc.input_layout_flags, dc.material, params);
+
+            // The material only binds a pixel shader for the opaque pass; swap in the id shader here.
+            if (params.pass == RenderPass::ObjectId)
+            {
+                ctx.set_pixel_shader(m_object_id_ps->as<ID3D11PixelShader>().Get());
+            }
 
             ++m_frame_stats.n_draws;
             m_frame_stats.n_primitives += static_cast<u32>(dc.index_count / 3);
@@ -1129,6 +1159,146 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
         ImDrawData* imgui_data = &get_global_context()->m_graphics_thread->m_frame_data.draw_data;
         ImGui_ImplDX11_RenderDrawData(imgui_data);
     }
+}
+
+void Renderer::create_object_id_targets(u32 w, u32 h)
+{
+    // Always non-MSAA: integer targets cannot be resolved, and we only ever read single texels.
+    auto id_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_UINT, w, h, 1, 1, D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0, 1, 0);
+    m_object_id_tex = m_ri->create_texture(id_desc, nullptr, "ObjectId");
+    m_object_id_rtv = m_ri->create_render_target_view(m_object_id_tex, "ObjectId RTV");
+
+    // Separate depth buffer: the main depth buffer may be MSAA, which cannot be bound together with a non-MSAA target.
+    auto depth_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_D32_FLOAT, w, h, 1, 1, D3D11_BIND_DEPTH_STENCIL, D3D11_USAGE_DEFAULT, 0, 1, 0);
+    m_object_id_depth = m_ri->create_texture(depth_desc, nullptr, "ObjectId Depth");
+    auto dsv_desc = CD3D11_DEPTH_STENCIL_VIEW_DESC(D3D11_DSV_DIMENSION_TEXTURE2D, DXGI_FORMAT_D32_FLOAT);
+    m_object_id_dsv = m_ri->create_depth_stencil_view(m_object_id_depth, dsv_desc, "ObjectId DSV");
+}
+
+void Renderer::release_object_id_targets()
+{
+    m_ri->release_resource(m_object_id_rtv);
+    m_ri->release_resource(m_object_id_tex);
+    m_ri->release_resource(m_object_id_dsv);
+    m_ri->release_resource(m_object_id_depth);
+}
+
+void Renderer::request_pick(PickRequest const& request)
+{
+    std::lock_guard lock{ m_pick_cs };
+    m_pending_pick = request;
+}
+
+std::optional<PickResult> Renderer::consume_pick_result()
+{
+    std::lock_guard lock{ m_pick_cs };
+    std::optional<PickResult> result = m_pick_result;
+    m_pick_result.reset();
+    return result;
+}
+
+void Renderer::poll_pick_readbacks(RenderContext& ctx)
+{
+    // Walk the ring oldest first (the write slot is the oldest once the ring has wrapped).
+    for (u32 i = 0; i < c_pick_readback_count; ++i)
+    {
+        PickReadback& readback = m_pick_readbacks[(m_pick_write_slot + i) % c_pick_readback_count];
+        if (!readback.in_flight)
+        {
+            continue;
+        }
+
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        HRESULT hr = ctx.m_context->Map(m_ri->get_raw_resource(readback.staging), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
+        if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+        {
+            // Copies complete in order, so anything newer is not ready either.
+            break;
+        }
+
+        readback.in_flight = false;
+        if (FAILED(hr))
+        {
+            LOG_WARNING(Graphics, "Failed to map object id readback (hr = {:#x})", static_cast<u32>(hr));
+            continue;
+        }
+
+        u32 const object_id = *static_cast<u32 const*>(mapped.pData);
+        ctx.m_context->Unmap(m_ri->get_raw_resource(readback.staging), 0);
+
+        std::lock_guard lock{ m_pick_cs };
+        m_pick_result = PickResult{ readback.request_id, object_id };
+    }
+}
+
+void Renderer::draw_object_id_pass(RenderContext& ctx, RenderWorld const& world)
+{
+    JONO_EVENT();
+
+    // Collect results from earlier frames first, even if nothing new was requested.
+    poll_pick_readbacks(ctx);
+
+    std::optional<PickRequest> request;
+    {
+        std::lock_guard lock{ m_pick_cs };
+        request = m_pending_pick;
+        m_pending_pick.reset();
+    }
+
+    if (!request)
+    {
+        return;
+    }
+
+    // Outside the rendered area or nothing to render with: answer "nothing" so the editor is not left waiting.
+    if (world.get_cameras().empty() || request->x >= m_viewport_width || request->y >= m_viewport_height
+        || request->x >= m_drawable_area_width || request->y >= m_drawable_area_height)
+    {
+        std::lock_guard lock{ m_pick_cs };
+        m_pick_result = PickResult{ request->request_id, RenderWorldInstance::c_invalid_object_id };
+        return;
+    }
+
+    PickReadback& readback = m_pick_readbacks[m_pick_write_slot];
+    if (readback.in_flight)
+    {
+        // The GPU is more than c_pick_readback_count frames behind. Retry next frame unless a newer request arrived.
+        std::lock_guard lock{ m_pick_cs };
+        if (!m_pending_pick)
+        {
+            m_pending_pick = request;
+        }
+        return;
+    }
+
+    if (!m_object_id_ps)
+    {
+        ShaderCreateParams ps_params = ShaderCreateParams::pixel_shader("Source/Engine/shaders/ObjectId.px.hlsl");
+        m_object_id_ps = ShaderCache::instance()->find_or_create(ps_params);
+    }
+
+    GPU_SCOPED_EVENT(&ctx, "ObjectId");
+
+    // v2 of the design: only render when a pick is pending. The whole target is still rendered;
+    // a scissor rect around the cursor would be a cheap follow-up.
+    ctx.set_target(m_object_id_rtv, m_object_id_dsv);
+    ctx.clear_targets(m_object_id_rtv, m_object_id_dsv, float4(0.0f, 0.0f, 0.0f, 0.0f), D3D11_CLEAR_DEPTH, 1.0f, 0);
+    draw_view(ctx, world, RenderPass::ObjectId);
+    ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
+
+    // Copy only the texel under the cursor; 4 bytes cross to the CPU.
+    D3D11_BOX box{};
+    box.left = request->x;
+    box.top = request->y;
+    box.front = 0;
+    box.right = request->x + 1;
+    box.bottom = request->y + 1;
+    box.back = 1;
+    ctx.m_context->CopySubresourceRegion(m_ri->get_raw_resource(readback.staging), 0, 0, 0, 0, m_ri->get_raw_resource(m_object_id_tex), 0, &box);
+
+    readback.request_id = request->request_id;
+    readback.in_flight = true;
+    m_pick_write_slot = (m_pick_write_slot + 1) % c_pick_readback_count;
 }
 
 void Renderer::copy_depth(RenderContext& ctx)

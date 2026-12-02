@@ -23,6 +23,10 @@ struct SDL_Window;
 #include <DirectXColors.h>
 #include <DirectXCollision.h>
 
+#include <array>
+#include <mutex>
+#include <optional>
+
 #include "Visibility.h"
 #include "RendererDebug.h"
 
@@ -62,6 +66,7 @@ enum class RenderPass
     ShadowCSM1,
     ShadowCSM2,
     ShadowCSM3,
+    ObjectId,
     Post
 };
 
@@ -88,6 +93,8 @@ inline std::string render_pass_to_string(RenderPass pass)
             return "ShadowCSM2";
         case RenderPass::ShadowCSM3:
             return "ShadowCSM3";
+        case RenderPass::ObjectId:
+            return "ObjectId";
         default:
             return "Invalid";
     }
@@ -154,11 +161,34 @@ struct alignas(16) PostCB
     f32 padding[2];
 };
 
-struct ModelCB
+// Mirrors `ModelConstants` in CommonScene.hlsl. Keep the field order and padding in sync.
+struct alignas(16) ModelCB
 {
     float4x4 world;
     float4x4 wv;
     float4x4 wvp;
+
+    // g_ObjectId: written by the object id pass (RenderPass::ObjectId). Starts a new 16-byte register.
+    u32 object_id;
+    u32 pad[3];
+};
+static_assert(sizeof(ModelCB) == 3 * 64 + 16, "ModelCB must match the HLSL ModelConstants layout");
+
+// Pick request from the editor (main thread) to the renderer (graphics thread).
+// Coordinates are in viewport pixels, origin top-left, same space as m_viewport_width/height.
+struct PickRequest
+{
+    u32 request_id = 0;
+    u32 x = 0;
+    u32 y = 0;
+};
+
+// Result of a pick request, available a few frames after the request.
+// object_id is RenderWorldInstance::m_object_id, or RenderWorldInstance::c_invalid_object_id (0) for "nothing".
+struct PickResult
+{
+    u32 request_id = 0;
+    u32 object_id = 0;
 };
 
 // Information that is needed to represent 1 draw call
@@ -186,6 +216,9 @@ struct DrawCall
 
     // Material (e.g. shaders, textures, constant buffer, input layouts)
     MaterialInstance const* material;
+
+    // RenderWorldInstance::m_object_id of the instance this draw was generated from
+    u32 object_id;
 
 #ifdef _DEBUG
     Model const* model;
@@ -264,6 +297,16 @@ public:
     // Copies the last rendered main frustum depth to be used as input during the main pass
     void copy_depth(RenderContext& ctx);
 
+    // Mouse picking (object id pass).
+    // request_pick / consume_pick_result are safe to call from any thread (the editor calls them on the main thread).
+    // Only the latest request is kept: a newer request replaces one that has not been rendered yet.
+    void request_pick(PickRequest const& request);
+    std::optional<PickResult> consume_pick_result();
+
+    // Graphics thread. Renders the object id target if a pick is pending, copies the requested texel
+    // to a staging texture and polls earlier copies without stalling. Changes the bound render target.
+    void draw_object_id_pass(RenderContext& ctx, RenderWorld const& world);
+
 private:
     void release_frame_resources();
     void release_device_resources();
@@ -274,6 +317,11 @@ private:
 
     // Helper to setup the render state based on material
     void setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, MaterialInstance const* material, ViewParams const& params);
+
+    // Object id pass helpers (graphics thread)
+    void create_object_id_targets(u32 w, u32 h);
+    void release_object_id_targets();
+    void poll_pick_readbacks(RenderContext& ctx);
 
     // Rendering
     void render_post_predebug(RenderContext& ctx);
@@ -373,6 +421,30 @@ private:
     std::unique_ptr<class VisibilityManager> m_visibility;
 
     std::vector<DrawCall> m_draw_calls;
+
+    // Object id pass (mouse picking).
+    // Non-MSAA R32_UINT target plus its own depth buffer, so it works whether or not the main target is MSAA.
+    GraphicsResourceHandle m_object_id_tex;
+    GraphicsResourceHandle m_object_id_rtv;
+    GraphicsResourceHandle m_object_id_depth;
+    GraphicsResourceHandle m_object_id_dsv;
+    ShaderConstRef m_object_id_ps;
+
+    // Ring of 1x1 staging textures. A slot is in flight from CopySubresourceRegion until Map succeeds.
+    static constexpr u32 c_pick_readback_count = 3;
+    struct PickReadback
+    {
+        GraphicsResourceHandle staging;
+        u32 request_id = 0;
+        bool in_flight = false;
+    };
+    std::array<PickReadback, c_pick_readback_count> m_pick_readbacks{};
+    u32 m_pick_write_slot = 0;
+
+    // Shared between the main thread and the graphics thread, guarded by m_pick_cs
+    std::mutex m_pick_cs;
+    std::optional<PickRequest> m_pending_pick;
+    std::optional<PickResult> m_pick_result;
 
     // State tracking
     struct

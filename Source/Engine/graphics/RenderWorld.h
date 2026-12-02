@@ -33,6 +33,11 @@ public:
     bool m_finalised = false;
     float4x4 m_transform;
 
+    // Unique id written by the object id pass for mouse picking. Assigned by RenderWorld::create_instance.
+    // Shared by every draw (mesh) generated from this instance. c_invalid_object_id means "not pickable".
+    static constexpr u32 c_invalid_object_id = 0;
+    u32 m_object_id = c_invalid_object_id;
+
     // Reference to a model
     std::shared_ptr<ModelHandle> m_model;
 
@@ -286,6 +291,9 @@ private:
 
     std::mutex m_instance_cs;
     InstanceCollection m_instances;
+
+    // Monotonic so an id is never reused while a delayed pick result may still refer to it. Guarded by m_instance_cs.
+    u32 m_next_object_id = RenderWorldInstance::c_invalid_object_id + 1;
 
     std::mutex m_camera_cs;
     CameraCollection m_cameras;

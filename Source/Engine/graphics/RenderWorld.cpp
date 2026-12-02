@@ -89,6 +89,7 @@ std::shared_ptr<RenderWorldInstance> RenderWorld::create_instance(float4x4 trans
     ModelHandle::init_parameters params{};
     params.path = mesh;
     inst->m_model = ResourceLoader::instance()->load<ModelHandle>(params, false, false);
+    inst->m_object_id = m_next_object_id++;
 
     m_instances.push_back(inst);
 
@@ -223,6 +224,7 @@ RenderWorldInstance::RenderWorldInstance(float4x4 const& transform)
 RenderWorldInstance::RenderWorldInstance(RenderWorldInstance const& rhs)
   : m_finalised(rhs.m_finalised)
   , m_transform(rhs.m_transform)
+  , m_object_id(rhs.m_object_id)
   , m_model(rhs.m_model)
   , m_material_overrides(rhs.m_material_overrides)
 {

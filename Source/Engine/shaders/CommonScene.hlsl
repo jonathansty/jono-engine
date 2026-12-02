@@ -33,6 +33,9 @@ cbuffer ModelConstants : CB_SLOT(Buffer_Model)
 	float4x4 g_World;
 	float4x4 g_WorldView;
 	float4x4 g_WorldViewProjection;
+
+	// Mirrors ModelCB::object_id in Renderer.h. Written by the object id pass for mouse picking.
+	uint g_ObjectId;
 };
 
 // Default Samplers

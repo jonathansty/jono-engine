@@ -191,6 +191,12 @@ public:
     void update_viewport_layout(u32 x, u32 y, u32 width, u32 height, float2 screen_pos, bool focused);
     ImTextureID get_viewport_texture_id(ImVec2& out_max_uv) const;
 
+    // Mouse picking in the game viewport. x/y are viewport pixels (origin top-left).
+    // The result arrives a few frames later; match it to the request with request_id.
+    // out_object_id is RenderWorldInstance::m_object_id, or 0 when nothing was hit.
+    void request_viewport_pick(u32 x, u32 y, u32 request_id);
+    bool consume_viewport_pick(u32& out_request_id, u32& out_object_id);
+
     ImTextureID get_imgui_texture_id(GraphicsResourceHandle srv) const;
 
 private:

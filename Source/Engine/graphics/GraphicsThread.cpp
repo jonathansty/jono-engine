@@ -267,6 +267,10 @@ void GraphicsThread::render(RenderContext& ctx)
             renderer->draw_shadow_pass(ctx, world);
         }
 
+        // Mouse picking: only renders when the editor has a pick pending. Runs before the main passes
+        // because it rebinds the render target and the post pass relies on the opaque pass's target staying bound.
+        renderer->draw_object_id_pass(ctx, world);
+
         {
             GPU_SCOPED_EVENT(&ctx, "Main");
             renderer->draw_z_pre_pass(ctx, world);

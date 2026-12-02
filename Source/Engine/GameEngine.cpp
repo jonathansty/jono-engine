@@ -1117,6 +1117,32 @@ void GameEngine::update_viewport_layout(u32 x, u32 y, u32 width, u32 height, flo
     }
 }
 
+void GameEngine::request_viewport_pick(u32 x, u32 y, u32 request_id)
+{
+    if (m_renderer.is_valid())
+    {
+        m_renderer->request_pick(Graphics::PickRequest{ request_id, x, y });
+    }
+}
+
+bool GameEngine::consume_viewport_pick(u32& out_request_id, u32& out_object_id)
+{
+    if (!m_renderer.is_valid())
+    {
+        return false;
+    }
+
+    std::optional<Graphics::PickResult> result = m_renderer->consume_pick_result();
+    if (!result)
+    {
+        return false;
+    }
+
+    out_request_id = result->request_id;
+    out_object_id = result->object_id;
+    return true;
+}
+
 ImTextureID GameEngine::get_viewport_texture_id(ImVec2& out_max_uv) const
 {
     if (!m_renderer.is_valid())
