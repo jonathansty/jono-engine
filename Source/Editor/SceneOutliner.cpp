@@ -39,6 +39,11 @@ bool SceneOutliner::render(std::shared_ptr<Framework::World> const& world, ImGui
 
     if (ImGui::Begin("Scene Outliner", &m_is_open))
     {
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F, false) && m_selected.is_valid())
+        {
+            m_is_focus_requested = true;
+        }
+
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 70.0f);
         ImGui::InputText("##NewEntityName", m_new_entity_name, sizeof(m_new_entity_name));
         ImGui::SameLine();
@@ -111,6 +116,11 @@ bool SceneOutliner::render_entity_tree(Framework::World& world, Framework::Entit
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
     {
         m_selected = handle;
+    }
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && handle != world.get_root())
+    {
+        m_selected = handle;
+        m_is_focus_requested = true;
     }
 
     // Drag source for non-root entities

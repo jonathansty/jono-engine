@@ -14,6 +14,14 @@ public:
     Framework::EntityHandle get_selected() const { return m_selected; }
     void set_selected(Framework::EntityHandle handle) { m_selected = handle; }
 
+    // True once after the user asked to focus the selection from the outliner (double-click or F). Clears the request.
+    bool consume_focus_request()
+    {
+        bool const requested = m_is_focus_requested;
+        m_is_focus_requested = false;
+        return requested;
+    }
+
     bool is_open() const { return m_is_open; }
     void set_open(bool open) { m_is_open = open; }
     void toggle_open() { m_is_open = !m_is_open; }
@@ -26,6 +34,7 @@ private:
     Framework::EntityHandle m_pending_reparent_child;
     Framework::EntityHandle m_pending_reparent_parent;
     bool m_is_open = true;
+    bool m_is_focus_requested = false;
     char m_new_entity_name[128] = "Entity";
     s32 m_selected_component_idx = 0;
 };

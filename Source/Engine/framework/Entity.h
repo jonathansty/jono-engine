@@ -49,6 +49,8 @@ public:
 
     hlslpp::float4 get_local_position() const;
     hlslpp::float4 get_world_position() const;
+    // Rotation of this entity in world space (parent rotations included, parent scale ignored).
+    hlslpp::quaternion get_world_rotation() const;
     hlslpp::float4x4 get_local_transform() const;
     hlslpp::float4x4 get_world_transform() const;
 

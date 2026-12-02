@@ -5,6 +5,14 @@ Optimise for the owner's understanding, not for speed of delivery.
 
 ## Collaboration rules
 
+### Modes
+| Mode | When | What changes |
+|---|---|---|
+| **Guarded mode** (default) | Always, unless the owner switches | The zone rules below apply as written. |
+| **Hands-off mode** | Only when the owner asks for it, for a named task | Claude writes all code itself, owner zone included, with no `TODO(owner)` stubs. Off-limits paths stay read-only. Still explain non-obvious changes and call out bugs found along the way. |
+
+A switch to Hands-off mode covers the task it was given for; go back to Guarded mode afterwards unless the owner says otherwise.
+
 ### Zones
 | Zone | Paths | Claude's role |
 |---|---|---|
