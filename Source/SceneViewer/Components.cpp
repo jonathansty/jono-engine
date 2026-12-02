@@ -76,7 +76,8 @@ void ModelComponent::on_detach(Entity* ent)
 
 bool ModelComponent::is_loaded() const
 {
-    return m_instance->is_ready();
+    // Ask the model resource, not the instance's finalised flag: finalising is renderer-side state on the graphics thread.
+    return m_instance && m_instance->m_model && m_instance->m_model->is_loaded();
 }
 
 void ModelComponent::set_model_path(std::string const& mesh)
