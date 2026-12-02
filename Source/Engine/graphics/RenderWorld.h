@@ -3,34 +3,45 @@
 #include "Graphics.h"
 #include "ConstantBuffer.h"
 #include "core/ModelResource.h"
+#include "shaders/CommonShared.h"
+
+#include <span>
 
 using RenderWorldRef = std::shared_ptr<class RenderWorld>;
 using RenderWorldInstanceRef = std::shared_ptr<class RenderWorldInstance>;
 using RenderWorldCameraRef = std::shared_ptr<class RenderWorldCamera>;
 using RenderWorldLightRef = std::shared_ptr<class RenderWorldLight>;
 
-// Render world 'model' instance
+// One material parameter override on an instance, copied by value into the render frame.
+// The graphics thread applies these to its own MaterialInstance, so it never touches main-thread material objects.
+struct MaterialParamOverride
+{
+    float4 value;
+    u64 parameter = 0; // Identifier64 hash of the parameter name
+    u32 material_index = 0; // Material slot on the model
+    u32 component_count = 0; // 1 (float) or 3 (float3)
+};
+
+// Render world 'model' instance. Main thread only: the renderer reads a per-frame snapshot of it (see RenderFrame),
+// and keeps its own per-instance state (finalised materials, ...) keyed by m_object_id.
 class ENGINE_API RenderWorldInstance final
 {
 public:
     RenderWorldInstance(float4x4 const& transform);
-    RenderWorldInstance(RenderWorldInstance const& rhs);
     ~RenderWorldInstance();
 
-    bool is_ready() const;
+    RenderWorldInstance(RenderWorldInstance const&) = delete;
+    RenderWorldInstance& operator=(RenderWorldInstance const&) = delete;
 
-    bool is_finalised() const { return m_finalised; }
-    void finalise();
-    void update();
+    // Material parameter overrides for one material slot of the model. They replace earlier values for the same parameter.
+    void set_material_param(u32 material_index, Identifier64 const& parameter, f32 value);
+    void set_material_param(u32 material_index, Identifier64 const& parameter, float3 value);
 
-    void set_dynamic_material(u32 idx, std::shared_ptr<MaterialInstance> instance);
+    std::span<MaterialParamOverride const> get_material_params() const { return m_material_params; }
 
-    MaterialInstance const* get_material_instance(u32 idx) const;
-    MaterialInstance* get_material_instance(u32 idx);
+    // Bumped on every change to the material parameters, so the renderer only re-applies them when they change
+    u32 get_material_params_version() const { return m_material_params_version; }
 
-    VertexLayoutFlags get_element_usages(u32 idx) const;
-
-    bool m_finalised = false;
     float4x4 m_transform;
 
     // Unique id written by the object id pass for mouse picking. Assigned by RenderWorld::create_instance.
@@ -41,7 +52,11 @@ public:
     // Reference to a model
     std::shared_ptr<ModelHandle> m_model;
 
-    std::vector<std::shared_ptr<MaterialInstance>> m_material_overrides;
+private:
+    void set_material_param(MaterialParamOverride const& param);
+
+    std::vector<MaterialParamOverride> m_material_params;
+    u32 m_material_params_version = 0;
 
     friend class RenderWorld;
 };
@@ -80,7 +95,9 @@ public:
 
         return *this;
     }
-    ~RenderWorldCamera();
+
+    // Trivially destructible on purpose: cameras are copied into the per-frame arena (see RenderFrame)
+    ~RenderWorldCamera() = default;
 
     // Retrieve the projection
     float4x4 const& get_proj() const
@@ -212,16 +229,14 @@ public:
 
     CascadeInfo const& get_cascade(u32 idx) const
     {
+        ASSERT(idx < MAX_CASCADES);
         return m_cascade[idx];
     }
 
-    void update_cascades(std::vector<CascadeInfo> vps)
+    void update_cascades(std::span<CascadeInfo const> cascades)
     {
-        m_cascade.clear();
-        for (u32 i = 0; i < vps.size(); ++i)
-        {
-            m_cascade.emplace_back(vps[i]);
-        }
+        ASSERT(cascades.size() <= MAX_CASCADES);
+        std::copy(cascades.begin(), cascades.end(), m_cascade.begin());
     }
 
 private:
@@ -232,8 +247,9 @@ private:
 
     ShadowSettings m_shadow_settings;
 
-    // Only used for directional lights
-    std::vector<CascadeInfo> m_cascade;
+    // Only used for directional lights. A fixed array (not a vector) so lights stay trivially destructible
+    // and can be copied into the per-frame arena.
+    std::array<CascadeInfo, MAX_CASCADES> m_cascade{};
 
     LightType m_type;
     float3 m_colour;
@@ -252,8 +268,9 @@ public:
     RenderWorld() = default;
     ~RenderWorld() = default;
 
-    RenderWorld(RenderWorld const& rhs);
-    RenderWorld& operator=(RenderWorld const& rhs);
+    // The graphics thread never gets a copy of the world: it renders a RenderFrame snapshot built in GraphicsThread::sync
+    RenderWorld(RenderWorld const&) = delete;
+    RenderWorld& operator=(RenderWorld const&) = delete;
 
     static constexpr u32 c_instance_reserve = 512;
     static constexpr u32 c_light_reserve = 10;
@@ -285,9 +302,20 @@ public:
 
     // Updates the current active view camera based on the index in the list
     void set_active_camera(u32 idx) { m_active_camera = idx; }
+    u32 get_active_camera() const { return m_active_camera; }
+
+    // Hands over everything removed from the world since the last call. A render frame built before the removal may still
+    // point into these objects (models, ...), so the caller keeps them alive until that frame has been rendered.
+    void take_pending_releases(std::vector<std::shared_ptr<void>>& out);
+
+    // Locks instances, cameras and lights together, for reading all of them as one consistent snapshot
+    [[nodiscard]] std::scoped_lock<std::mutex, std::mutex, std::mutex> lock_all() { return std::scoped_lock{ m_instance_cs, m_camera_cs, m_lights_cs }; }
 
 private:
     u32 m_active_camera = 0;
+
+    // Removed instances, kept alive until the frames that may still reference them are done. Guarded by m_instance_cs.
+    std::vector<std::shared_ptr<void>> m_pending_releases;
 
     std::mutex m_instance_cs;
     InstanceCollection m_instances;

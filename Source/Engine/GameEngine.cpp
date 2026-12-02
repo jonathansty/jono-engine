@@ -529,6 +529,13 @@ void GameEngine::update(f64 dt)
         // Recreating the game viewport texture needs to happen before running IMGUI and the actual rendering
         {
             JONO_EVENT("DebugUI");
+
+            // Before anything in the UI asks for the viewport texture (see Renderer::get_target_generation)
+            if (m_renderer.is_valid())
+            {
+                m_ui_target_generation = m_renderer->get_target_generation();
+            }
+
             ImGui_ImplDX11_NewFrame();
             ImGui_ImplSDL2_NewFrame(nullptr);
 
@@ -1110,10 +1117,7 @@ void GameEngine::update_viewport_layout(u32 x, u32 y, u32 width, u32 height, flo
         m_viewport_width = width;
         m_viewport_height = height;
 
-        if (m_renderer.is_valid())
-        {
-            m_renderer->update_viewport(x, y, width, height);
-        }
+        // The renderer picks the new rectangle up from the next RenderFrame (GraphicsThread::sync)
     }
 }
 
@@ -1145,10 +1149,8 @@ bool GameEngine::consume_viewport_pick(u32& out_request_id, u32& out_object_id)
 
 void GameEngine::set_viewport_selected_object_id(u32 object_id)
 {
-    if (m_renderer.is_valid())
-    {
-        m_renderer->set_selected_object_id(object_id);
-    }
+    // Picked up by the next GraphicsThread::sync
+    m_selected_object_id = object_id;
 }
 
 ImTextureID GameEngine::get_viewport_texture_id(ImVec2& out_max_uv) const
@@ -1162,7 +1164,9 @@ ImTextureID GameEngine::get_viewport_texture_id(ImVec2& out_max_uv) const
     u32 const drawable_h = std::max(1u, m_renderer->get_drawable_height());
     out_max_uv.x = static_cast<f32>(m_viewport_width) / static_cast<f32>(drawable_w);
     out_max_uv.y = static_cast<f32>(m_viewport_height) / static_cast<f32>(drawable_h);
-    return get_imgui_texture_id(m_renderer->get_raw_output_non_msaa_srv());
+    // The pointer the graphics thread published after its last resize. Never look the handle up here: the graphics thread
+    // may be recreating the targets right now.
+    return static_cast<ImTextureID>(m_renderer->get_published_output_srv());
 }
 
 ImTextureID GameEngine::get_imgui_texture_id(GraphicsResourceHandle srv) const

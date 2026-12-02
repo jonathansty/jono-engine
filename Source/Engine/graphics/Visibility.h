@@ -1,7 +1,7 @@
 #pragma once
 #include "core/Math.h"
 
-class RenderWorldInstance;
+struct RenderFrame;
 
 enum class VisibilityFrustum : u32
 {
@@ -17,8 +17,10 @@ ENUM_UNDERLYING_TYPE(VisibilityFrustum);
 struct VisibilityParams
 {
     std::array<Math::Frustum, *VisibilityFrustum::Count> frustum;
+    bool force_all_visible = false;
 };
 
+// Frustum culling over the instances of a RenderFrame. Instances are referred to by their index in RenderFrame::instances.
 class VisibilityManager final
 {
 public:
@@ -29,15 +31,15 @@ public:
     VisibilityManager& operator=(VisibilityManager const&) = delete;
 
     void reset();
-    void add_instance(RenderWorldInstance* inst);
-    void run(VisibilityParams const& params);
+    void add_instance(u32 instance_index);
+    void run(RenderFrame const& frame, VisibilityParams const& params);
 
-    std::vector<RenderWorldInstance*> const& get_visible_instances(VisibilityFrustum frustum = VisibilityFrustum::Main) const { return m_visible_instances[*frustum]; }
+    std::vector<u32> const& get_visible_instances(VisibilityFrustum frustum = VisibilityFrustum::Main) const { return m_visible_instances[*frustum]; }
 
 private:
-    // All instances in the world
-    std::vector<RenderWorldInstance*> m_all_instances;
+    // Candidate instances (ready to render)
+    std::vector<u32> m_all_instances;
 
-    // Visible instances in the main opaque pass
-    std::array<std::vector<RenderWorldInstance*>, *VisibilityFrustum::Count> m_visible_instances;
+    // Visible instances per frustum
+    std::array<std::vector<u32>, *VisibilityFrustum::Count> m_visible_instances;
 };

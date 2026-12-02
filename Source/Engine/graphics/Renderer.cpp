@@ -11,6 +11,7 @@
 #include "graphics/ShaderCache.h"
 #include "Logging.h"
 #include "RenderWorld.h"
+#include "RenderFrame.h"
 
 #include "GameEngine.h"
 
@@ -144,7 +145,11 @@ void Renderer::init_for_window(SDL_Window* window)
 
     assert(!m_window);
     m_window = window;
-    SDL_GetWindowSize(window, reinterpret_cast<int*>(&m_drawable_area_width), reinterpret_cast<int*>(&m_drawable_area_height));
+    int window_width = 0;
+    int window_height = 0;
+    SDL_GetWindowSize(window, &window_width, &window_height);
+    m_drawable_area_width = static_cast<u32>(window_width);
+    m_drawable_area_height = static_cast<u32>(window_height);
 
     {
         // Initially start out with the window as our viewport. This will most likely get
@@ -391,57 +396,151 @@ void Renderer::resize_swapchain(u32 w, u32 h)
 
         m_d2d_rt->SetAntialiasMode(m_d2d_aa_mode);
     }
+
+    // Publish the new viewport texture for the main thread's UI. The generation bump comes last (release), so a main thread
+    // that reads the new generation (acquire) also sees the new texture. A UI built against an older generation is not
+    // rendered (see GraphicsThread::render): its draw data may still point at the texture released above.
+    m_published_output_srv.store(m_ri->get_raw_srv(m_non_msaa_output_srv), std::memory_order_relaxed);
+    m_target_generation.fetch_add(1, std::memory_order_release);
 }
 
-void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
+MaterialInstance const* Renderer::InstanceState::get_material(Model const* model, u32 idx) const
+{
+    if (idx < material_overrides.size() && material_overrides[idx])
+    {
+        return material_overrides[idx].get();
+    }
+    return model->get_material(idx);
+}
+
+void Renderer::update_instance_states(RenderFrame const& frame)
+{
+    JONO_EVENT();
+
+    RenderFrame::Instances const& instances = frame.instances;
+    m_frame_instance_states.assign(instances.size(), nullptr);
+
+    for (u32 i = 0; i < instances.size(); ++i)
+    {
+        ModelHandle const* model_handle = instances.models[i];
+        InstanceState& state = m_instance_states[instances.object_ids[i]];
+        state.last_seen_frame = frame.frame_index;
+
+        // Object ids are never reused, but be safe if an instance's model is ever swapped in place
+        if (state.model != model_handle)
+        {
+            state = InstanceState{};
+            state.model = model_handle;
+            state.last_seen_frame = frame.frame_index;
+        }
+
+        if (!model_handle || !model_handle->is_loaded())
+        {
+            continue;
+        }
+
+        Model const* model = model_handle->get();
+        if (!state.is_finalised)
+        {
+            // Once per instance, after its model finished loading
+            state.material_overrides.resize(model->get_material_count());
+            for (u32 m = 0; m < model->get_material_count(); ++m)
+            {
+                model->get_material(m)->update();
+            }
+            state.material_params_version = 0;
+            state.is_finalised = true;
+        }
+
+        // Apply parameter overrides to the renderer's own material instances when they changed on the main thread
+        u32 const params_version = instances.material_params_versions[i];
+        if (params_version != state.material_params_version)
+        {
+            for (MaterialParamOverride const& param : instances.material_params[i])
+            {
+                if (param.material_index >= state.material_overrides.size())
+                {
+                    continue;
+                }
+
+                std::shared_ptr<MaterialInstance>& material = state.material_overrides[param.material_index];
+                if (!material)
+                {
+                    material = std::make_shared<MaterialInstance>();
+                    material->bind(model->get_material(param.material_index));
+                }
+
+                // An unknown name would crash MaterialInstance::update (it dereferences the lookup)
+                if (!material->find_parameter(Identifier64(param.parameter)))
+                {
+                    continue;
+                }
+
+                if (param.component_count == 1)
+                {
+                    material->set_param_float(Identifier64(param.parameter), param.value.x);
+                }
+                else
+                {
+                    material->set_param_float3(Identifier64(param.parameter), param.value.xyz);
+                }
+            }
+
+            for (std::shared_ptr<MaterialInstance> const& material : state.material_overrides)
+            {
+                if (material)
+                {
+                    material->update();
+                }
+            }
+            state.material_params_version = params_version;
+        }
+
+        m_frame_instance_states[i] = &state;
+    }
+
+    // Drop the state of instances that left the world. Their models may already be released, so don't touch them.
+    std::erase_if(m_instance_states, [&frame](auto const& entry)
+        { return entry.second.last_seen_frame != frame.frame_index; });
+}
+
+void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
 {
     JONO_EVENT();
     GPU_SCOPED_EVENT(&ctx, "PreRender");
 
     // Update the debug buffers
     {
-        extern int g_debug_mode;
         DebugCB* debug_data = static_cast<DebugCB*>(m_cb_debug->map(ctx));
-        debug_data->visualize_mode = g_debug_mode;
+        debug_data->visualize_mode = frame.debug.debug_mode;
         m_cb_debug->unmap(ctx);
     }
 
     // Update the cameras
-    for (auto& cam : world.get_cameras())
+    for (RenderWorldCamera& cam : frame.cameras)
     {
         // Update our view camera to properly match the viewport aspect
-        cam->set_aspect(static_cast<f32>(m_viewport_width) / static_cast<f32>(m_viewport_height));
-        cam->update();
+        cam.set_aspect(static_cast<f32>(m_viewport_width) / static_cast<f32>(m_viewport_height));
+        cam.update();
     }
 
-    // Update all the render world instances
-    for (std::shared_ptr<RenderWorldInstance> const& inst : world.get_instances())
-    {
-        // Finalise a render instance after it's done loading
-        if (inst->m_model && inst->m_model->is_loaded() && !inst->is_finalised())
-        {
-            inst->finalise();
-        }
-
-        // Update all material instances and other dynamic data
-        inst->update();
-    }
-
+    // Finalise newly loaded instances and apply material overrides
+    update_instance_states(frame);
 
     // Skip if no cameras are present yet.
-    bool has_cameras = world.get_cameras().size() > 0;
+    bool has_cameras = frame.cameras.size() > 0;
     if (!has_cameras)
         return;
 
     // Update directional light frustums, NEEDS to happen before visibility
-    std::shared_ptr<RenderWorldLight> directional_light = nullptr;
+    RenderWorldLight* directional_light = nullptr;
     {
         // Retrieve the first directional light in the render world
-        auto it = std::find_if(world.get_lights().begin(), world.get_lights().end(), [](auto const& light)
-            { return light->is_directional() && light->get_casts_shadow(); });
-        if (it != world.get_lights().end())
+        auto it = std::find_if(frame.lights.begin(), frame.lights.end(), [](RenderWorldLight const& light)
+            { return light.is_directional() && light.get_casts_shadow(); });
+        if (it != frame.lights.end())
         {
-            directional_light = *it;
+            directional_light = &*it;
         }
 
         if (directional_light && directional_light->get_casts_shadow())
@@ -449,10 +548,10 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
             float4x4 light_space = directional_light->get_view();
             float3 direction = hlslpp::normalize(directional_light->get_view_direction().xyz);
 
-            std::vector<CascadeInfo> matrices;
+            std::array<CascadeInfo, MAX_CASCADES> matrices{};
             for (u32 i = 0; i < MAX_CASCADES; ++i)
             {
-                Math::Frustum box_light = get_cascade_frustum(world.get_camera(0), i, MAX_CASCADES);
+                Math::Frustum box_light = get_cascade_frustum(frame.cameras[0], i, MAX_CASCADES);
 
                 // Transform to light view space
                 box_light.transform(light_space);
@@ -486,7 +585,7 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
                 float4x4 new_projection = float4x4::orthographic(hlslpp::projection(hlslpp::frustum(-box.Extents.x, box.Extents.x, -box.Extents.y, box.Extents.y, 0.0f, z_pullback + z_range * 0.5f), hlslpp::zclip::zero));
                 float4x4 new_view = float4x4::look_at(new_center, center, float3{ 0.0f, 1.0f, 0.0f });
 
-                matrices.push_back({ center, new_view, new_projection, hlslpp::mul(new_view, new_projection) });
+                matrices[i] = { center, new_view, new_projection, hlslpp::mul(new_view, new_projection) };
             }
 
             directional_light->update_cascades(matrices);
@@ -498,16 +597,17 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
         JONO_EVENT("Visibility");
         m_visibility->reset();
 
-        for (std::shared_ptr<RenderWorldInstance> const& inst : world.get_instances())
+        for (u32 i = 0; i < frame.instances.size(); ++i)
         {
-            if (inst->is_ready())
+            if (m_frame_instance_states[i])
             {
-                m_visibility->add_instance(inst.get());
+                m_visibility->add_instance(i);
             }
         }
 
         VisibilityParams params{};
-        params.frustum[*VisibilityFrustum::Main] = get_frustum_world(world, 0);
+        params.force_all_visible = frame.debug.force_all_visible;
+        params.frustum[*VisibilityFrustum::Main] = get_frustum_world(frame, 0);
 
         if (directional_light && directional_light->get_casts_shadow())
         {
@@ -516,7 +616,7 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
                 params.frustum[*VisibilityFrustum::CSM0 + i] = Math::Frustum::from_vp(directional_light->get_cascade(i).vp);
             }
         }
-        m_visibility->run(params);
+        m_visibility->run(frame, params);
     }
 
     // Light culling step is scheduled here.
@@ -530,21 +630,21 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
         ProcessedLight* light_data = static_cast<ProcessedLight*>(access.get_ptr());
         u32 n_lights = 0;
         u32 n_directional_lights = 0;
-        for (std::shared_ptr<RenderWorldLight> const& light : world.get_lights())
+        for (RenderWorldLight const& light : frame.lights)
         {
-            if (!light->is_directional())
+            if (!light.is_directional())
             {
                 ProcessedLight& data = *light_data;
                 data = {};
-                data.position = light->get_position();
-                data.direction = Shaders::float3(hlslpp::normalize(light->get_view_direction().xyz));
-                data.range = light->get_range();
-                data.color = light->get_colour();
-                data.cone = hlslpp::cos(float1(light->get_cone_angle()));
-                data.outer_cone = hlslpp::cos(float1(light->get_outer_cone_angle()));
+                data.position = light.get_position();
+                data.direction = Shaders::float3(hlslpp::normalize(light.get_view_direction().xyz));
+                data.range = light.get_range();
+                data.color = light.get_colour();
+                data.cone = hlslpp::cos(float1(light.get_cone_angle()));
+                data.outer_cone = hlslpp::cos(float1(light.get_outer_cone_angle()));
 
                 using LightType = RenderWorldLight::LightType;
-                switch (light->get_type())
+                switch (light.get_type())
                 {
                     case LightType::Point:
                         data.flags |= LIGHT_TYPE_POINT;
@@ -569,8 +669,8 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
     // 2. F+ GPU Tiled culling
     {
         constexpr u32 c_tile_res = FPLUS_TILE_RES;
-        f32 width = GameEngine::instance()->get_window_size().x;
-        f32 height = GameEngine::instance()->get_window_size().y;
+        f32 width = static_cast<f32>(frame.window_size.x);
+        f32 height = static_cast<f32>(frame.window_size.y);
 
         u32 tiles_x = static_cast<u32>(ceilf(width / c_tile_res));
         u32 tiles_y = static_cast<u32>(ceilf(height / c_tile_res));
@@ -600,7 +700,7 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
             m_fplus_cb = ConstantBuffer::create(get_ri(), sizeof(FPlusCB), true, BufferUsage::Dynamic);
         }
 
-        std::shared_ptr<RenderWorldCamera> camera = world.get_camera(0);
+        RenderWorldCamera const* camera = &frame.cameras[0];
 
         // Update CB
         {
@@ -635,14 +735,19 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
     }
 }
 
-void Renderer::draw_view(RenderContext& ctx, RenderWorld const& world, RenderPass pass)
+void Renderer::draw_view(RenderContext& ctx, RenderFrame const& frame, RenderPass pass)
 {
     GPU_SCOPED_EVENT(&ctx, "Renderer::render_view");
 
     // Setup global constant buffer
-    std::shared_ptr<RenderWorldCamera> camera = world.get_view_camera();
+    RenderWorldCamera const* camera = frame.get_view_camera();
+    if (!camera)
+    {
+        return;
+    }
 
     ViewParams params{};
+    params.debug_mode = m_debug_mode;
     params.proj = camera->get_proj();
     params.view = camera->get_view();
     params.view_position = camera->get_position();
@@ -658,10 +763,10 @@ void Renderer::draw_view(RenderContext& ctx, RenderWorld const& world, RenderPas
     params.viewport.min_z = 0.0f;
     params.viewport.max_z = 1.0f;
 
-    draw_world(ctx, world, params);
+    draw_world(ctx, frame, params);
 }
 
-void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewParams const& params)
+void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewParams const& params)
 {
     std::string pass_name = render_pass_to_string(params.pass);
     GPU_SCOPED_EVENT(&ctx, pass_name.c_str());
@@ -724,31 +829,29 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
     global->num_tiles_x = m_num_tiles_x;
 
     // Process all the lights
-    RenderWorld::LightCollection const& lights = world.get_lights();
     u32 dir_light_idx = 0;
-    for (u32 i = 0; i < lights.size(); ++i)
+    for (RenderWorldLight const& light : frame.lights)
     {
-        std::shared_ptr<RenderWorldLight> light = lights[i];
-        if (light->is_directional() && dir_light_idx < MAX_DIRECTIONAL_LIGHTS)
+        if (light.is_directional() && dir_light_idx < MAX_DIRECTIONAL_LIGHTS)
         {
             DirectionalLightInfo* info = global->lights + dir_light_idx++;
-            info->direction = float4(light->get_view_direction().xyz, 0.0f);
-            info->colour = float4(light->get_colour(), 1.0f);
+            info->direction = float4(light.get_view_direction().xyz, 0.0f);
+            info->colour = float4(light.get_colour(), 1.0f);
 
             // Each directional light could have N cascades so we need to store orthographic projects for each light
             info->light_space = float4x4::identity();
 
-            if (g_enable_shadow_rendering)
+            if (m_shadows_enabled)
             {
                 info->num_cascades = MAX_CASCADES;
                 for (int j = 0; j < MAX_CASCADES; ++j)
                 {
-                    f32 n = world.get_camera(0)->get_near();
-                    f32 f = world.get_camera(0)->get_far();
+                    f32 n = frame.cameras[0].get_near();
+                    f32 f = frame.cameras[0].get_far();
 
                     f32 z1 = n * pow(f / n, static_cast<f32>(j + 1) / static_cast<f32>(MAX_CASCADES));
                     info->cascade_distance[j] = float4(z1);
-                    info->cascade[j] = light->get_cascade(j).vp;
+                    info->cascade[j] = light.get_cascade(j).vp;
                 }
             }
             else
@@ -776,36 +879,38 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
             frustum = static_cast<VisibilityFrustum>(*VisibilityFrustum::CSM0 + cascade_idx);
         }
 
-        std::vector<RenderWorldInstance*> const& instances = m_visibility->get_visible_instances(frustum);
+        std::vector<u32> const& instances = m_visibility->get_visible_instances(frustum);
         m_draw_calls.reserve(instances.size());
         m_draw_calls.clear();
 
         // #TODO: Pull this information from visible lists
-        for (RenderWorldInstance const* inst : instances)
+        for (u32 idx : instances)
         {
+            u32 const object_id = frame.instances.object_ids[idx];
+
             // Outline passes only draw the selected object
-            if (is_outline_pass(params.pass) && inst->m_object_id != m_outline_draw_object_id)
+            if (is_outline_pass(params.pass) && object_id != m_outline_draw_object_id)
             {
                 continue;
             }
 
             // If the instance is ready we can consider adding it to the draw list
-            if (inst->is_ready())
+            if (InstanceState const* state = m_frame_instance_states[idx])
             {
-                Model const* model = inst->m_model->get();
+                Model const* model = frame.instances.models[idx]->get();
                 for (Mesh const& mesh : model->get_meshes())
                 {
                     DrawCall dc{};
-                    dc.transform = inst->m_transform;
+                    dc.transform = frame.instances.transforms[idx];
                     dc.index_buffer = model->get_index_buffer();
                     dc.vertex_buffer = model->get_vertex_buffer();
                     dc.input_layout_flags = model->get_element_usages(mesh.material_index);
                     dc.input_layout = model->get_vertex_layout(mesh.material_index);
-                    dc.material = inst->get_material_instance(mesh.material_index);
+                    dc.material = state->get_material(model, mesh.material_index);
                     dc.first_index = mesh.first_index;
                     dc.first_vertex = mesh.first_vertex;
                     dc.index_count = mesh.index_count;
-                    dc.object_id = inst->m_object_id;
+                    dc.object_id = object_id;
 #ifdef _DEBUG
                     dc.model = model;
 #endif
@@ -820,8 +925,7 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
     ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
 
     // #TODO: Remove debug handling into a debug lighting system
-    extern int g_debug_mode;
-    if (g_debug_mode != 0)
+    if (params.debug_mode != 0)
     {
         GraphicsResourceHandle buffers[2] = {
             m_cb_global->get_buffer(),
@@ -926,14 +1030,23 @@ void Renderer::prepare_shadow_pass()
     }
 }
 
-void Renderer::begin_frame(RenderContext& ctx)
+void Renderer::begin_frame(RenderContext& ctx, RenderFrame const& frame)
 {
     JONO_EVENT();
 
     m_frame_stats = {};
+    m_current_frame = &frame;
 
-    GameEngine* engine = GameEngine::instance();
-    Viewport vp = Viewport{ 0.0f, 0.0f, engine->get_viewport_size().x, engine->get_viewport_size().y };
+    // Everything the passes need from the main thread comes from the frame, never from live engine state
+    m_viewport_pos = float2(static_cast<f32>(frame.viewport.x), static_cast<f32>(frame.viewport.y));
+    m_viewport_width = std::max(frame.viewport.width, 1u);
+    m_viewport_height = std::max(frame.viewport.height, 1u);
+    m_debug_mode = frame.debug.debug_mode;
+    m_shadows_enabled = frame.debug.enable_shadow_rendering;
+    m_cascades_enabled = frame.debug.enable_cascade;
+    m_outline_draw_width = frame.outline_width;
+
+    Viewport vp = Viewport{ 0.0f, 0.0f, static_cast<f32>(m_viewport_width), static_cast<f32>(m_viewport_height) };
 
     ctx.begin_frame();
     ctx.set_viewport(vp);
@@ -943,25 +1056,32 @@ void Renderer::begin_frame(RenderContext& ctx)
 void Renderer::end_frame(RenderContext& ctx)
 {
     UNREFERENCED_PARAMETER(ctx);
+
+    // Publish the stats for the debug UI on the main thread
+    m_published_draws.store(m_frame_stats.n_draws, std::memory_order_relaxed);
+    m_published_primitives.store(m_frame_stats.n_primitives, std::memory_order_relaxed);
+
+    // The frame is released after this (the main thread rebuilds its arena at the next sync)
+    m_current_frame = nullptr;
 }
 
-Math::Frustum Renderer::get_frustum_world(RenderWorld const& world, u32 cam) const
+Math::Frustum Renderer::get_frustum_world(RenderFrame const& frame, u32 cam) const
 {
-    std::shared_ptr<RenderWorldCamera> camera = world.get_camera(cam);
-    return Math::Frustum::from_vp(camera->get_vp());
+    ASSERT(cam < frame.cameras.size());
+    return Math::Frustum::from_vp(frame.cameras[cam].get_vp());
 }
 
-Math::Frustum Renderer::get_cascade_frustum(std::shared_ptr<RenderWorldCamera> const& camera, u32 cascade, u32 num_cascades) const
+Math::Frustum Renderer::get_cascade_frustum(RenderWorldCamera const& camera, u32 cascade, u32 num_cascades) const
 {
-    f32 n = camera->get_near();
-    f32 f = camera->get_far();
+    f32 n = camera.get_near();
+    f32 f = camera.get_far();
 
     f32 z0 = n * pow(f / n, static_cast<f32>(cascade) / static_cast<f32>(num_cascades));
     f32 z1 = n * pow(f / n, static_cast<f32>(cascade + 1) / static_cast<f32>(num_cascades));
 
-    Math::Frustum frustum = Math::Frustum::from_fov(z0, z1, camera->get_horizontal_fov(), camera->get_vertical_fov());
+    Math::Frustum frustum = Math::Frustum::from_fov(z0, z1, camera.get_horizontal_fov(), camera.get_vertical_fov());
 
-    float4x4 view = camera->get_view();
+    float4x4 view = camera.get_view();
     frustum.transform(hlslpp::inverse(view));
     return frustum;
 }
@@ -975,7 +1095,7 @@ void Renderer::setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vert
     if (params.pass == RenderPass::Opaque)
     {
         GraphicsResourceHandle views[] = {
-            g_enable_shadow_rendering ? m_shadow_map_srv : GraphicsResourceHandle::invalid(),
+            m_shadows_enabled ? m_shadow_map_srv : GraphicsResourceHandle::invalid(),
             m_output_depth_srv_copy,
             m_cubemap_srv,
             m_light_buffer->get_srv(),
@@ -1021,23 +1141,24 @@ void Renderer::render_post_postdebug(RenderContext& ctx)
     GPU_SCOPED_EVENT(&ctx, "Post:PostDebug");
 }
 
-void Renderer::draw_shadow_pass(RenderContext& ctx, RenderWorld const& world)
+void Renderer::draw_shadow_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "Shadows");
 
     prepare_shadow_pass();
 
-    std::shared_ptr<RenderWorldLight> light = nullptr;
+    RenderWorldLight const* light = nullptr;
 
     // Retrieve the first directional light in the render world
-    auto it = std::find_if(world.get_lights().begin(), world.get_lights().end(), [](auto const& l)
-        { return l->is_directional() && l->get_casts_shadow(); });
-    if (it != world.get_lights().end())
+    auto it = std::find_if(frame.lights.begin(), frame.lights.end(), [](RenderWorldLight const& l)
+        { return l.is_directional() && l.get_casts_shadow(); });
+    if (it != frame.lights.end())
     {
-        light = *it;
+        light = &*it;
     }
 
-    if (!light)
+    // Cascades are fitted to camera 0 in pre_render, which skips them without cameras
+    if (!light || frame.cameras.empty())
     {
         return;
     }
@@ -1048,7 +1169,7 @@ void Renderer::draw_shadow_pass(RenderContext& ctx, RenderWorld const& world)
         float3 position = light->get_position().xyz;
 
         // Render out the cascades shadow map for the directional light
-        bool render_cascade[4] = { g_enable_csm0, g_enable_csm1, g_enable_csm2, g_enable_csm3 };
+        std::array<bool, MAX_CASCADES> const& render_cascade = m_cascades_enabled;
         for (u32 i = 0; i < MAX_CASCADES; ++i)
         {
             GPU_SCOPED_EVENT(&ctx, fmt::format("Cascade {}", i).c_str());
@@ -1069,21 +1190,22 @@ void Renderer::draw_shadow_pass(RenderContext& ctx, RenderWorld const& world)
             params.view_direction = direction;
             params.pass = static_cast<RenderPass>(static_cast<u32>(RenderPass::ShadowCSM0) + i);
             params.viewport = Viewport(0.0f, 0.0f, 2048.0f, 2048.0f);
-            draw_world(ctx, world, params);
+            params.debug_mode = m_debug_mode;
+            draw_world(ctx, frame, params);
         }
     }
 }
 
-void Renderer::draw_z_pre_pass(RenderContext& ctx, RenderWorld const& world)
+void Renderer::draw_z_pre_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "zprepass");
 
     ctx.set_target(GraphicsResourceHandle::invalid(), m_output_dsv);
 
-    draw_view(ctx, world, RenderPass::ZPrePass);
+    draw_view(ctx, frame, RenderPass::ZPrePass);
 }
 
-void Renderer::draw_opaque_pass(RenderContext& ctx, RenderWorld const& world)
+void Renderer::draw_opaque_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "opaque");
 
@@ -1091,10 +1213,10 @@ void Renderer::draw_opaque_pass(RenderContext& ctx, RenderWorld const& world)
     copy_depth(ctx);
 
     ctx.set_target(m_output_texture.get_rtv(), m_output_dsv);
-    draw_view(ctx, world, RenderPass::Opaque);
+    draw_view(ctx, frame, RenderPass::Opaque);
 }
 
-void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shared_ptr<OverlayManager> const& overlays, bool do_imgui)
+void Renderer::draw_post(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "Post");
 
@@ -1125,10 +1247,10 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
 
     float4x4 view = float4x4::identity();
     float4x4 proj = float4x4::identity();
-    if (world.get_view_camera())
+    if (RenderWorldCamera const* camera = frame.get_view_camera())
     {
-        view = world.get_view_camera()->get_view();
-        proj = world.get_view_camera()->get_proj();
+        view = camera->get_view();
+        proj = camera->get_proj();
     }
 
     using namespace DirectX;
@@ -1140,10 +1262,13 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
     m_common_effect->SetProjection(xm_proj);
     m_common_effect->Apply(device_ctx);
 
-    if (overlays)
+    if (!frame.overlays.empty())
     {
         GPU_SCOPED_EVENT(&ctx, "Post:RenderOverlays");
-        overlays->render_3d(ctx);
+        for (IOverlay* overlay : frame.overlays)
+        {
+            overlay->render_3d(ctx);
+        }
     }
 
     // The DirectXTK effect above bound its shaders, input layout and rasterizer state directly on the
@@ -1186,13 +1311,12 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
     ctx.set_viewport(vp);
 
     // Render main viewport ImGui
-    if (do_imgui)
+    if (frame.imgui_draw_data)
     {
         GPU_SCOPED_EVENT(&ctx, "ImGui");
 
         ctx.set_target(m_swapchain_rtv, GraphicsResourceHandle::invalid());
-        ImDrawData* imgui_data = &get_global_context()->m_graphics_thread->m_frame_data.draw_data;
-        ImGui_ImplDX11_RenderDrawData(imgui_data);
+        ImGui_ImplDX11_RenderDrawData(frame.imgui_draw_data);
     }
 }
 
@@ -1266,7 +1390,7 @@ void Renderer::poll_pick_readbacks(RenderContext& ctx)
     }
 }
 
-void Renderer::draw_object_id_pass(RenderContext& ctx, RenderWorld const& world)
+void Renderer::draw_object_id_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     JONO_EVENT();
 
@@ -1286,8 +1410,7 @@ void Renderer::draw_object_id_pass(RenderContext& ctx, RenderWorld const& world)
     }
 
     // Outside the rendered area or nothing to render with: answer "nothing" so the editor is not left waiting.
-    if (world.get_cameras().empty() || request->x >= m_viewport_width || request->y >= m_viewport_height
-        || request->x >= m_drawable_area_width || request->y >= m_drawable_area_height)
+    if (!frame.get_view_camera() || request->x >= m_viewport_width || request->y >= m_viewport_height || request->x >= m_drawable_area_width || request->y >= m_drawable_area_height)
     {
         std::lock_guard lock{ m_pick_cs };
         m_pick_result = PickResult{ request->request_id, RenderWorldInstance::c_invalid_object_id };
@@ -1318,7 +1441,7 @@ void Renderer::draw_object_id_pass(RenderContext& ctx, RenderWorld const& world)
     // a scissor rect around the cursor would be a cheap follow-up.
     ctx.set_target(m_object_id_rtv, m_object_id_dsv);
     ctx.clear_targets(m_object_id_rtv, m_object_id_dsv, float4(0.0f, 0.0f, 0.0f, 0.0f), D3D11_CLEAR_DEPTH, 1.0f, 0);
-    draw_view(ctx, world, RenderPass::ObjectId);
+    draw_view(ctx, frame, RenderPass::ObjectId);
     ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
 
     // Copy only the texel under the cursor; 4 bytes cross to the CPU.
@@ -1396,10 +1519,10 @@ void Renderer::update_outline_cb(RenderContext& ctx, u32 jump_step)
 {
     OutlineCB* cb = static_cast<OutlineCB*>(m_cb_outline->map(ctx));
     // The targets are drawable-sized; only the viewport part of them is rendered
-    cb->viewport_width = std::min(m_viewport_width, m_drawable_area_width);
-    cb->viewport_height = std::min(m_viewport_height, m_drawable_area_height);
+    cb->viewport_width = std::min(m_viewport_width, get_drawable_width());
+    cb->viewport_height = std::min(m_viewport_height, get_drawable_height());
     cb->jump_step = jump_step;
-    cb->width = m_outline_width;
+    cb->width = m_outline_draw_width;
     cb->visible_colour = m_outline_visible_colour;
     cb->occluded_colour = m_outline_occluded_colour;
     m_cb_outline->unmap(ctx);
@@ -1422,13 +1545,13 @@ void Renderer::draw_fullscreen_pass(RenderContext& ctx, std::shared_ptr<Shader> 
     ctx.draw(3, 0);
 }
 
-void Renderer::draw_outline_mask_pass(RenderContext& ctx, RenderWorld const& world)
+void Renderer::draw_outline_mask_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     JONO_EVENT();
 
     m_outline_ready = false;
-    m_outline_draw_object_id = get_selected_object_id();
-    if (m_outline_draw_object_id == RenderWorldInstance::c_invalid_object_id || !m_outline_mask_rtv || world.get_cameras().empty())
+    m_outline_draw_object_id = frame.selected_object_id;
+    if (m_outline_draw_object_id == RenderWorldInstance::c_invalid_object_id || !m_outline_mask_rtv || !frame.get_view_camera())
     {
         return;
     }
@@ -1449,8 +1572,8 @@ void Renderer::draw_outline_mask_pass(RenderContext& ctx, RenderWorld const& wor
         GPU_SCOPED_EVENT(&ctx, "Mask");
         ctx.set_target(m_outline_mask_rtv, m_output_dsv);
         ctx.clear_render_target(m_outline_mask_rtv, float4(0.0f, 0.0f, 0.0f, 0.0f));
-        draw_view(ctx, world, RenderPass::OutlineCoverage);
-        draw_view(ctx, world, RenderPass::OutlineVisible);
+        draw_view(ctx, frame, RenderPass::OutlineCoverage);
+        draw_view(ctx, frame, RenderPass::OutlineVisible);
         ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
 
         if (m_msaa != MSAAMode::Off)
@@ -1472,7 +1595,7 @@ void Renderer::draw_outline_mask_pass(RenderContext& ctx, RenderWorld const& wor
 
         // Steps first, first/2, ..., 1 reach up to 2 * first - 1 pixels. The composite needs width + 1
         // (1 pixel soft edge), so first = bit_ceil(width + 2) / 2.
-        u32 const width_px = static_cast<u32>(std::ceil(std::max(m_outline_width, 0.0f)));
+        u32 const width_px = static_cast<u32>(std::ceil(std::max(m_outline_draw_width, 0.0f)));
         u32 src = 0;
         for (u32 step = std::bit_ceil(width_px + 2) / 2; step > 0; step /= 2)
         {

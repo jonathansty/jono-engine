@@ -3,6 +3,7 @@
 
 #include "GameEngine.h"
 #include "graphics/Renderer.h"
+#include "graphics/RenderFrame.h"
 #include "graphics/ShaderCache.h"
 #include "Debug.h"
 
@@ -26,6 +27,13 @@ void RendererDebugTool::render_overlay()
 
 void RendererDebugTool::render_3d(RenderContext& ctx)
 {
+    RenderFrame const* frame_ptr = m_renderer->get_current_frame();
+    if (!frame_ptr)
+    {
+        return;
+    }
+    RenderFrame const& frame = *frame_ptr;
+
     if (!m_batch)
     {
         m_batch = std::make_shared<DirectX::PrimitiveBatch<DirectX::VertexPositionColor>>(ctx.m_context);
@@ -54,8 +62,6 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
     Debug::draw_ray(m_batch.get(), float4(0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), true, float4(0.0f, 1.0f, 0.0f, 1.0f));
     Debug::draw_ray(m_batch.get(), float4(0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), true, float4(0.0f, 0.0f, 1.0f, 1.0f));
 
-    RenderWorld const& world = get_global_context()->m_graphics_thread->m_frame_data.render_world;
-
     // Visualize camera frustums
     {
         std::vector<float4> colors = {
@@ -66,11 +72,11 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
             float4(1.0f, 1.0f, 0.0f, 1.0f),
             float4(0.0f, 1.0f, 1.0f, 1.0f)
         };
-        for (u32 i = 0; i < world.get_cameras().size(); ++i)
+        for (u32 i = 0; i < frame.cameras.size(); ++i)
         {
-            if (world.get_view_camera() != world.get_camera(i))
+            if (i != frame.active_camera)
             {
-                Math::Frustum frustum = m_renderer->get_frustum_world(world, i);
+                Math::Frustum frustum = m_renderer->get_frustum_world(frame, i);
                 float4 color = colors[i % colors.size()];
                 Debug::draw_frustum(m_batch.get(), frustum.m_corners, color);
 
@@ -83,9 +89,9 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
         }
     }
 
-    if (m_show_shadow_debug)
+    if (frame.debug.show_shadow_debug && !frame.cameras.empty())
     {
-        if (world.get_camera(0) != world.get_view_camera())
+        if (frame.active_camera != 0)
         {
             std::vector<float4> colors = {
                 float4(1.0f, 0.0f, 0.0f, 1.0f),
@@ -98,7 +104,7 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
             u32 num_cascades = MAX_CASCADES;
             for (u32 i = 0; i < num_cascades; ++i)
             {
-                Math::Frustum frustum = m_renderer->get_cascade_frustum(world.get_camera(0), i, num_cascades);
+                Math::Frustum frustum = m_renderer->get_cascade_frustum(frame.cameras[0], i, num_cascades);
                 Debug::draw_frustum(m_batch.get(), frustum.m_corners, colors[i % colors.size()]);
 
                 // Find the world space min/ max for each cascade
@@ -122,7 +128,7 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
                 Debug::draw(m_batch.get(), box, xm_color);
 
                 {
-                    auto camera = world.get_camera(0);
+                    RenderWorldCamera const* camera = &frame.cameras[0];
                     f32 n = camera->get_near();
                     f32 f = camera->get_far();
 
@@ -142,12 +148,13 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
             }
         }
 
-        if (RenderWorldLightRef const& light = world.get_light(0); light != nullptr)
+        if (!frame.lights.empty())
         {
+            RenderWorldLight const* light = &frame.lights[0];
             static const float4 c_basic_cascade = float4(1.0f, 1.0f, 0.0f, 1.0f);
 
             static u32 s_visualize_cascade = 0;
-            if (g_enable_shadow_rendering)
+            if (frame.debug.enable_shadow_rendering)
             {
                 CascadeInfo const& info = light->get_cascade(s_visualize_cascade);
                 Math::Frustum f = Math::Frustum::from_vp(info.vp);
@@ -213,19 +220,13 @@ void RendererDebugTool::render_debug_tool()
         ImGui::Checkbox("Enable Shadow Debug", &m_show_shadow_debug);
         ImGui::Checkbox("Force All Visible", &s_force_all_visible);
 
+        // Main thread: only touches the RenderWorld, the renderer sees the change in the next RenderFrame
         if (ImGui::Button("Toggle Debug Cam"))
         {
-            if (m_renderer->m_active_cam == 0)
-            {
-                m_renderer->m_active_cam = 1;
-            }
-            else
-            {
-                m_renderer->m_active_cam = 0;
-            }
+            m_active_cam = (m_active_cam == 0) ? 1 : 0;
 
             auto world = GameEngine::instance()->get_render_world();
-            if (m_renderer->m_active_cam >= world->get_cameras().size())
+            if (m_active_cam >= world->get_cameras().size())
             {
                 std::shared_ptr<RenderWorldCamera> cam = world->create_camera();
 
@@ -234,10 +235,10 @@ void RendererDebugTool::render_debug_tool()
                 RenderWorldCamera& out = *cam;
                 out = ref;
             }
-            world->set_active_camera(m_renderer->m_active_cam);
+            world->set_active_camera(m_active_cam);
         }
 
-        ImGui::Text("Active Camera: %d", m_renderer->m_active_cam);
+        ImGui::Text("Active Camera: %d", m_active_cam);
         ImGui::Text("Draws: %d", m_renderer->get_stats().n_draws);
         ImGui::Text("Primitives: %d", m_renderer->get_stats().n_primitives);
 

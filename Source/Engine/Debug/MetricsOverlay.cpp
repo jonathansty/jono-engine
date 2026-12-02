@@ -28,6 +28,9 @@ void MetricsOverlay::render_overlay()
 
         ImGui::Begin(c_name.c_str(), &m_is_open);
 
+        // Snapshot: the graphics thread keeps adding samples while the UI is built
+        Timers const times = get_timers();
+
         bool enable_vsync = GameEngine::instance()->get_vsync_enabled();
         if (ImGui::Checkbox("Enable VSync", &enable_vsync))
         {
@@ -38,7 +41,7 @@ void MetricsOverlay::render_overlay()
         s32 target = enable_limiter ? s32(1.0 / engine->m_engine_cfg.max_frametime) : 0;
         if (ImGui::Checkbox("Enable Frame Limiter", &enable_limiter))
         {
-            engine->m_engine_cfg.max_frametime = m_times[Timer::FrameTime] * 0.001;
+            engine->m_engine_cfg.max_frametime = times[Timer::FrameTime].average() * 0.001;
             if (!enable_limiter)
             {
                 engine->m_engine_cfg.max_frametime = 0.0f;
@@ -52,7 +55,7 @@ void MetricsOverlay::render_overlay()
             engine->m_engine_cfg.max_frametime = 1.0 / (f64)target;
         }
 
-        f64 fps = 1.0 / (m_times[Timer::FrameTime] * 0.001);
+        f64 fps = 1.0 / (times[Timer::FrameTime].average() * 0.001);
         ImGui::Text("FPS: %d", int(fps));
 
         if (ImGui::CollapsingHeader("Memory", ImGuiTreeNodeFlags_DefaultOpen))
@@ -76,12 +79,12 @@ void MetricsOverlay::render_overlay()
 
         if (ImGui::CollapsingHeader("Timers", ImGuiTreeNodeFlags_DefaultOpen))
         {
-            ImGui::Text("FrameTime:  %.4f ms", m_times[Timer::FrameTime].last());
-            ImGui::Text("GameUpdate: %.4f ms", m_times[Timer::GameUpdateCPU].last());
-            ImGui::Text("EventProcessing:  %.4f ms", m_times[Timer::EventHandlingCPU].last());
-            ImGui::Text("RenderCPU:  %.4f ms", m_times[Timer::RenderCPU].last());
-            ImGui::Text("RenderGPU:  %.4f ms", m_times[Timer::RenderGPU].last());
-            ImGui::Text("PresentCPU:  %.4f ms", m_times[Timer::PresentCPU].last());
+            ImGui::Text("FrameTime:  %.4f ms", times[Timer::FrameTime].last());
+            ImGui::Text("GameUpdate: %.4f ms", times[Timer::GameUpdateCPU].last());
+            ImGui::Text("EventProcessing:  %.4f ms", times[Timer::EventHandlingCPU].last());
+            ImGui::Text("RenderCPU:  %.4f ms", times[Timer::RenderCPU].last());
+            ImGui::Text("RenderGPU:  %.4f ms", times[Timer::RenderGPU].last());
+            ImGui::Text("PresentCPU:  %.4f ms", times[Timer::PresentCPU].last());
         }
 
         ImGui::End();
@@ -91,7 +94,20 @@ void MetricsOverlay::render_overlay()
 void MetricsOverlay::update_timer(Timer timer, f64 time)
 {
     assert(timer >= 0 && timer < Timer::Num);
+    std::lock_guard lock{ m_times_cs };
     m_times[timer].add_sample(time);
+}
+
+f64 MetricsOverlay::get_timer_ms(Timer timer) const
+{
+    std::lock_guard lock{ m_times_cs };
+    return m_times[timer].average();
+}
+
+MetricsOverlay::Timers MetricsOverlay::get_timers() const
+{
+    std::lock_guard lock{ m_times_cs };
+    return m_times;
 }
 
 std::string const MetricsOverlay::c_name = "Metrics";

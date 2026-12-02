@@ -1,6 +1,9 @@
 #pragma once
 #include "Debug/OverlayManager.h"
 
+#include <array>
+#include <mutex>
+
 template <int ValueCount>
 class RunningAverage
 {
@@ -67,11 +70,17 @@ public:
         Num
     };
 
+    // Thread safe: the graphics thread reports the render/present timers while the main thread draws the overlay
     void update_timer(Timer timer, f64 time);
-    f64 get_timer_ms(Timer timer) const { return m_times[timer].average(); }
+    f64 get_timer_ms(Timer timer) const;
 
 private:
+    using Timers = std::array<RunningAverage<30>, Timer::Num>;
+
+    Timers get_timers() const;
+
     static std::string const c_name;
 
-    std::array<RunningAverage<30>, Timer::Num> m_times;
+    mutable std::mutex m_times_cs;
+    Timers m_times;
 };

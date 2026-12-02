@@ -261,6 +261,12 @@ private:
     u32 m_viewport_height = 0;
     float2 m_viewport_pos{};
 
+    // Object id of the editor selection (outline). Main thread; copied into each RenderFrame.
+    u32 m_selected_object_id = 0;
+
+    // Renderer::get_target_generation() at the start of this frame's UI. Main thread; copied into each RenderFrame.
+    u32 m_ui_target_generation = 0;
+
     // Imgui Window IDs
     ImGuiID m_viewport_imgui_id{};
     ImGuiID m_dock_imgui_id{};

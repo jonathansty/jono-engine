@@ -7,6 +7,8 @@
 #include "GameEngine.h"
 #include "Debug/MetricsOverlay.h"
 #include "graphics/Renderer.h"
+#include "graphics/RendererDebug.h"
+#include "graphics/RenderFrame.h"
 #include "graphics/2DRenderContext.h"
 #include "graphics/ShaderCache.h"
 #include "graphics/Shader.h"
@@ -84,19 +86,28 @@ void GraphicsThread::sync()
         m_global_cb = ConstantBuffer::create(get_ri(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);
     }
 
-    // Setup the graphics thread parameters
+    // Called between acquiring m_signal_graphics_to_main and releasing m_signal_main_to_graphics: the graphics thread is
+    // idle, so the slot below (and everything the previous frame pointed at) is no longer in use.
     GlobalContext* context = get_global_context();
     GameEngine* engine = context->m_engine;
     ASSERT(std::this_thread::get_id() == GameEngine::s_main_thread_id);
 
-    m_frame_data.vsync_enabled = engine->m_vsync_enabled;
-    m_frame_data.recreate_swapchain = engine->m_recreate_swapchain_requested;
-    m_frame_data.render_world = *engine->get_render_world();
-    m_frame_data.engine_cfg = engine->m_engine_cfg;
-    m_frame_data.debug_physics_rendering = engine->m_debug_physics_rendering;
+    // Multi-viewport ImGui is not supported: ImGui::RenderPlatformWindowsDefault would have to run on the graphics
+    // thread against draw data and platform windows that the main thread rebuilds at the same time.
+    ASSERTMSG(!(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable), "ImGui multi-viewports are not supported with the graphics thread");
 
-    m_frame_data.viewport_size = uint2(static_cast<u32>(engine->get_viewport_size().x), static_cast<u32>(engine->get_viewport_size().y));
-    m_frame_data.window_size = uint2(static_cast<u32>(engine->get_window_size().x), static_cast<u32>(engine->get_window_size().y));
+    FrameSlot& slot = m_frame_slots[m_frame_index % c_frames_in_flight];
+
+    // The frame that last used this slot is done: drop what it kept alive, then take over everything removed from the
+    // world since the previous sync, because the previous frame may still have pointed at it.
+    slot.deferred_releases.clear();
+    engine->get_render_world()->take_pending_releases(slot.deferred_releases);
+
+    slot.arena.reset();
+    slot.frame = build_frame(slot);
+    ASSERTMSG(slot.frame, "Render frame arena is out of memory");
+    m_render_frame = slot.frame;
+    ++m_frame_index;
 
 #if FEATURE_2D
     if (engine->m_d2d_render_context.is_valid())
@@ -107,47 +118,192 @@ void GraphicsThread::sync()
         m_frame_data.render_2d_data.projection_matrix = engine->m_d2d_render_context->m_projection_matrix;
     }
 #endif
+}
 
-    // #TODO: Fix this hacky stuff.
-    // The reason it's hacky is because of multithreading. We copy main thread imgui commands so when we resize the swapchain
-    // we can no longer rely on those. For swapchain resizes we should somehow create a sync point before the main thread does a frame.
-    if (m_frame_data.recreate_swapchain)
+// FrameArena::reset() runs no destructors, so everything copied into a RenderFrame has to be trivially destructible
+static_assert(std::is_trivially_destructible_v<RenderFrame>);
+static_assert(std::is_trivially_destructible_v<RenderWorldCamera>);
+static_assert(std::is_trivially_destructible_v<RenderWorldLight>);
+static_assert(std::is_trivially_destructible_v<MaterialParamOverride>);
+
+RenderFrame* GraphicsThread::build_frame(FrameSlot& slot)
+{
+    JONO_EVENT();
+
+    GameEngine* engine = get_global_context()->m_engine;
+    Graphics::Renderer* renderer = engine->m_renderer.get();
+    RenderWorld& world = *engine->get_render_world();
+    FrameArena& arena = slot.arena;
+
+    RenderFrame* frame = arena.create<RenderFrame>();
+    if (!frame)
     {
-        Graphics::Renderer* renderer = get_global_context()->m_engine->m_renderer.get();
-        renderer->resize_swapchain(engine->m_window_width, engine->m_window_height);
-        m_frame_data.recreate_swapchain = false;
-        ImDrawData* gt_draw_data = &m_frame_data.draw_data;
-        gt_draw_data->Clear();
+        return nullptr;
     }
-    else
+
+    frame->frame_index = m_frame_index;
+    frame->use_d3d = engine->m_engine_cfg.use_d3d;
+    frame->use_d2d = engine->m_engine_cfg.use_d2d;
+    frame->vsync_enabled = engine->m_vsync_enabled;
+    frame->recreate_swapchain = engine->m_recreate_swapchain_requested;
+    frame->window_size = uint2(static_cast<u32>(engine->m_window_width), static_cast<u32>(engine->m_window_height));
+    frame->viewport = { engine->m_viewport_x, engine->m_viewport_y, engine->m_viewport_width, engine->m_viewport_height };
+    frame->selected_object_id = engine->m_selected_object_id;
+    frame->outline_width = renderer->get_outline_width();
+
+    extern int g_debug_mode;
+    frame->debug.debug_mode = g_debug_mode;
+    frame->debug.enable_shadow_rendering = Graphics::g_enable_shadow_rendering;
+    frame->debug.enable_cascade = { Graphics::g_enable_csm0, Graphics::g_enable_csm1, Graphics::g_enable_csm2, Graphics::g_enable_csm3 };
+    frame->debug.force_all_visible = Graphics::RendererDebugTool::s_force_all_visible;
+    frame->debug.show_shadow_debug = renderer->get_debug_tool()->get_show_shadow_debug();
+
     {
-        // Copy over ImDrawData for next frame
-        ImDrawData* draw_data = ImGui::GetDrawData();
-        ImDrawData* gt_draw_data = &m_frame_data.draw_data;
-        if (gt_draw_data->CmdLists != nullptr)
+        auto lock = world.lock_all();
+
+        // Instances
+        RenderWorld::InstanceCollection const& instances = world.get_instances();
+        size_t const count = instances.size();
+        RenderFrame::Instances& out = frame->instances;
+        out.object_ids = arena.alloc_array<u32>(count);
+        out.transforms = arena.alloc_array<float4x4>(count);
+        out.models = arena.alloc_array<ModelHandle const*>(count);
+        out.material_params_versions = arena.alloc_array<u32>(count);
+        out.material_params = arena.alloc_array<std::span<MaterialParamOverride const>>(count);
+        if (out.object_ids.size() != count || out.transforms.size() != count || out.models.size() != count || out.material_params_versions.size() != count || out.material_params.size() != count)
         {
-            for (int i = 0; i < gt_draw_data->CmdListsCount; i++)
-            {
-                delete gt_draw_data->CmdLists[i];
-            }
-            delete gt_draw_data->CmdLists;
-            gt_draw_data->CmdLists = nullptr;
+            return nullptr;
         }
-        gt_draw_data->Clear();
+
+        for (size_t i = 0; i < count; ++i)
         {
-            *gt_draw_data = *draw_data;
-            gt_draw_data->CmdLists = new ImDrawList*[draw_data->CmdListsCount];
-            for (int i = 0; i < draw_data->CmdListsCount; i++)
+            RenderWorldInstance const& inst = *instances[i];
+            out.object_ids[i] = inst.m_object_id;
+            out.transforms[i] = inst.m_transform;
+            out.models[i] = inst.m_model.get();
+            out.material_params_versions[i] = inst.get_material_params_version();
+
+            // Copied, not referenced: the main thread may change the instance's parameters while this frame renders
+            std::span<MaterialParamOverride const> params = inst.get_material_params();
+            std::span<MaterialParamOverride> params_copy = arena.alloc_array<MaterialParamOverride>(params.size());
+            if (params_copy.size() != params.size())
             {
-                gt_draw_data->CmdLists[i] = draw_data->CmdLists[i]->CloneOutput();
+                return nullptr;
+            }
+            std::copy(params.begin(), params.end(), params_copy.begin());
+            out.material_params[i] = params_copy;
+        }
+
+        // Cameras and lights are copied by value: the graphics thread updates them (aspect, cascades) for this frame only
+        RenderWorld::CameraCollection const& cameras = world.get_cameras();
+        if (!cameras.empty())
+        {
+            auto* camera_data = static_cast<RenderWorldCamera*>(arena.alloc(sizeof(RenderWorldCamera) * cameras.size(), alignof(RenderWorldCamera)));
+            if (!camera_data)
+            {
+                return nullptr;
+            }
+            for (size_t i = 0; i < cameras.size(); ++i)
+            {
+                new (camera_data + i) RenderWorldCamera(*cameras[i]);
+            }
+            frame->cameras = { camera_data, cameras.size() };
+        }
+        frame->active_camera = world.get_active_camera();
+
+        RenderWorld::LightCollection const& lights = world.get_lights();
+        if (!lights.empty())
+        {
+            auto* light_data = static_cast<RenderWorldLight*>(arena.alloc(sizeof(RenderWorldLight) * lights.size(), alignof(RenderWorldLight)));
+            if (!light_data)
+            {
+                return nullptr;
+            }
+            for (size_t i = 0; i < lights.size(); ++i)
+            {
+                new (light_data + i) RenderWorldLight(*lights[i]);
+            }
+            frame->lights = { light_data, lights.size() };
+        }
+    }
+
+    // Overlays open right now. With this snapshot the graphics thread never walks the overlay manager's map while the
+    // main thread registers or unregisters overlays.
+    if (frame->use_d3d && engine->m_overlay_manager)
+    {
+        std::vector<DebugOverlay*> const overlays = engine->m_overlay_manager->get_overlays();
+        size_t const open_count = std::count_if(overlays.begin(), overlays.end(), [](DebugOverlay const* overlay)
+            { return overlay->get_visible(); });
+        frame->overlays = arena.alloc_array<IOverlay*>(open_count);
+        size_t idx = 0;
+        for (DebugOverlay* overlay : overlays)
+        {
+            if (overlay->get_visible() && idx < frame->overlays.size())
+            {
+                frame->overlays[idx++] = overlay;
             }
         }
     }
+
+    // The swapchain itself is resized by the graphics thread at the start of this frame (see do_frame), as requested by
+    // frame->recreate_swapchain. This frame's UI was built against the old targets, so it is not rendered.
+    frame->ui_target_generation = engine->m_ui_target_generation;
+
+    release_imgui_draw_data(slot.draw_data);
+    if (!frame->recreate_swapchain && clone_imgui_draw_data(slot.draw_data))
+    {
+        frame->imgui_draw_data = &slot.draw_data;
+    }
+
+    return frame;
+}
+
+bool GraphicsThread::clone_imgui_draw_data(ImDrawData& dst)
+{
+    ImDrawData const* src = ImGui::GetDrawData();
+    if (!src || !src->Valid)
+    {
+        return false;
+    }
+
+    dst = *src;
+    dst.CmdLists = nullptr;
+    if (src->CmdListsCount > 0)
+    {
+        dst.CmdLists = new ImDrawList*[src->CmdListsCount];
+        for (int i = 0; i < src->CmdListsCount; ++i)
+        {
+            dst.CmdLists[i] = src->CmdLists[i]->CloneOutput();
+        }
+    }
+    return true;
+}
+
+void GraphicsThread::release_imgui_draw_data(ImDrawData& data)
+{
+    if (data.CmdLists)
+    {
+        for (int i = 0; i < data.CmdListsCount; ++i)
+        {
+            IM_DELETE(data.CmdLists[i]);
+        }
+        delete[] data.CmdLists;
+        data.CmdLists = nullptr;
+    }
+    data.Clear();
 }
 
 void GraphicsThread::do_cleanup()
 {
-    m_frame_data.render_world.clear();
+    for (FrameSlot& slot : m_frame_slots)
+    {
+        release_imgui_draw_data(slot.draw_data);
+        slot.deferred_releases.clear();
+        slot.frame = nullptr;
+        slot.arena.reset();
+    }
+    m_render_frame = nullptr;
+
     m_vertex_shader = nullptr;
     m_pixel_shader = nullptr;
     m_global_cb = nullptr;
@@ -160,21 +316,33 @@ void GraphicsThread::do_frame()
     GameEngine* engine = get_global_context()->m_engine;
     Graphics::Renderer* renderer = engine->m_renderer.get();
 
+    RenderFrame& frame = *m_render_frame;
+
+    // Swapchain resize requested by the main thread. Done here, on the thread that owns the device context and every
+    // window-sized target, before anything of this frame touches them.
+    if (frame.recreate_swapchain && frame.window_size.x > 0 && frame.window_size.y > 0)
+    {
+        JONO_EVENT("ResizeSwapchain");
+        renderer->resize_swapchain(frame.window_size.x, frame.window_size.y);
+    }
+
+    // The UI in this frame shows the viewport texture it got from the renderer when it was built. If the targets were
+    // recreated since (above, or in an earlier frame the UI did not wait for), that texture is gone: skip the UI once.
+    if (frame.imgui_draw_data && frame.ui_target_generation != renderer->get_target_generation())
+    {
+        frame.imgui_draw_data = nullptr;
+    }
+
     RenderContext& ctx = get_ri()->begin_context();
     Perf::begin_frame(ctx);
 
-    if (m_frame_data.recreate_swapchain)
-    {
-        renderer->resize_swapchain(engine->m_window_width, engine->m_window_height);
-    }
-
-    render(ctx);
-    present(ctx);
+    render(ctx, frame);
+    present(ctx, frame);
 
     engine->m_signal_graphics_to_main.release();
 }
 
-void GraphicsThread::present(RenderContext& ctx)
+void GraphicsThread::present(RenderContext& ctx, RenderFrame const& frame)
 {
     RenderInterface* ri = get_ri();
     GameEngine* engine = get_global_context()->m_engine;
@@ -192,31 +360,27 @@ void GraphicsThread::present(RenderContext& ctx)
     // Present
     GPU_MARKER(&ctx, "DrawEnd");
     u32 flags = 0;
-    if (!m_frame_data.vsync_enabled)
+    if (!frame.vsync_enabled)
     {
         flags |= DXGI_PRESENT_ALLOW_TEARING;
     }
     ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
 
-    ri->present(d3d_swapchain, m_frame_data.vsync_enabled ? 1 : 0, flags);
+    ri->present(d3d_swapchain, frame.vsync_enabled ? 1 : 0, flags);
 
     auto& timer = engine->m_gpu_timings[idx];
     timer.end(ctx);
     Perf::end_frame(ctx);
 
-    // Render all other imgui windows
-    ImGui::RenderPlatformWindowsDefault();
+    // No ImGui::RenderPlatformWindowsDefault(): multi-viewports are disabled (asserted in sync), and the call reads ImGui
+    // state that the main thread is rebuilding at the same time.
 
     present_timer.stop();
     engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::PresentCPU, present_timer.get_delta_time() * 1000.0);
 }
 
-void GraphicsThread::render(RenderContext& ctx)
+void GraphicsThread::render(RenderContext& ctx, RenderFrame& frame)
 {
-    // JonS: When recreating swapchain imgui is a bit broken at the moment. Therefore skip imgui rendering till next frame
-    bool do_imgui = !m_frame_data.recreate_swapchain;
-    RenderWorld& world = m_frame_data.render_world;
-
     GameEngine* engine = get_global_context()->m_engine;
     Graphics::Renderer* renderer = engine->m_renderer.get();
 
@@ -252,38 +416,37 @@ void GraphicsThread::render(RenderContext& ctx)
     auto& timer = engine->m_gpu_timings[idx];
     timer.begin(ctx);
 
-    renderer->begin_frame(ctx);
+    renderer->begin_frame(ctx, frame);
 
     // Render 3D before 2D
-    EngineCfg const& cfg = m_frame_data.engine_cfg;
-    if (cfg.use_d3d)
+    if (frame.use_d3d)
     {
-        renderer->pre_render(ctx, world);
+        renderer->pre_render(ctx, frame);
 
         GPU_SCOPED_EVENT(&ctx, "Render");
         // Render the shadows
-        if (Graphics::g_enable_shadow_rendering)
+        if (frame.debug.enable_shadow_rendering)
         {
-            renderer->draw_shadow_pass(ctx, world);
+            renderer->draw_shadow_pass(ctx, frame);
         }
 
         // Mouse picking: only renders when the editor has a pick pending. Runs before the main passes
         // because it rebinds the render target and the post pass relies on the opaque pass's target staying bound.
-        renderer->draw_object_id_pass(ctx, world);
+        renderer->draw_object_id_pass(ctx, frame);
 
         {
             GPU_SCOPED_EVENT(&ctx, "Main");
-            renderer->draw_z_pre_pass(ctx, world);
-            renderer->draw_opaque_pass(ctx, world);
+            renderer->draw_z_pre_pass(ctx, frame);
+            renderer->draw_opaque_pass(ctx, frame);
 
             // Selection outline mask + jump flood. Only runs when the editor has something selected;
             // the outline itself is composited in draw_post.
-            renderer->draw_outline_mask_pass(ctx, world);
+            renderer->draw_outline_mask_pass(ctx, frame);
         }
     }
 
     // Render Direct2D to the swapchain
-    if (cfg.use_d2d)
+    if (frame.use_d2d)
     {
 #if FEATURE_D2D
         render_d2d(ctx);
@@ -293,12 +456,7 @@ void GraphicsThread::render(RenderContext& ctx)
 #endif
     }
 
-    std::shared_ptr<OverlayManager> overlay_manager = nullptr;
-    if (cfg.use_d3d)
-    {
-        overlay_manager = engine->m_overlay_manager;
-    }
-    renderer->draw_post(ctx, world, overlay_manager, do_imgui);
+    renderer->draw_post(ctx, frame);
     renderer->end_frame(ctx);
 }
 

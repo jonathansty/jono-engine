@@ -303,8 +303,8 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, V
     // In opaque pass, bind the pixel shader and relevant shader resources from the material
     if (params.pass == Graphics::RenderPass::Opaque)
     {
-        extern int g_debug_mode;
-        if (g_debug_mode)
+        // The frame's copy of g_debug_mode: the global itself is edited by the UI on the main thread
+        if (params.debug_mode != 0)
         {
             ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
         }
@@ -391,8 +391,8 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertex_l
     // In opaque pass, bind the pixel shader and relevant shader resources from the material
     if (params.pass == Graphics::RenderPass::Opaque)
     {
-        extern int g_debug_mode;
-        if (g_debug_mode)
+        // The frame's copy of g_debug_mode: the global itself is edited by the UI on the main thread
+        if (params.debug_mode != 0)
         {
             ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
         }
@@ -445,6 +445,8 @@ void MaterialInstance::set_param_float(Identifier64 const& parameter_id, f32 val
     };
     m_float_parameters.push_back(param);
     m_needs_flush = true;
+    // Without this, update() never creates the instance constant buffer and the override has no effect
+    m_has_overridden_parameters = true;
 }
 
 void MaterialInstance::set_param_float3(Identifier64 const& parameter_id, float3 value)
@@ -455,6 +457,7 @@ void MaterialInstance::set_param_float3(Identifier64 const& parameter_id, float3
     };
     m_float3_parameters.push_back(param);
     m_needs_flush = true;
+    m_has_overridden_parameters = true;
 }
 
 void MaterialInstance::update()
