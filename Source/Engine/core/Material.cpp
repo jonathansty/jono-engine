@@ -317,11 +317,11 @@ void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, V
         std::vector<GraphicsResourceHandle> views{};
         get_texture_views(views);
 
-        ASSERTMSG(views.size() <= TEXTURE_MATERIAL_SLOT_END, "Currently we do not support more than 5 textures per material.");
-        ctx.set_shader_resources(ShaderStage::Pixel, TEXTURE_MATERIAL_SLOT_START, views);
+        ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
+        ctx.set_shader_resources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
 
         GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
-        ctx.set_shader_resources(ShaderStage::Pixel, BUFFER_MATERIAL, buffer);
+        ctx.set_shader_resources(ShaderStage::Pixel, Buffer_Material, buffer);
     }
     else
     {
@@ -405,13 +405,13 @@ void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertex_l
         std::vector<GraphicsResourceHandle> views{};
         get_texture_views(views);
 
-        ASSERTMSG(views.size() <= TEXTURE_MATERIAL_SLOT_END, "Currently we do not support more than 5 textures per material.");
-        ctx.set_shader_resources(ShaderStage::Pixel, TEXTURE_MATERIAL_SLOT_START, views);
+        ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
+        ctx.set_shader_resources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
 
         if (get_cb())
         {
             GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
-            ctx.set_constant_buffers(ShaderStage::Pixel, BUFFER_MATERIAL, buffer);
+            ctx.set_constant_buffers(ShaderStage::Pixel, Buffer_Material, buffer);
         }
     }
     else

@@ -222,7 +222,7 @@ bool SceneOutliner::render_inspector(Framework::World& world, ImGuiID* inspector
                     modified = true;
                 }
 
-                hlslpp::float3 euler = hlslpp::degrees(HlslppHelpers::to_euler(ent->get_rotation()));
+                hlslpp::float3 euler = hlslpp::degrees(hlslpp_helpers::to_euler(ent->get_rotation()));
                 f32 rot[4]{};
                 hlslpp::store(euler, rot);
                 if (ImGui::DragFloat3("Rotation", rot, 0.5f))

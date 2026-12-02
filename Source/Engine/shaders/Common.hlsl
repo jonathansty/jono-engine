@@ -1,5 +1,5 @@
-#ifndef COMMON_HLSL
-#define COMMON_HLSL
+#ifndef _COMMON_HLSL_
+#define _COMMON_HLSL_
 #include "CommonShared.h"
 
 #define LIGHTING_MODEL_BLINN_PHONG 1

@@ -91,12 +91,12 @@ void safe_release(T*& obj)
     {                                                                                \
         return lhs = lhs | rhs;                                                      \
     }                                                                                \
-    inline enum_type operator<<(enum_type lhs, u32 rhs)                              \
+    inline enum_type operator<<(enum_type lhs, uint32_t rhs)                         \
     {                                                                                \
         using U = std::underlying_type_t<enum_type>;                                 \
         return static_cast<enum_type>(static_cast<U>(lhs) << rhs);                   \
     }                                                                                \
-    inline enum_type operator>>(enum_type lhs, u32 rhs)                              \
+    inline enum_type operator>>(enum_type lhs, uint32_t rhs)                         \
     {                                                                                \
         using U = std::underlying_type_t<enum_type>;                                 \
         return static_cast<enum_type>(static_cast<U>(lhs) >> rhs);                   \

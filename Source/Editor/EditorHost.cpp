@@ -505,7 +505,7 @@ void EditorHost::build_menu_bar(GameEngine& engine)
     {
         for (auto overlay : engine.get_overlay_manager()->get_overlays())
         {
-            bool enabled = overlay->is_visible();
+            bool enabled = overlay->get_visible();
             if (ImGui::MenuItem(overlay->get_name(), nullptr, enabled))
             {
                 overlay->set_visible(!enabled);

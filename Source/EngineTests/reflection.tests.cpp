@@ -2,7 +2,7 @@
 
 #include <fmt/core.h>
 
-#include "Parser.tests.h"
+#include "parser.tests.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

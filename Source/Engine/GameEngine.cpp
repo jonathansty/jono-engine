@@ -844,7 +844,7 @@ void GameEngine::process_event(SDL_Event& e)
         case SDL_KEYUP:
             if ((e.key.keysym.mod & KMOD_CTRL) && e.key.keysym.sym == SDLK_F9)
             {
-                m_overlay_manager->set_visible(!m_overlay_manager->is_visible());
+                m_overlay_manager->set_visible(!m_overlay_manager->get_visible());
             }
             break;
     }

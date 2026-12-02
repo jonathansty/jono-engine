@@ -79,8 +79,8 @@ void Renderer::init(RenderInterface* render_interface, EngineCfg const& settings
 	int mip_levels = 1;
 	for (size_t i = 0; i < faces.size(); ++i)
 	{
-		int channel_count;
-		stbi_uc* data = stbi_load(faces[i].data(), &width, &height, &channel_count, 4);
+		int nr_channels;
+		stbi_uc* data = stbi_load(faces[i].data(), &width, &height, &nr_channels, 4);
 
 		CD3D11_TEXTURE2D_DESC desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R8G8B8A8_UNORM, width, height, 1,0);
 		desc.ArraySize = 1;
@@ -567,7 +567,7 @@ void Renderer::pre_render(RenderContext& ctx, RenderWorld const& world)
             m_per_tile_info_buffer = GPUByteBuffer::create(m_ri, tiles_x * tiles_y * sizeof(u32), false, BufferUsage::Default);
             m_tile_light_index_buffer = GPUByteBuffer::create(m_ri, tiles_x * tiles_y * FPLUS_MAX_NUM_LIGHTS_PER_TILE * sizeof(u32), false, BufferUsage::Default);
 
-            ShaderCreateParams cs_params = ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlusCull.cs.hlsl");
+            ShaderCreateParams cs_params = ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlus_Cull.hlsl");
             cs_params.params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
             m_fplus_cull_shader = ShaderCache::instance()->find_or_create(cs_params);
 
@@ -924,7 +924,7 @@ void Renderer::setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vert
             m_tile_light_index_buffer->get_srv(),
             m_per_tile_info_buffer->get_srv()
         };
-        ctx.set_shader_resources(ShaderStage::Pixel, TEXTURE_CSM, views);
+        ctx.set_shader_resources(ShaderStage::Pixel, Texture_CSM, views);
     }
 }
 

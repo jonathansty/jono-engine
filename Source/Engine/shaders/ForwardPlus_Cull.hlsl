@@ -23,7 +23,7 @@ struct Frustum
 
 
 StructuredBuffer<ProcessedLight> g_LocalLights : register(t0);
-Texture2D<float> g_Depth : register(t1);
+Texture2D<float> g_depth : register(t1);
 
 RWBuffer<uint> g_PerTileLightIndexBuffer : register(u0);
 RWBuffer<uint> g_PerTileInfo : register(u1);
@@ -84,7 +84,7 @@ void CullLights(in uint3 dispatchThreadID, in uint thread_index,  uint3 groupID)
 
 	// Calculate the min/max depth for each tile using LDS and memory barriers
 	{
-		float opaqueDepth = g_Depth.Load(uint3(dispatchThreadID.x, dispatchThreadID.y, 0)).x;
+		float opaqueDepth = g_depth.Load(uint3(dispatchThreadID.x, dispatchThreadID.y, 0)).x;
 		float z = ConvertProjDepthToView(g_ProjectionInv, opaqueDepth);
 		uint zAsUint = asuint(z);
 

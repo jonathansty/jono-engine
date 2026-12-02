@@ -5,7 +5,15 @@
 #if FEATURE_XAUDIO
 
 #include "Propvarutil.h"
-#include "core/Types.h"
+template <class T>
+void safe_release(T** object)
+{
+    if (*object)
+    {
+        (*object)->Release();
+        *object = NULL;
+    }
+}
 
 //-----------------------------------------------------------------
 // AudioDecoder methods
@@ -170,8 +178,8 @@ HRESULT AudioDecoder::configure_audio_stream(
         (*pcm_audio_out)->AddRef();
     }
 
-    Helpers::safe_release(p_uncompressed_audio_type);
-    Helpers::safe_release(p_partial_type);
+    safe_release(&p_uncompressed_audio_type);
+    safe_release(&p_partial_type);
     return hr;
 }
 
@@ -281,8 +289,8 @@ HRESULT AudioDecoder::write_wave_data(
             break;
         }
 
-        Helpers::safe_release(p_sample);
-        Helpers::safe_release(p_buffer);
+        safe_release(&p_sample);
+        safe_release(&p_buffer);
     }
 
     if (SUCCEEDED(hr))
@@ -297,8 +305,8 @@ HRESULT AudioDecoder::write_wave_data(
         p_buffer->Unlock();
     }
 
-    Helpers::safe_release(p_buffer);
-    Helpers::safe_release(p_sample);
+    safe_release(&p_buffer);
+    safe_release(&p_sample);
 
     // Populate an XAUDIO2_BUFFER structure.
     buffer.AudioBytes = cb_audio_data; // buffer containing audio data

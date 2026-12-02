@@ -14,7 +14,7 @@ public:
     HANDLE m_buffer_end_event;
     VoiceCallback()
       : m_buffer_end_event(CreateEvent(NULL, FALSE, FALSE, NULL)) {}
-    ~VoiceCallback() override { CloseHandle(m_buffer_end_event); }
+    ~VoiceCallback() { CloseHandle(m_buffer_end_event); }
 
     // Called when the voice has just finished playing a contiguous audio stream.
     void __stdcall OnStreamEnd() override;

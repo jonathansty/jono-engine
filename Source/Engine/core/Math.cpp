@@ -151,7 +151,7 @@ FrustumPlane::FrustumPlane(float4 a, float4 b, float4 c, float4 d)
 
 } // namespace Math
 
-namespace HlslppHelpers
+namespace hlslpp_helpers
 {
 float3 to_euler(hlslpp::quaternion q)
 {
@@ -178,4 +178,4 @@ float3 to_euler(hlslpp::quaternion q)
     return angles;
 }
 
-} // namespace HlslppHelpers
+} // namespace hlslpp_helpers

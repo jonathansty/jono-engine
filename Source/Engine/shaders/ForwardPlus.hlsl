@@ -1,5 +1,5 @@
-#ifndef FORWARD_PLUS_HLSL
-#define FORWARD_PLUS_HLSL
+#ifndef _FORWARD_PLUS_HLSL_
+#define _FORWARD_PLUS_HLSL_
 
 // Retrieves a tile index for a given position
 uint2 GetTilePos(float2 screenPosition)

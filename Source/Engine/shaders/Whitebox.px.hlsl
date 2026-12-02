@@ -16,8 +16,6 @@ cbuffer GlobalMaterialData : register(b3)
 
 Material EvaluateMaterial(VS_OUT vout)
 {
-	float2 uv = vout.uv;
-
 	Material material = CreateMaterial();
 	material.tangentNormal = float3(0.0f,0.0f,1.0f);
 	material.ao = 1.0f;

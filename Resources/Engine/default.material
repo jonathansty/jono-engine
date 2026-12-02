@@ -1,7 +1,7 @@
 shaders:
   vertex: Source/Engine/shaders/DefaultVertex.vx.hlsl
-  opaque: Source/Engine/shaders/DefaultGGXOpaque.px.hlsl
-  debug: Source/Engine/shaders/DefaultGGXDebug.px.hlsl
+  opaque: Source/Engine/shaders/DefaultGGX_Opaque.px.hlsl
+  debug: Source/Engine/shaders/DefaultGGX_Debug.px.hlsl
 info:
   name: "BaseMaterial"
   double_sided: false

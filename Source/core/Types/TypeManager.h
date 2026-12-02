@@ -285,10 +285,10 @@ private:
 #include "TypeRegistration.h"
 
 #define REGISTER_TYPE(Path, TypeName)                                                                               \
-    TypeRegistrationHelper<TypeName> g_type_register_##TypeName = TypeRegistrationHelper<TypeName>(Path, #TypeName); \
+    TypeRegistrationHelper<TypeName> _type_register_##TypeName = TypeRegistrationHelper<TypeName>(Path, #TypeName); \
     TypeMetaData const* TypeName::get_static_type()                                                                 \
     {                                                                                                               \
-        return g_type_register_##TypeName.m_data;                                                                    \
+        return _type_register_##TypeName.m_data;                                                                    \
     }                                                                                                               \
     TypeMetaData const* TypeName::get_type() const                                                                  \
     {                                                                                                               \
@@ -296,10 +296,10 @@ private:
     }
 
 #define REGISTER_TYPE_WITH_FIELDS(Path, TypeName, SetupFn)                                                                   \
-    TypeRegistrationHelper<TypeName> g_type_register_##TypeName = TypeRegistrationHelper<TypeName>(Path, #TypeName, SetupFn); \
+    TypeRegistrationHelper<TypeName> _type_register_##TypeName = TypeRegistrationHelper<TypeName>(Path, #TypeName, SetupFn); \
     TypeMetaData const* TypeName::get_static_type()                                                                          \
     {                                                                                                                        \
-        return g_type_register_##TypeName.m_data;                                                                             \
+        return _type_register_##TypeName.m_data;                                                                             \
     }                                                                                                                        \
     TypeMetaData const* TypeName::get_type() const                                                                           \
     {                                                                                                                        \

@@ -67,7 +67,7 @@ float4 compute_shadow(float4 world_pos, float4 view_pos, in DirectionalLightInfo
 	}
 
 	float w, h, elements;
-	g_ShadowMap.GetDimensions(w, h, elements);
+	g_shadow_map.GetDimensions(w, h, elements);
 	float2 shadow_texel_size = float2(rcp(w), rcp(h));
 
 	float depth = view_pos.z;
@@ -98,7 +98,7 @@ float4 compute_shadow(float4 world_pos, float4 view_pos, in DirectionalLightInfo
 	{
 		for(int y = -1; y <= 1; ++y)
 		{
-			float closest_depth = g_ShadowMap.SampleLevel(g_SamplerPointClamp, float3(proj_coords.xy + float2(x,y)*shadow_texel_size, layer), 0).r;
+			float closest_depth = g_shadow_map.SampleLevel(g_SamplerPointClamp, float3(proj_coords.xy + float2(x,y)*shadow_texel_size, layer), 0).r;
 			shadow += ( (current_depth - bias) > closest_depth ? 1.0 : 0.0);
 		}
 	}

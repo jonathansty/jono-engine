@@ -26,7 +26,7 @@ public:
 
     char const* get_name() const;
 
-    bool is_visible() const { return m_is_open; }
+    bool get_visible() const { return m_is_open; }
     void set_visible(bool visible);
 
 protected:
