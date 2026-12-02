@@ -68,11 +68,17 @@ constexpr char const* zone_name(char const* name)
 #define JONO_THREAD(name) ::tracy::SetThreadName(name)
 // Marks the end of a frame. JONO_FRAME() is the main frame; JONO_FRAME("Name") is a secondary frame set (string literal).
 #define JONO_FRAME(...) ::tracy::Profiler::SendFrameMark(::Profiling::Detail::zone_name(__VA_ARGS__))
+// Discontinuous frame set: brackets one piece of work so Tracy gives it its own frame timeline and statistics.
+// Start and end must get the same pointer (Tracy compares addresses), so pass a named constant, not two literals.
+#define JONO_FRAME_START(name) FrameMarkStart(name)
+#define JONO_FRAME_END(name) FrameMarkEnd(name)
 #else
 #define JONO_EVENT(...)
 #define JONO_EVENT_DYNAMIC(name)
 #define JONO_THREAD(name)
 #define JONO_FRAME(...)
+#define JONO_FRAME_START(name)
+#define JONO_FRAME_END(name)
 #endif
 
 #define JONO_NEW(TypeName, ...) new TypeName(__VA_ARGS__)

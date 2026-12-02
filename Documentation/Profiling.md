@@ -21,7 +21,8 @@ Headless capture: `tracy-capture.exe -a 127.0.0.1 -o capture.tracy -s 10` record
 
 ## What you will see
 - **Frames**: the main thread marks the main frame set (`JONO_FRAME()` in `EngineLoop.cpp`). The graphics thread marks a
-  secondary set called `Graphics`.
+  secondary set called `Graphics`. Building the render frame snapshot on the main thread (`GraphicsThread::sync`) is a
+  third, discontinuous set called `BuildFrame`: pick it in the frame set dropdown to see its own timings and histogram.
 - **Threads**: `MainThread`, `GraphicsThread` and `TaskThread N` (enkiTS workers).
 - **GPU**: a `D3D11 Immediate` row with GPU zones from every `GPU_SCOPED_EVENT` (timestamp queries; the same scope also
   emits a CPU zone and a RenderDoc/PIX debug event).
@@ -35,6 +36,7 @@ Use the macros in `core/Core.h` (they compile to nothing without `TRACY_ENABLE`)
 | `JONO_EVENT_DYNAMIC(name)` | `ZoneTransientN` | Runtime name (copied). Slower; use when the name is built at runtime. |
 | `JONO_THREAD("Name")` | `tracy::SetThreadName` | Call once at the top of a thread. Also sets the OS thread description. |
 | `JONO_FRAME()` / `JONO_FRAME("Name")` | `FrameMark` / `FrameMarkNamed` | End of a frame. Name must be a string literal. |
+| `JONO_FRAME_START(name)` / `JONO_FRAME_END(name)` | `FrameMarkStart` / `FrameMarkEnd` | Brackets one piece of work as its own frame set. Pass the same `static constexpr char[]` to both. |
 | `GPU_SCOPED_EVENT(&ctx, name)` (`graphics/Perf.h`) | `TracyD3D11ZoneTransient` | Graphics thread only. |
 
 To build without the profiler, remove `TRACY_ENABLE` from `LibTracy.Defines` and regenerate.

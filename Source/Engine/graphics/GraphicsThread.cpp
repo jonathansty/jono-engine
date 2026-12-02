@@ -15,6 +15,9 @@
 #include "core/TextureResource.h"
 #include "AbstractGame.h"
 
+// Tracy frame set around building the RenderFrame snapshot (see sync)
+static constexpr char c_build_frame_mark[] = "BuildFrame";
+
 GraphicsThread::GraphicsThread()
   : Thread("Graphics")
   , m_stage(Stage::Initialization)
@@ -104,7 +107,9 @@ void GraphicsThread::sync()
     engine->get_render_world()->take_pending_releases(slot.deferred_releases);
 
     slot.arena.reset();
+    JONO_FRAME_START(c_build_frame_mark);
     slot.frame = build_frame(slot);
+    JONO_FRAME_END(c_build_frame_mark);
     ASSERTMSG(slot.frame, "Render frame arena is out of memory");
     m_render_frame = slot.frame;
     ++m_frame_index;
