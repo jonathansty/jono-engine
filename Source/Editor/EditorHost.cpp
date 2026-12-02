@@ -815,7 +815,9 @@ void EditorHost::focus_selection(GameEngine& engine)
             }
             auto const* model_comp = static_cast<Framework::ModelComponent const*>(comp);
             RenderWorldInstanceRef const& instance = model_comp->get_render_instance();
-            if (!model_comp->is_loaded() || !instance || !instance->m_model || !instance->m_model->get())
+            // Check the model resource itself, not ModelComponent::is_loaded(): that reads the instance's finalised flag, which
+            // is only ever set on the graphics thread's copy of the render world, so on this thread it stays false.
+            if (!instance || !instance->m_model || !instance->m_model->is_loaded() || !instance->m_model->get())
             {
                 continue;
             }
