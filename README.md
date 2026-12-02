@@ -25,21 +25,14 @@ The engine depends on the following libraries:
 * [assimp](https://github.com/assimp/assimp): model loading middleware to support different formats 
 * [imgui](https://github.com/ocornut/imgui): immediate mode debugging and UI
 * [Optick](https://github.com/bombomby/optick): Performance Profiling
-* [rttr](https://github.com/rttrorg/rttr): Runtime type reflection
-* [Sharpmake](https://github.com/ubisoft/Sharpmake): to generate the projects 
+* [Premake5](https://premake.github.io/): to generate the projects
 # Building
 ## Requirements
 * Windows 10
-* .NET framework 5.0.0 for Sharpmake
 * [CMake](https://cmake.org/download/)
-* [Python](https://www.python.org/) (for conan)
-* [Conan package manager](https://conan.io/) installed and available on `PATH` environment variable
 * [VS2022](https://visualstudio.microsoft.com/downloads/)
 
 ## Compiling
 After cloning the repo the following steps must be executed in order:
-1. Run `bootstrap.cmd`
-2. Run Cmake initial setup on rttr (choose vs2022) 
-3. Open the generated solution `build\`
-
-The bootstrap script will install both debug and release versions off the required dependencies for this project. It's been setup to work in a multi configuration where changing configs in VS will use the right includes and libraries.
+1. Run `Tools\Bootstrap.cmd` (initialises submodules, builds fmt/assimp/box2d with CMake and generates the solution with Premake).
+2. Open `build\jono-engine.slnx`.

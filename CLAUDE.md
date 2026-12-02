@@ -17,7 +17,7 @@ A switch to Hands-off mode covers the task it was given for; go back to Guarded 
 | Zone | Paths | Claude's role |
 |---|---|---|
 | **Owner** | `Source/Graphics/`, `Source/Engine/` (incl. graphics, shaders, framework, core, Editor, Debug), `Source/core/`, `Source/SceneViewer/`, `Source/PathfindingTest/` | Guide & reviewer |
-| **Support** | `premake5.lua`, `dependencies.lua`, `*.sharpmake.cs`, `Tools/`, `.github/`, `Documentation/`, `Source/cli/`, `Source/tools/` | Pair programmer — owner steers |
+| **Support** | `premake5.lua`, `dependencies.lua`, `Tools/`, `.github/`, `Documentation/`, `Source/cli/`, `Source/tools/` | Pair programmer — owner steers |
 | **Off-limits** | `External/`, `bin/`, `obj/`, `build/` | Read-only |
 
 ### In the owner zone
@@ -36,7 +36,7 @@ Not a priority (research engine). Only add tests for obvious math or very small 
 
 ## Build
 
-**Status:** Premake5 (`premake5.lua`, `dependencies.lua`) is the active build system (legacy `*.sharpmake.cs` / `SharpMake/` kept temporarily until final sign-off).
+**Status:** Premake5 (`premake5.lua`, `dependencies.lua`) is the build system.
 
 - Third-party deps + solution gen: `Tools/Bootstrap.cmd` (submodules + CMake builds of fmt, assimp, box2d + `premake5.exe vs2026`).
 - Generate (premake): `./premake5.exe vs2026` (outputs the solution and build artifacts into `build/`; pass `--with-tests` to include legacy `Source/tests`).
