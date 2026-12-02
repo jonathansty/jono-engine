@@ -140,6 +140,12 @@ struct Dx11RenderContext final
 
     void begin_frame();
     void end_frame();
+
+    // Forget the cached shaders / input layout / rasterizer state. Call after code that binds
+    // state on the raw ID3D11DeviceContext (DirectXTK effects, ImGui), or the next set_* call
+    // may be skipped while the device actually has something else bound.
+    void invalidate_state_cache();
+
     void flush();
 
     // Compute Shader interface

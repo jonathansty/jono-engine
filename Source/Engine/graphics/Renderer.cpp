@@ -1118,6 +1118,10 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
         overlays->render_3d(ctx);
     }
 
+    // The DirectXTK effect above bound its shaders, input layout and rasterizer state directly on the
+    // device context, so the RenderContext cache no longer matches the device.
+    ctx.invalidate_state_cache();
+
     Viewport vp{};
     vp.width = static_cast<f32>(m_viewport_width);
     vp.height = static_cast<f32>(m_viewport_height);

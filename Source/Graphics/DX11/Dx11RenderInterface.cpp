@@ -555,7 +555,11 @@ void Dx11RenderContext::set_constant_buffers(ShaderStage stage, uint32_t start_s
 void Dx11RenderContext::begin_frame()
 {
     m_context->ClearState();
+    invalidate_state_cache();
+}
 
+void Dx11RenderContext::invalidate_state_cache()
+{
     m_prev_render_state.vs = nullptr;
     m_prev_render_state.ps = nullptr;
     m_prev_render_state.input_layout = GraphicsResourceHandle::invalid();
