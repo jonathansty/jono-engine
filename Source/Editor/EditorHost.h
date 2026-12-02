@@ -59,6 +59,9 @@ private:
     void update_viewport_pick(GameEngine& engine, ImVec2 screen_pos, bool can_pick);
     Framework::EntityHandle find_entity_by_object_id(GameEngine& engine, u32 object_id) const;
 
+    // Tells the renderer which object to outline (the selected entity's model), or 0 for none.
+    void update_selection_outline(GameEngine& engine) const;
+
     std::string m_default_scene_path;
     std::string m_play_snapshot_yaml;
     std::string m_test_switch_scene_path;

@@ -275,6 +275,10 @@ void GraphicsThread::render(RenderContext& ctx)
             GPU_SCOPED_EVENT(&ctx, "Main");
             renderer->draw_z_pre_pass(ctx, world);
             renderer->draw_opaque_pass(ctx, world);
+
+            // Selection outline mask + jump flood. Only runs when the editor has something selected;
+            // the outline itself is composited in draw_post.
+            renderer->draw_outline_mask_pass(ctx, world);
         }
     }
 

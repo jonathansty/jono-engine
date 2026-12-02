@@ -21,6 +21,8 @@
 
 #include "Memory.h"
 
+#include <bit>
+
 #include "shaders/CommonShared.h"
 #include "graphics/StructuredBuffer.h"
 
@@ -54,6 +56,7 @@ void Renderer::init(RenderInterface* render_interface, EngineCfg const& settings
     m_cb_model = ConstantBuffer::create(m_ri, sizeof(ModelCB), true, BufferUsage::Dynamic, nullptr);
     m_cb_debug = ConstantBuffer::create(m_ri, sizeof(DebugCB), true, BufferUsage::Dynamic, nullptr);
     m_cb_post = ConstantBuffer::create(m_ri, sizeof(PostCB), true, BufferUsage::Dynamic, nullptr);
+    m_cb_outline = ConstantBuffer::create(m_ri, sizeof(OutlineCB), true, BufferUsage::Dynamic, nullptr);
 
     // 1x1 staging textures used to read back the object id under the cursor without stalling.
     // Independent of the window size, so they live as long as the renderer.
@@ -214,6 +217,7 @@ void Renderer::release_frame_resources()
     m_ri->release_resource(m_output_dsv);
 
     release_object_id_targets();
+    release_outline_targets();
 }
 
 void Renderer::resize_swapchain(u32 w, u32 h)
@@ -316,6 +320,7 @@ void Renderer::resize_swapchain(u32 w, u32 h)
     m_output_depth_srv_copy = m_ri->create_shader_resource_view(m_output_depth_copy, srv_desc, "Renderer::Output Depth(COPY)");
 
     create_object_id_targets(w, h);
+    create_outline_targets(w, h);
 
     // Either create the swapchain or retrieve the existing description
     DXGI_SWAP_CHAIN_DESC desc{};
@@ -665,10 +670,23 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
     // ideally we would be able to have more detailed logic here to decided based on pass and mesh/material
     {
         DepthStencilState depth_stencil_state = DepthStencilState::Equal;
+        BlendState blend_state = BlendState::Default;
         // The object id pass has its own depth buffer (no z-prepass), so it depth tests like the z-prepass does.
         if (params.pass == RenderPass::ZPrePass || params.pass == RenderPass::ObjectId || is_shadow_pass(params.pass))
         {
             depth_stencil_state = DepthStencilState::LessEqual;
+        }
+        else if (params.pass == RenderPass::OutlineCoverage)
+        {
+            // Everything the selected object covers, even behind other geometry -> mask.r
+            depth_stencil_state = DepthStencilState::NoDepth;
+            blend_state = BlendState::WriteRed;
+        }
+        else if (params.pass == RenderPass::OutlineVisible)
+        {
+            // Only the unoccluded part, tested against the scene depth without changing it -> mask.g
+            depth_stencil_state = DepthStencilState::LessEqualReadOnly;
+            blend_state = BlendState::WriteGreen;
         }
 
         std::array<GraphicsResourceHandle, 4> samplers = {
@@ -681,7 +699,7 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
 
         ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(depth_stencil_state), 0);
         ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
-        ctx.set_blend_state(Graphics::get_blend_state(BlendState::Default), {}, 0xffffffff);
+        ctx.set_blend_state(Graphics::get_blend_state(blend_state), {}, 0xffffffff);
         ctx.set_viewports({ params.viewport });
     }
 
@@ -765,6 +783,12 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
         // #TODO: Pull this information from visible lists
         for (RenderWorldInstance const* inst : instances)
         {
+            // Outline passes only draw the selected object
+            if (is_outline_pass(params.pass) && inst->m_object_id != m_outline_draw_object_id)
+            {
+                continue;
+            }
+
             // If the instance is ready we can consider adding it to the draw list
             if (inst->is_ready())
             {
@@ -849,6 +873,10 @@ void Renderer::draw_world(RenderContext& ctx, RenderWorld const& world, ViewPara
             if (params.pass == RenderPass::ObjectId)
             {
                 ctx.set_pixel_shader(m_object_id_ps->as<ID3D11PixelShader>().Get());
+            }
+            else if (is_outline_pass(params.pass))
+            {
+                ctx.set_pixel_shader(m_outline_mask_ps->as<ID3D11PixelShader>().Get());
             }
 
             ++m_frame_stats.n_draws;
@@ -1144,6 +1172,9 @@ void Renderer::draw_post(RenderContext& ctx, RenderWorld const& world, std::shar
     ctx.set_target(m_non_msaa_output_rtv, GraphicsResourceHandle::invalid());
     render_post_predebug(ctx);
 
+    // Selection outline on top of the tone-mapped image, so its colour is not affected by tone mapping
+    draw_outline_composite(ctx);
+
     render_post_postdebug(ctx);
 
     vp.width = static_cast<f32>(m_drawable_area_width);
@@ -1303,6 +1334,182 @@ void Renderer::draw_object_id_pass(RenderContext& ctx, RenderWorld const& world)
     readback.request_id = request->request_id;
     readback.in_flight = true;
     m_pick_write_slot = (m_pick_write_slot + 1) % c_pick_readback_count;
+}
+
+void Renderer::create_outline_targets(u32 w, u32 h)
+{
+    // The mask shares m_output_dsv, so it needs the same sample count and quality as the main target.
+    UINT quality_levels = 0;
+    m_device->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8_UNORM, m_aa_desc.Count, &quality_levels);
+    if (m_aa_desc.Quality >= quality_levels)
+    {
+        LOG_WARNING(Graphics, "R8G8_UNORM does not support MSAA {}x quality {}; selection outline disabled", m_aa_desc.Count, m_aa_desc.Quality);
+        return;
+    }
+
+    auto mask_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R8G8_UNORM, w, h, 1, 1, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, m_aa_desc.Count, m_aa_desc.Quality);
+    m_outline_mask = m_ri->create_texture(mask_desc, nullptr, "Outline Mask");
+    m_outline_mask_rtv = m_ri->create_render_target_view(m_outline_mask, "Outline Mask RTV");
+
+    if (m_msaa != MSAAMode::Off)
+    {
+        // The full-screen passes read single texels, so resolve the MSAA mask into a plain texture first
+        mask_desc.SampleDesc.Count = 1;
+        mask_desc.SampleDesc.Quality = 0;
+        mask_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        m_outline_mask_resolved = m_ri->create_texture(mask_desc, nullptr, "Outline Mask (Resolved)");
+        m_outline_mask_srv = m_ri->create_shader_resource_view(m_outline_mask_resolved, "Outline Mask (Resolved) SRV");
+    }
+    else
+    {
+        m_outline_mask_srv = m_ri->create_shader_resource_view(m_outline_mask, "Outline Mask SRV");
+    }
+
+    auto jfa_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R16G16_UINT, w, h, 1, 1, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, 1, 0);
+    for (u32 i = 0; i < m_outline_jfa_tex.size(); ++i)
+    {
+        std::string const name = fmt::format("Outline JFA {}", i);
+        m_outline_jfa_tex[i] = m_ri->create_texture(jfa_desc, nullptr, name);
+        m_outline_jfa_rtv[i] = m_ri->create_render_target_view(m_outline_jfa_tex[i], name);
+        m_outline_jfa_srv[i] = m_ri->create_shader_resource_view(m_outline_jfa_tex[i], name);
+    }
+}
+
+void Renderer::release_outline_targets()
+{
+    m_outline_ready = false;
+
+    m_ri->release_resource(m_outline_mask_srv);
+    m_ri->release_resource(m_outline_mask_rtv);
+    m_ri->release_resource(m_outline_mask_resolved);
+    m_ri->release_resource(m_outline_mask);
+
+    for (u32 i = 0; i < m_outline_jfa_tex.size(); ++i)
+    {
+        m_ri->release_resource(m_outline_jfa_srv[i]);
+        m_ri->release_resource(m_outline_jfa_rtv[i]);
+        m_ri->release_resource(m_outline_jfa_tex[i]);
+    }
+}
+
+void Renderer::update_outline_cb(RenderContext& ctx, u32 jump_step)
+{
+    OutlineCB* cb = static_cast<OutlineCB*>(m_cb_outline->map(ctx));
+    // The targets are drawable-sized; only the viewport part of them is rendered
+    cb->viewport_width = std::min(m_viewport_width, m_drawable_area_width);
+    cb->viewport_height = std::min(m_viewport_height, m_drawable_area_height);
+    cb->jump_step = jump_step;
+    cb->width = m_outline_width;
+    cb->visible_colour = m_outline_visible_colour;
+    cb->occluded_colour = m_outline_occluded_colour;
+    m_cb_outline->unmap(ctx);
+
+    ctx.set_constant_buffers(ShaderStage::Pixel, 0, { m_cb_outline->get_buffer() });
+}
+
+void Renderer::draw_fullscreen_pass(RenderContext& ctx, std::shared_ptr<Shader> const& ps, GraphicsResourceHandle rtv, Span<GraphicsResourceHandle> srvs)
+{
+    // Unbind the inputs first: with ping-pong targets the previous pass's input is this pass's output
+    ctx.set_shader_resources(ShaderStage::Pixel, 0, { GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid() });
+    ctx.set_target(rtv, GraphicsResourceHandle::invalid());
+    ctx.set_shader_resources(ShaderStage::Pixel, 0, srvs);
+
+    ctx.set_index_buffer(GraphicsResourceHandle::invalid(), DXGI_FORMAT_UNKNOWN, 0);
+    ctx.set_input_layout(m_fullscreen_vs->get_input_layout());
+    ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
+    ctx.set_vertex_shader(m_fullscreen_vs->as<ID3D11VertexShader>().Get());
+    ctx.set_pixel_shader(ps->as<ID3D11PixelShader>().Get());
+    ctx.draw(3, 0);
+}
+
+void Renderer::draw_outline_mask_pass(RenderContext& ctx, RenderWorld const& world)
+{
+    JONO_EVENT();
+
+    m_outline_ready = false;
+    m_outline_draw_object_id = get_selected_object_id();
+    if (m_outline_draw_object_id == RenderWorldInstance::c_invalid_object_id || !m_outline_mask_rtv || world.get_cameras().empty())
+    {
+        return;
+    }
+
+    if (!m_outline_mask_ps)
+    {
+        m_outline_mask_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineMask.px.hlsl"));
+        m_outline_jfa_init_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineJfaInit.px.hlsl"));
+        m_outline_jfa_step_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineJfaStep.px.hlsl"));
+        m_outline_composite_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineComposite.px.hlsl"));
+        m_fullscreen_vs = ShaderCache::instance()->find_or_create(ShaderCreateParams::vertex_shader("Source/Engine/shaders/DefaultPost.vx.hlsl"));
+    }
+
+    GPU_SCOPED_EVENT(&ctx, "SelectionOutline");
+
+    // 1. Mask: r = coverage (no depth test), g = visible (depth tested against the scene, read-only)
+    {
+        GPU_SCOPED_EVENT(&ctx, "Mask");
+        ctx.set_target(m_outline_mask_rtv, m_output_dsv);
+        ctx.clear_render_target(m_outline_mask_rtv, float4(0.0f, 0.0f, 0.0f, 0.0f));
+        draw_view(ctx, world, RenderPass::OutlineCoverage);
+        draw_view(ctx, world, RenderPass::OutlineVisible);
+        ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
+
+        if (m_msaa != MSAAMode::Off)
+        {
+            ctx.m_context->ResolveSubresource(m_ri->get_raw_resource(m_outline_mask_resolved), 0, m_ri->get_raw_resource(m_outline_mask), 0, DXGI_FORMAT_R8G8_UNORM);
+        }
+    }
+
+    // 2. Jump flood: every texel ends up holding the nearest coverage pixel ("seed").
+    {
+        GPU_SCOPED_EVENT(&ctx, "JumpFlood");
+
+        ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(DepthStencilState::NoDepth), 0);
+        ctx.set_blend_state(Graphics::get_blend_state(BlendState::Default), {}, 0xffffffff);
+        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
+
+        update_outline_cb(ctx, 0);
+        draw_fullscreen_pass(ctx, m_outline_jfa_init_ps, m_outline_jfa_rtv[0], { m_outline_mask_srv });
+
+        // Steps first, first/2, ..., 1 reach up to 2 * first - 1 pixels. The composite needs width + 1
+        // (1 pixel soft edge), so first = bit_ceil(width + 2) / 2.
+        u32 const width_px = static_cast<u32>(std::ceil(std::max(m_outline_width, 0.0f)));
+        u32 src = 0;
+        for (u32 step = std::bit_ceil(width_px + 2) / 2; step > 0; step /= 2)
+        {
+            update_outline_cb(ctx, step);
+            draw_fullscreen_pass(ctx, m_outline_jfa_step_ps, m_outline_jfa_rtv[1 - src], { m_outline_jfa_srv[src] });
+            src = 1 - src;
+        }
+        m_outline_jfa_result = src;
+
+        ctx.set_shader_resources(ShaderStage::Pixel, 0, { GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid() });
+    }
+
+    m_outline_ready = true;
+
+    // draw_post's 3D overlays draw into whatever is bound, which used to be the opaque pass's target
+    ctx.set_target(m_output_texture.get_rtv(), m_output_dsv);
+}
+
+void Renderer::draw_outline_composite(RenderContext& ctx)
+{
+    if (!m_outline_ready)
+    {
+        return;
+    }
+
+    GPU_SCOPED_EVENT(&ctx, "SelectionOutline:Composite");
+
+    ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(DepthStencilState::NoDepth), 0);
+    ctx.set_blend_state(Graphics::get_blend_state(BlendState::AlphaBlendColourOnly), {}, 0xffffffff);
+    ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
+
+    update_outline_cb(ctx, 0);
+    draw_fullscreen_pass(ctx, m_outline_composite_ps, m_non_msaa_output_rtv, { m_outline_jfa_srv[m_outline_jfa_result], m_outline_mask_srv });
+
+    // Next frame renders into these, so don't leave them bound as inputs
+    ctx.set_shader_resources(ShaderStage::Pixel, 0, { GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid() });
+    ctx.set_blend_state(Graphics::get_blend_state(BlendState::Default), {}, 0xffffffff);
 }
 
 void Renderer::copy_depth(RenderContext& ctx)

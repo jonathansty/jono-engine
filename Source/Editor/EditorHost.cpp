@@ -584,6 +584,8 @@ void EditorHost::build_play_toolbar(GameEngine& engine)
 
 void EditorHost::build_viewport(GameEngine& engine, ImGuiID* dock_id)
 {
+    update_selection_outline(engine);
+
     if (!m_show_viewport)
     {
         return;
@@ -750,6 +752,34 @@ void EditorHost::update_viewport_pick(GameEngine& engine, ImVec2 screen_pos, boo
     // Clicking empty space clears the selection. An id whose entity is gone by now (result is a few frames late)
     // also resolves to an empty handle.
     m_scene_outliner.set_selected(find_entity_by_object_id(engine, object_id));
+}
+
+void EditorHost::update_selection_outline(GameEngine& engine) const
+{
+    u32 object_id = RenderWorldInstance::c_invalid_object_id;
+
+    // Guess: hide the outline in Play mode, like the gizmo.
+    Framework::EntityHandle const selected = m_scene_outliner.get_selected();
+    if (m_show_viewport && m_play_state != EditorPlayState::Play && selected.is_valid())
+    {
+        // Outlines the selected entity's own model; children are not included.
+        for (Framework::Component* comp : selected->get_components())
+        {
+            if (!comp || comp->get_type() != Framework::ModelComponent::get_static_type())
+            {
+                continue;
+            }
+
+            auto const* model = static_cast<Framework::ModelComponent const*>(comp);
+            if (RenderWorldInstanceRef const& instance = model->get_render_instance(); instance)
+            {
+                object_id = instance->m_object_id;
+                break;
+            }
+        }
+    }
+
+    engine.set_viewport_selected_object_id(object_id);
 }
 
 Framework::EntityHandle EditorHost::find_entity_by_object_id(GameEngine& engine, u32 object_id) const

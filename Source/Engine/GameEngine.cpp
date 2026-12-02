@@ -1143,6 +1143,14 @@ bool GameEngine::consume_viewport_pick(u32& out_request_id, u32& out_object_id)
     return true;
 }
 
+void GameEngine::set_viewport_selected_object_id(u32 object_id)
+{
+    if (m_renderer.is_valid())
+    {
+        m_renderer->set_selected_object_id(object_id);
+    }
+}
+
 ImTextureID GameEngine::get_viewport_texture_id(ImVec2& out_max_uv) const
 {
     if (!m_renderer.is_valid())

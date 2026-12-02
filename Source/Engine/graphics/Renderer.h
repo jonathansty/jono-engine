@@ -24,6 +24,7 @@ struct SDL_Window;
 #include <DirectXCollision.h>
 
 #include <array>
+#include <atomic>
 #include <mutex>
 #include <optional>
 
@@ -67,12 +68,19 @@ enum class RenderPass
     ShadowCSM2,
     ShadowCSM3,
     ObjectId,
+    OutlineCoverage, // Selected object, no depth test: where the object is on screen (shows through walls)
+    OutlineVisible,  // Selected object, tested against scene depth: the parts that are not occluded
     Post
 };
 
 inline bool is_shadow_pass(RenderPass pass)
 {
     return pass >= RenderPass::ShadowCSM0 && pass <= RenderPass::ShadowCSM3;
+}
+
+inline bool is_outline_pass(RenderPass pass)
+{
+    return pass == RenderPass::OutlineCoverage || pass == RenderPass::OutlineVisible;
 }
 
 inline std::string render_pass_to_string(RenderPass pass)
@@ -95,6 +103,10 @@ inline std::string render_pass_to_string(RenderPass pass)
             return "ShadowCSM3";
         case RenderPass::ObjectId:
             return "ObjectId";
+        case RenderPass::OutlineCoverage:
+            return "OutlineCoverage";
+        case RenderPass::OutlineVisible:
+            return "OutlineVisible";
         default:
             return "Invalid";
     }
@@ -173,6 +185,19 @@ struct alignas(16) ModelCB
     u32 pad[3];
 };
 static_assert(sizeof(ModelCB) == 3 * 64 + 16, "ModelCB must match the HLSL ModelConstants layout");
+
+// Mirrors `OutlineConstants` in Outline.hlsl. Keep the field order and padding in sync.
+struct alignas(16) OutlineCB
+{
+    u32 viewport_width;
+    u32 viewport_height;
+    u32 jump_step; // Jump flood: neighbour offset in pixels for the current step
+    f32 width;     // Outline width in pixels
+
+    float4 visible_colour;  // Outline around the parts of the selection that are not occluded
+    float4 occluded_colour; // Outline around the parts hidden behind other geometry
+};
+static_assert(sizeof(OutlineCB) == 48, "OutlineCB must match the HLSL OutlineConstants layout");
 
 // Pick request from the editor (main thread) to the renderer (graphics thread).
 // Coordinates are in viewport pixels, origin top-left, same space as m_viewport_width/height.
@@ -307,6 +332,17 @@ public:
     // to a staging texture and polls earlier copies without stalling. Changes the bound render target.
     void draw_object_id_pass(RenderContext& ctx, RenderWorld const& world);
 
+    // Selection outline. The selected object id is set from the main thread (0 = no selection, no outline work).
+    void set_selected_object_id(u32 object_id) { m_selected_object_id.store(object_id, std::memory_order_relaxed); }
+    u32 get_selected_object_id() const { return m_selected_object_id.load(std::memory_order_relaxed); }
+
+    f32 get_outline_width() const { return m_outline_width; }
+    void set_outline_width(f32 width) { m_outline_width = width; }
+
+    // Graphics thread, after the opaque pass. Renders the selection mask and runs the jump flood.
+    // Re-binds the main HDR target + depth afterwards because draw_post's 3D overlays draw into whatever is bound.
+    void draw_outline_mask_pass(RenderContext& ctx, RenderWorld const& world);
+
 private:
     void release_frame_resources();
     void release_device_resources();
@@ -322,6 +358,13 @@ private:
     void create_object_id_targets(u32 w, u32 h);
     void release_object_id_targets();
     void poll_pick_readbacks(RenderContext& ctx);
+
+    // Selection outline helpers (graphics thread)
+    void create_outline_targets(u32 w, u32 h);
+    void release_outline_targets();
+    void draw_fullscreen_pass(RenderContext& ctx, std::shared_ptr<Shader> const& ps, GraphicsResourceHandle rtv, Span<GraphicsResourceHandle> srvs);
+    void update_outline_cb(RenderContext& ctx, u32 jump_step);
+    void draw_outline_composite(RenderContext& ctx);
 
     // Rendering
     void render_post_predebug(RenderContext& ctx);
@@ -445,6 +488,35 @@ private:
     std::mutex m_pick_cs;
     std::optional<PickRequest> m_pending_pick;
     std::optional<PickResult> m_pick_result;
+
+    // Selection outline.
+    // m_outline_mask is R8G8_UNORM with the main target's sample count so it can share m_output_dsv:
+    //   R = coverage (selected object drawn without depth test), G = visible (drawn with LessEqual against scene depth).
+    // With MSAA it is resolved into m_outline_mask_resolved; m_outline_mask_srv is whichever one the passes sample.
+    std::atomic<u32> m_selected_object_id = 0;
+    bool m_outline_ready = false; // The jump flood ran this frame, so the composite has valid input
+    f32 m_outline_width = 3.0f;   // Guess: default width in pixels
+    float4 m_outline_visible_colour = float4(1.0f, 0.55f, 0.1f, 1.0f);  // Guess: default colour
+    float4 m_outline_occluded_colour = float4(0.5f, 0.275f, 0.05f, 0.6f); // Guess: visible RGB * 0.5, alpha 0.6
+
+    GraphicsResourceHandle m_outline_mask;
+    GraphicsResourceHandle m_outline_mask_rtv;
+    GraphicsResourceHandle m_outline_mask_resolved;
+    GraphicsResourceHandle m_outline_mask_srv;
+
+    // Jump flood ping-pong targets (R16G16_UINT, nearest seed pixel per texel)
+    std::array<GraphicsResourceHandle, 2> m_outline_jfa_tex;
+    std::array<GraphicsResourceHandle, 2> m_outline_jfa_rtv;
+    std::array<GraphicsResourceHandle, 2> m_outline_jfa_srv;
+    u32 m_outline_jfa_result = 0; // Index of the ping-pong target holding the final jump flood result
+    u32 m_outline_draw_object_id = 0; // Selected id sampled once per frame, so both mask draws use the same one
+
+    ConstantBufferRef m_cb_outline;
+    std::shared_ptr<Shader> m_outline_mask_ps;
+    std::shared_ptr<Shader> m_outline_jfa_init_ps;
+    std::shared_ptr<Shader> m_outline_jfa_step_ps;
+    std::shared_ptr<Shader> m_outline_composite_ps;
+    std::shared_ptr<Shader> m_fullscreen_vs;
 
     // State tracking
     struct
