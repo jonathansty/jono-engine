@@ -428,7 +428,7 @@ private:
     GraphicsResourceHandle m_object_id_rtv;
     GraphicsResourceHandle m_object_id_depth;
     GraphicsResourceHandle m_object_id_dsv;
-    ShaderConstRef m_object_id_ps;
+    std::shared_ptr<Shader> m_object_id_ps;
 
     // Ring of 1x1 staging textures. A slot is in flight from CopySubresourceRegion until Map succeeds.
     static constexpr u32 c_pick_readback_count = 3;
