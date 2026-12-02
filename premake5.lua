@@ -43,7 +43,7 @@ local function UseCore()
     includedirs { SourceDirectory .. "core" }
     links { "Core" }
     LinkLibrary(LibEnkiTS)
-    LinkLibrary(LibOptick)
+    LinkLibrary(LibTracy)
     LinkLibrary(LibHlslpp)
     LinkLibrary(LibRapidYaml)
 end
@@ -66,7 +66,7 @@ local function AddEngineIncludes()
     }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
     AddLibraryIncludes(LibBox2D)
     AddLibraryIncludes(LibImgui)
@@ -138,7 +138,7 @@ workspace "jono-engine"
 
 group "Libraries"
     LibraryProject(LibEnkiTS)
-    LibraryProject(LibOptick)
+    LibraryProject(LibTracy)
     LibraryProject(LibImgui)
 
     LibraryProject(LibImPlot)
@@ -181,7 +181,7 @@ project "Core"
     includedirs { SourceDirectory .. "cli", SourceDirectory .. "core" }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibRapidYaml)
     filter {}
 
@@ -202,7 +202,7 @@ project "Graphics"
     includedirs { SourceDirectory .. "cli", SourceDirectory .. "core", SourceDirectory .. "Graphics" }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
     AddLibraryIncludes(LibDirectXTK)
     AddLibraryIncludes(LibSDL2)
@@ -236,7 +236,7 @@ project "Engine"
     }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
     AddLibraryIncludes(LibRapidYaml)
     AddLibraryIncludes(LibBox2D)
@@ -270,7 +270,7 @@ project "EditorLib"
     }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
     AddLibraryIncludes(LibBox2D)
     AddLibraryIncludes(LibImgui)

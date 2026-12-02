@@ -123,15 +123,19 @@ LibEnkiTS = {
     }
 }
 
-LibOptick = {
-    Name = "Optick",
-    Path = DependenciesRoot .. "Optick/",
-    Includes = DependenciesRoot .. "Optick/include",
-    Library = "Optick",
-    Defines = { "OPTICK_ENABLE_GPU=0", "OPTICK_ENABLE_GPU_D3D12=0" },
+-- Tracy profiler client (git submodule, pinned to a release tag; the viewer must be the same version).
+-- TracyClient.cpp is a unity file that pulls in the whole client, so it is the only source to compile.
+-- The defines must match in every project that includes Tracy headers, so they go through LinkLibrary/AddLibraryIncludes.
+--   TRACY_ENABLE    compiles the instrumentation in (remove it to turn every zone into a no-op)
+--   TRACY_ON_DEMAND only collects while the viewer is connected, so memory does not grow when nobody is profiling
+LibTracy = {
+    Name = "Tracy",
+    Path = DependenciesRoot .. "tracy/",
+    Includes = DependenciesRoot .. "tracy/public",
+    Library = "Tracy",
+    Defines = { "TRACY_ENABLE", "TRACY_ON_DEMAND" },
     Files = {
-        DependenciesRoot .. "Optick/src/**.h",
-        DependenciesRoot .. "Optick/src/**.cpp"
+        DependenciesRoot .. "tracy/public/TracyClient.cpp"
     }
 }
 

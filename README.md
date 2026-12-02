@@ -14,7 +14,7 @@ Some notable changes to the engine are:
 	* Forward rendering pass with PBR lighting
 	* Cascade Shadow mapping
 	* Simple gpu query based profiling for main rendering passes
-* Integrated OpTick to allow CPU profiling and visualizing this with a flamegraph tool.
+* Integrated Tracy for CPU and GPU (D3D11) profiling. See `Documentation/Profiling.md`.
 * Added thread-safe logging framework:
 	* Output log window in imgui supports colouring, filtering and 'auto scroll'.
 * ... 
@@ -24,7 +24,7 @@ The engine depends on the following libraries:
 * [hlslpp](https://github.com/redorav/hlslpp): Flexible math library that mimicks hlsl behaviours for various types.
 * [assimp](https://github.com/assimp/assimp): model loading middleware to support different formats 
 * [imgui](https://github.com/ocornut/imgui): immediate mode debugging and UI
-* [Optick](https://github.com/bombomby/optick): Performance Profiling
+* [Tracy](https://github.com/wolfpld/tracy): Performance Profiling
 * [Premake5](https://premake.github.io/): to generate the projects
 # Building
 ## Requirements

@@ -45,6 +45,9 @@ static ComPtr<ID3D11Query> s_disjoint_query[c_frames];
 static s64 s_frame = 0;
 static s64 s_previous[c_frames] = {};
 
+// Tracy GPU context. Created and used on the graphics thread (it issues queries on the immediate context).
+static TracyD3D11Ctx s_gpu_profiler_context = nullptr;
+
 void Timer::begin(RenderContext const& ctx)
 {
     // When the timer is not flushed this means we haven't retrieved the data. This is not valid behaviour.
@@ -90,10 +93,36 @@ void shutdown()
     {
         s_disjoint_query[i].Reset();
     }
+
+#ifdef TRACY_ENABLE
+    // The graphics thread has been joined, so nothing else touches the immediate context while Tracy drains its queries
+    if (s_gpu_profiler_context)
+    {
+        TracyD3D11Destroy(s_gpu_profiler_context);
+        s_gpu_profiler_context = nullptr;
+    }
+#endif
+}
+
+TracyD3D11Ctx get_gpu_profiler_context()
+{
+    return s_gpu_profiler_context;
 }
 
 void begin_frame(RenderContext& ctx)
 {
+#ifdef TRACY_ENABLE
+    if (!s_gpu_profiler_context)
+    {
+        ComPtr<ID3D11Device> device;
+        ctx.m_context->GetDevice(device.GetAddressOf());
+        s_gpu_profiler_context = TracyD3D11Context(device.Get(), ctx.m_context);
+
+        constexpr char c_name[] = "D3D11 Immediate";
+        TracyD3D11ContextName(s_gpu_profiler_context, c_name, static_cast<u16>(sizeof(c_name) - 1));
+    }
+#endif
+
     // #TODO: Remove raw D3D11 usage for queries
     ctx.m_context->Begin(s_disjoint_query[get_current_frame_resource_index()].Get());
 }
@@ -113,6 +142,13 @@ void end_frame(RenderContext& ctx)
     s_previous[0] = (s_previous[0] + 1) % c_frames;
 
     ++s_frame;
+
+#ifdef TRACY_ENABLE
+    if (s_gpu_profiler_context)
+    {
+        TracyD3D11Collect(s_gpu_profiler_context);
+    }
+#endif
 }
 
 bool collect_disjoint(ComPtr<ID3D11DeviceContext> const& ctx, D3D11_QUERY_DATA_TIMESTAMP_DISJOINT& disjoint)

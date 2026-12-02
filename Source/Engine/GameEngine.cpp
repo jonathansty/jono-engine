@@ -187,6 +187,7 @@ bool GameEngine::startup()
 
             std::wstring name = fmt::format(L"TaskThread {}", threadNum - 1);
             ::SetThreadDescription(GetCurrentThread(), name.c_str());
+            JONO_THREAD(fmt::format("TaskThread {}", threadNum - 1).c_str());
             SUCCEEDED(::CoInitialize(NULL));
         }
     };

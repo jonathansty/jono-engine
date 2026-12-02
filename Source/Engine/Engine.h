@@ -3,8 +3,6 @@
 #include "cli/CLI.h"
 #include "core/Core.h"
 
-#include <optick.h>
-
 #ifdef ENGINE_DLL
 #ifdef ENGINE_EXPORTS
 #define ENGINE_API __declspec(dllexport)

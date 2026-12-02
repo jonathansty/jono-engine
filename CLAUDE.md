@@ -57,7 +57,7 @@ Not a priority (research engine). Only add tests for obvious math or very small 
   - Format with `.clang-format`.
 - Each module has a precompiled header `<module>.pch.h` / `.pch.cpp`.
 - Math: hlsl++ (`hlslpp`). 
-- Jobs: enkiTS. Profiling: Optick.
+- Jobs: enkiTS. Profiling: Tracy (`JONO_*` macros in `core/Core.h`, see `Documentation/Profiling.md`).
 
 ## Architecture
 <!-- Written by the owner, in their own words. Claude: point out where the code diverges from this. -->

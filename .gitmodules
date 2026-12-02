@@ -16,3 +16,6 @@
 [submodule "Resources/gltf-samples"]
 	path = Resources/gltf-samples
 	url = https://github.com/KhronosGroup/glTF-Sample-Assets.git
+[submodule "External/tracy"]
+	path = External/tracy
+	url = https://github.com/wolfpld/tracy.git

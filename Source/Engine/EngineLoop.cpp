@@ -71,6 +71,9 @@ int EngineLoop::run(Cli::CommandLine cmd_line)
 
         frame_timer.stop();
         time_elapsed += frame_timer.get_delta_time();
+
+        // End of the main thread's frame (update + frame limiter). The graphics thread marks its own "Graphics" frames.
+        JONO_FRAME();
     }
 
     shutdown();

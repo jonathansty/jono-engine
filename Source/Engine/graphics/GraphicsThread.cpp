@@ -51,7 +51,6 @@ void GraphicsThread::run()
 
     change_stage(Stage::Running);
 
-    u64 frame = 0;
     while (is_running())
     {
         // Wait until the engine has signalled a new frame is ready
@@ -60,10 +59,11 @@ void GraphicsThread::run()
         {
             break;
         }
-        ++frame;
-        OPTICK_FRAME_EVENT(Optick::FrameType::GPU);
-        OPTICK_TAG("Frame", frame);
+
         do_frame();
+
+        // Secondary frame set: the graphics thread's frames, next to the main thread's frames
+        JONO_FRAME("Graphics");
     }
     change_stage(Stage::Cleanup);
     do_cleanup();
