@@ -19,69 +19,46 @@ inline void sleep(u32 ms)
 // https://blat-blatnik.github.io/computerBear/making-accurate-sleep-function/
 ENGINE_API void precise_sleep(f64 seconds);
 
-// Initializes our buffer with query objects for usage each frame
+// Number of frames of GPU queries kept in flight. Reading a frame's queries only happens once the GPU reports them done,
+// so this has to cover the frames the CPU can run ahead of the GPU: DXGI's default maximum frame latency (3) plus the
+// frame currently being recorded.
+constexpr u32 c_frames_in_flight = 4;
+
+// Timings of one frame, read back from the GPU a few frames after it was submitted.
+struct FrameTiming
+{
+    s64 frame = 0;      // Frame number (see get_frame_count) the timings belong to
+    f64 gpu_ms = 0.0;   // GPU time between the begin_frame and end_frame timestamps
+    f64 cpu_ms = 0.0;   // CPU time spent between begin_frame and end_frame on the graphics thread
+};
+
+// Creates the per-frame query objects
 void initialize(ComPtr<ID3D11Device> const& device);
 
 // Frees the query objects and the Tracy GPU context. Call after the graphics thread has stopped.
 void shutdown();
 
-// inserts a begin call for our disjoint query. Graphics thread only: also creates the Tracy GPU context on first use.
+// Begins the disjoint query and writes the frame's begin timestamp. Graphics thread only: also creates the Tracy GPU
+// context on first use.
 void begin_frame(RenderContext& ctx);
 
-// inserts a end call for our disjoint query and hands finished Tracy GPU timestamps to the profiler (after present)
+// Writes the frame's end timestamp, ends the disjoint query and hands finished Tracy GPU timestamps to the profiler
+// (call after present)
 void end_frame(RenderContext& ctx);
 
 // Tracy GPU context for the immediate context, or null before the first begin_frame. Graphics thread only.
 TracyD3D11Ctx get_gpu_profiler_context();
 
-// Waits and collects the disjoint data
-bool collect_disjoint(ComPtr<ID3D11DeviceContext> const& ctx, D3D11_QUERY_DATA_TIMESTAMP_DISJOINT& disjoint);
-
-// Indicates if we can already collect our disjoint data
-bool can_collect();
+// Reads back every submitted frame the GPU has finished, without waiting or flushing. Returns true and fills `timing`
+// with the newest finished frame when at least one frame with valid timestamps was read. Graphics thread only.
+bool collect_frame_timing(ID3D11DeviceContext* ctx, FrameTiming& timing);
 
 // Retrieves the amount of frames tracked in our perf layer
 s64 get_frame_count();
 
-// Retrieves the current frame it's resource index.
-//
-// The resource index being the index into our N buffered arrays
-s64 get_current_frame_resource_index();
-
-// Retrieves the previous frame it's resource index.
-//
-// The resource index being the index into our N buffered arrays
-s64 get_previous_frame_resource_index();
-
-// Timer that exposes CPU and GPU functionality
-class Timer final
-{
-public:
-    Timer() = default;
-
-    Timer(ComPtr<ID3D11Device> const& device)
-    {
-        D3D11_QUERY_DESC desc{};
-        desc.Query = D3D11_QUERY_TIMESTAMP;
-        desc.MiscFlags = 0;
-        device->CreateQuery(&desc, m_begin.ReleaseAndGetAddressOf());
-        device->CreateQuery(&desc, m_end.ReleaseAndGetAddressOf());
-    }
-
-    ~Timer() = default;
-
-    void begin(RenderContext const& ctx);
-    void end(RenderContext const& ctx);
-
-    void flush(ComPtr<ID3D11DeviceContext> const& ctx, u64& begin, u64& end, f64& cpu_time);
-
-private:
-    ComPtr<ID3D11Query> m_begin;
-    ComPtr<ID3D11Query> m_end;
-    bool m_flushed = true;
-
-    PrecisionTimer m_timer;
-};
+// Frames whose queries were reused before the GPU had finished them (their timings are lost). Should stay 0 unless
+// the GPU falls more than c_frames_in_flight frames behind.
+s64 get_dropped_frame_count();
 
 // ---------------------------------------------------------------------------------
 // Debug

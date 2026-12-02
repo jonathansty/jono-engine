@@ -69,7 +69,6 @@ static constexpr Shaders::float2 c_gravity = Shaders::float2(0.0f, -9.81f);
 
 GameEngine::GameEngine()
   : m_window(nullptr)
-  , m_gpu_timings()
   , m_command_line()
   , m_window_title()
   , m_window_width(0)
@@ -416,14 +415,8 @@ bool GameEngine::startup()
         camera->set_view(float4x4::translation({ 0.0f, 1.5f, -25.0f }));
     }
 
-    // Initialize our performance tracking
+    // Initialize our performance tracking (per-frame GPU timing queries)
     Perf::initialize(m_renderer->get_raw_device());
-
-    // Initialize our GPU timers
-    for (u32 j = 0; j < std::size(m_gpu_timings); ++j)
-    {
-        m_gpu_timings[j] = Perf::Timer(m_renderer->get_raw_device());
-    }
 
     // Wait until graphics stage is initialized
     m_graphics_thread.wait_for_stage(GraphicsThread::Stage::Running);

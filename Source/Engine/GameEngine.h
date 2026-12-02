@@ -246,7 +246,6 @@ private:
 
     std::unique_ptr<EngineWindow> m_window;
 
-    std::array<Perf::Timer, 50> m_gpu_timings;
     Cli::CommandLine m_command_line;
 
     // Window properties

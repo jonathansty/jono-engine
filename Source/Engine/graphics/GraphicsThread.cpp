@@ -360,8 +360,6 @@ void GraphicsThread::present(RenderContext& ctx, RenderFrame const& frame)
     JONO_EVENT();
     auto d3d_swapchain = renderer->get_raw_swapchain();
 
-    size_t idx = Perf::get_current_frame_resource_index();
-
     // Present
     GPU_MARKER(&ctx, "DrawEnd");
     u32 flags = 0;
@@ -373,8 +371,6 @@ void GraphicsThread::present(RenderContext& ctx, RenderFrame const& frame)
 
     ri->present(d3d_swapchain, frame.vsync_enabled ? 1 : 0, flags);
 
-    auto& timer = engine->m_gpu_timings[idx];
-    timer.end(ctx);
     Perf::end_frame(ctx);
 
     // No ImGui::RenderPlatformWindowsDefault(): multi-viewports are disabled (asserted in sync), and the call reads ImGui
@@ -392,34 +388,17 @@ void GraphicsThread::render(RenderContext& ctx, RenderFrame& frame)
     JONO_EVENT();
     GPU_SCOPED_EVENT(&ctx, "Frame");
 
-    // Process the previous frame gpu timers here to allow our update thread to run first
-    // #TODO: Move to graphics thread
-    if (Perf::can_collect())
+    // Read back the GPU timings of earlier frames that the GPU has finished. Never waits: frames that are still in
+    // flight are picked up on a later frame.
     {
         JONO_EVENT("PerfCollect");
-        size_t current = Perf::get_previous_frame_resource_index();
-
-        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT timestamp_disjoint;
-        UINT64 start;
-        UINT64 end;
-
-        if (Perf::collect_disjoint(get_ri()->get_dx11_device_context(), timestamp_disjoint))
+        Perf::FrameTiming timing;
+        if (Perf::collect_frame_timing(get_ri()->get_dx11_device_context(), timing))
         {
-            auto& timing_data = engine->m_gpu_timings[current];
-            f64 cpu_time;
-            timing_data.flush(get_ri()->get_dx11_device_context(), start, end, cpu_time);
-
-            f64 diff = static_cast<f64>(end - start) / static_cast<f64>(timestamp_disjoint.Frequency);
-            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderGPU, static_cast<f32>(diff * 1000.0));
-            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderCPU, static_cast<f32>(cpu_time * 1000.0));
+            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderGPU, timing.gpu_ms);
+            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderCPU, timing.cpu_ms);
         }
     }
-
-    size_t idx = Perf::get_current_frame_resource_index();
-
-    // Begin frame gpu timer
-    auto& timer = engine->m_gpu_timings[idx];
-    timer.begin(ctx);
 
     renderer->begin_frame(ctx, frame);
 
