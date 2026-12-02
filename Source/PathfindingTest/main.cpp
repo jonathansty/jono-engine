@@ -1,4 +1,4 @@
-#include "PathFindingTest.pch.h"
+#include "pathfindingtest.pch.h"
 
 // Different Games
 #include "PathFindingGame.h"

@@ -4,16 +4,16 @@
 
 cbuffer WorldConstants : CB_SLOT(Buffer_Global)
 {
-	float4x4 View;
-	float4x4 InvView;
-	float4x4 Projection;
-	float4x4 InvProjection;
-	float4x4 InvViewProjection;
+	float4x4 g_View;
+	float4x4 g_InvView;
+	float4x4 g_Projection;
+	float4x4 g_InvProjection;
+	float4x4 g_InvViewProjection;
 
 	float4 g_ViewDirection;
 	float4 g_ViewPosition;
 
-	Viewport_t Viewport;
+	ViewportInfo g_Viewport;
 	AmbientInfo g_Ambient;
 	// Directional lights are packed into the world constant buffer
 	DirectionalLightInfo g_Lights[MAX_DIRECTIONAL_LIGHTS]; 
@@ -30,9 +30,12 @@ cbuffer DebugCB : CB_SLOT(Buffer_Debug)
 
 cbuffer ModelConstants : CB_SLOT(Buffer_Model)
 {
-	float4x4 World;
-	float4x4 WorldView;
-	float4x4 WorldViewProjection;
+	float4x4 g_World;
+	float4x4 g_WorldView;
+	float4x4 g_WorldViewProjection;
+
+	// Mirrors ModelCB::object_id in Renderer.h. Written by the object id pass for mouse picking.
+	uint g_ObjectId;
 };
 
 // Default Samplers
@@ -45,7 +48,7 @@ Texture2DArray<float> g_shadow_map : SRV_SLOT(Texture_CSM);
 Texture2D<float>      g_depth : SRV_SLOT(Texture_Depth);
 TextureCube<float4>   g_cube : SRV_SLOT(Texture_Cube);
 
-StructuredBuffer<ProcessedLight> g_lights : SRV_SLOT(Texture_Lights);
+StructuredBuffer<ProcessedLight> g_LocalLights : SRV_SLOT(Texture_Lights);
 
 Buffer<uint> g_PerTileLightIndexBuffer : SRV_SLOT(Texture_ForwardPlusPerTileLightIndex);
 Buffer<uint> g_PerTileInfo : SRV_SLOT(Texture_ForwardPlusTileInfo);

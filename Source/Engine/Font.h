@@ -8,10 +8,10 @@ public:
     //! Provide a String containing a type name,
     //! and a number representing the desired size of the font
     //! Example m_MyFont = new Font(String("Consolas"), 96);
-    Font(string const& font_name_ref, float size);
+    Font(string const& font_name, float size);
 
     // Not intended to be used by students
-    explicit Font(IDWriteTextFormat* text_format_ptr);
+    explicit Font(IDWriteTextFormat* text_format);
 
     virtual ~Font();
 
@@ -23,35 +23,35 @@ public:
     // Methods
     //-------------------------------------------------
     // Not intended to be used by students
-    IDWriteTextFormat* GetTextFormat() const;
+    IDWriteTextFormat* get_text_format() const;
 
     //! Horizontal left align
-    void SetAlignHLeft();
+    void set_align_h_left();
 
     //! Horizontal center align
-    void SetAlignHCenter();
+    void set_align_h_center();
 
     //! Horizontal right align
-    void SetAlignHRight();
+    void set_align_h_right();
 
     //! Vertical top align
-    void SetAlignVTop();
+    void set_align_v_top();
 
     //! Vertical center align
-    void SetAlignVCenter();
+    void set_align_v_center();
 
     //! Vertical bottom allign
-    void SetAlignVBottom();
+    void set_align_v_bottom();
 
 private:
     //!---------------------------
     //! Private methods
     //!---------------------------
     // Not intended to be used by students
-    void LoadTextFormat(wchar_t const* font_name, float size);
+    void load_text_format(wchar_t const* font_name, float size);
 
     //-------------------------------------------------
     // Datamembers
     //-------------------------------------------------
-    IDWriteTextFormat* m_text_format_ptr = nullptr;
+    IDWriteTextFormat* m_text_format = nullptr;
 };

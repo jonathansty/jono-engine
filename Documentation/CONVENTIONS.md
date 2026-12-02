@@ -11,30 +11,46 @@ Derived from the codebase and owner guidelines. **New/edited code follows this f
 | Accessors | `get_x` / `set_x` / `is_x` / `has_x` | `get_visible()`, `is_valid()` |
 | Member (any access) | `m_` + `snake_case` | `m_render_interface`, `m_is_open` |
 | Plain-data / POD / cbuffer struct field | `snake_case`, no prefix | `view_position`, `num_lights` |
-| Static member / file static | `s_` + `snake_case` | `s_max_keys` |
+| Static member / file static / function-local static | `s_` + `snake_case` | `s_max_keys` |
 | Global | `g_` + `snake_case` | `g_window_data` |
-| Constant (`constexpr`/`static const`) | `c_` + `snake_case` | `c_max_lights`, `c_invalid_id` |
+| Constant (`constexpr` / `static const`, any scope incl. locals) | `c_` + `snake_case` | `c_max_lights`, `c_invalid_id` |
 | Local / parameter | `snake_case`, no prefix | `game_cfg`, `buffer_desc` |
-| Enum | `enum class` + PascalCase values (no `struct { enum ... }` wrappers) | `ResourceStatus::Loading` |
+| Enum | Prefer `enum class` + PascalCase values; `struct X { enum Enum ... }` wrapper allowed (see Enums) | `ResourceStatus::Loading` |
 | Namespace | PascalCase | `Graphics`, `Helpers` |
 | Macro | UPPER_SNAKE | `ENGINE_API`, `ASSERT` |
 | File | PascalCase = main type | `EngineWindow.h/.cpp` |
-| PCH | `<module>.pch.h/.cpp` (lowercase) | `engine.pch.h` |
-| Tests | `<area>.tests.cpp` | `world.tests.cpp` |
+| PCH | `<module>.pch.h/.cpp` (all lowercase) | `engine.pch.h`, `sceneviewer.pch.h` |
+| Tests | `<Area>.tests.cpp`, Area = type/module name as cased | `SceneManager.tests.cpp` |
 | HLSL | `Name.px.hlsl` / `Name.vx.hlsl`; cbuffer fields `g_Pascal` | `DefaultGGX.px.hlsl` |
 
-Exceptions: keep external APIs' names (ImGui, D3D11, rttr, std) as-is; rttr property strings (`.property("name", ...)`) are serialized data — **never rename them**.
+No Hungarian notation: no type/kind prefixes or suffixes (`m_p_device`, `m_b_ghost`, `p_wfx`, `body_ptr`, `world_ref`). Bools read as predicates instead (`m_is_ghost`).
 
-## Style (enforced by `.clang-format`)
+Exceptions: keep external APIs' names as-is (std, ImGui, D3D11/DXGI, Box2D, XAudio2, Media Foundation, DirectWrite/Direct2D, enkiTS, SDL). Overrides of third-party virtuals keep the third-party name (`b2ContactListener::BeginContact`, `b2Draw::DrawPolygon`, `IXAudio2VoiceCallback::On*`, `enkiTS::ITaskSet::ExecuteRange`, CppUnitTest `ToString`). Reflection field names (`builder.field("WindowTitle", ...)`) are serialized data — **never rename them**.
+
+## Enums
+Prefer `enum class` with an explicit underlying type when the value crosses an integer boundary (cbuffer, ImGui combo, array index, serialization):
+- To integer: add `ENUM_UNDERLYING_TYPE(E)` (`core/Types.h`) after the enum, then `*value` yields the underlying integer.
+- From integer: `static_cast<E>(i)`.
+- Bit flags: `ENUM_BITFLAGS(E)` adds `&`, `|`, `|=`, `<<`, `>>` and `any()` (operating on the enum's underlying type), plus `*value`.
+
+The `struct X { enum Enum { ... }; }` wrapper is allowed but not preferred. Use it only when implicit integer conversion is used so often that the casts hurt readability (e.g. `SceneViewer.cpp` `DebugVisualizeMode`).
+
+## Style (described by `.clang-format`, not enforced)
+Layout is written by hand for readability; `.clang-format` describes the house style but nothing runs it automatically.
+- `Tools/Format.cmd` reports on lines you changed (`-Fix` to apply, `-Scope Files|All` to widen). Use `// clang-format off/on` around deliberate hand layout (tables, aligned data).
+- Never mass-reformat files you didn't otherwise change; keep any formatting-only change in its own commit.
+- `.editorconfig` handles indentation, final newline and trailing whitespace; `.gitattributes` handles line endings. `.clang-format-ignore` lists third-party code and HLSL.
 - 4 spaces (`UseTab: Never` in `.clang-format`), Allman braces, `#pragma once`, no column limit.
+- Wrapped arguments and ternaries indent by one level (4) rather than aligning to the open bracket; `?`/`:` start the continuation line.
 - East const: `T const&`, `T const*`. Pointer binds left: `T* p`.
 - Numeric aliases: `s32`, `u32`, `u64`, `f32`, `f64`; explicitly qualify standard library types (`std::string`, `std::shared_ptr`, `std::unique_ptr`, `std::vector`).
-- Include order in `.cpp`: module pch first (matching exact on-disk casing, e.g. `"SceneViewer.pch.h"`), then own header.
-- `override` on every override (without redundant `virtual`); `final` on leaf classes; rely on `CLASS(Derived, Base)` for `Super`; `= delete` copy for owning types.
+- Include order in `.cpp`: module pch first (matching exact on-disk casing, e.g. `"sceneviewer.pch.h"`), then own header.
+- `override` on every override (without redundant `virtual`); `final` on leaf classes; `= delete` copy for owning types.
+- Reflection macros: `CLASS_BASE(T)` for the first reflected class in a hierarchy (declares `virtual get_type()`), `CLASS(T, Base)` only when `Base` is itself reflected (adds `Super`, marks `get_type()` `override`).
 - Init members in-class (`T* m_ptr = nullptr;`).
 
 ## Portability (Clang + Linux targets)
-- `#include` paths must match on-disk case (`core/` ≠ `Core/`, `singleton.h` ≠ `Singleton.h`).
+- `#include` paths must match on-disk case (`core/` ≠ `Core/`, `singleton.h` ≠ `Singleton.h`). So must file paths in strings and data files (`"Source/Engine/shaders/..."` in C++ and `.material`).
 - Use standard `alignas(16)` instead of MSVC-only `__declspec(align(16))`.
 - No MSVC-only extensions in new code (`__super`, `sprintf_s`, `sscanf_s`).
 
@@ -42,9 +58,20 @@ Exceptions: keep external APIs' names (ImGui, D3D11, rttr, std) as-is; rttr prop
 1. Grep the old name across `Source/` first; generic names (`update`, `get`, `clear`) collide with std/rttr — scope by receiver type, not global replace.
 2. Renaming a virtual: every override must carry `override`, or it silently stops overriding.
 3. Leave rttr property strings unchanged; update the `&Class::Method` pointers.
-4. Working copy is CRLF (`core.autocrlf=true`); don't introduce LF lines.
+4. Line endings come from `.gitattributes` (LF in the repo, native on checkout); don't mix endings within a file.
 5. Build (`Tools/Build.cmd …`) and confirm zero `error C####` before/after.
 
-## Remaining inconsistent hotspots (`PascalCase` methods / `m_PascalCase` / `_snake_case` members)
-- Mixed `PascalCase` methods & `m_PascalCase` members: `EngineWindow.*`, `Graphics/GraphicsDevice.h`, `framework/` (`World`, `Entity`, `Component`), `EngineLoop.*`, `SceneViewer.*`.
-- Mixed `_snake_case` members & `PascalCase` public methods: `graphics/Renderer.*`, `graphics/RenderWorld.*`, `graphics/2DRenderContext.*`, `core/Material.h`, `SceneViewer/Components.*`.
+## Remaining inconsistent hotspots
+First-party methods and members are now `snake_case` / `m_snake_case` throughout (only third-party overrides keep PascalCase). What is left:
+- Hungarian names: `GameEngine.*` (`ContactData::act_this_ptr`, `fix_a_ptr`, `contact_listener_ptr`, `p_dxgi_debug`), `graphics/2DRenderContext.*` (`image_ptr`, `geometry_ptr`, `geometry_sink_ptr`, `text_ref`), locals in `Sound.cpp` / `AudioDecoder.cpp`.
+- File ≠ main type: `GameSettings.h` (`GameCfg`), `graphics/2DRenderContext.h` (`D2DRenderContext`), `core/singleton.h` (`TSingleton`), `Visibility.h` (`VisibilityManager`), `RendererDebug.h` (`RendererDebugTool`), `AudioSystem.h` (`XAudioSystem`), `SceneViewer/Overlays.h` (`EntityDebugOverlay`).
+- `SceneViewer/Components.h` declares global `ModelComponent` / `LightComponent` / `CameraComponent`, shadowing the names of `Framework::` components in `framework/CoreComponents.h`.
+- `core/Types.h` has `using std::string` etc., contradicting "explicitly qualify standard library types".
+- Plain `enum Timer` in `Debug/MetricsOverlay.h` (used as an array index; see Enums).
+- Accessor naming judgement calls: `Math::center()`, `MetricsOverlay` `average()`/`last()`, `GameEngine::want_capture_mouse/keyboard()`, `RenderWorldLight::get_casts_shadow()`.
+- Namespace `hlslpp_helpers` (`core/Math.h`); macro-generated globals `_type_register_##T` (`core/Types/TypeManager.h`).
+- Test file names: `world.tests.cpp` (and `cli`/`math`/`reflection`/`world` in the unbuilt `Source/EngineTests/`) vs PascalCase areas.
+- HLSL (only `default_*` names and cbuffer fields were fixed):
+  - File names `DefaultGGX_Opaque`/`DefaultGGX_Debug`/`Whitebox_Opaque.px.hlsl`, `ForwardPlus_Cull.hlsl` (compute, no stage suffix).
+  - Non-cbuffer globals have no agreed rule yet: textures/samplers/buffers mix `g_snake` and `g_Pascal` (`g_all_linear_sampler`, `g_SamplerLinearClamp`, `LinearSampler`, `Bitmap`).
+  - Mixed_Case slot macros (`Buffer_Global`, `Texture_CSM`, `Sampler_Linear`), `VisualizeMode_*` macros, reserved include guards (`_COMMON_H_`, ...), `static const float PI`, `groupshared lds*`.

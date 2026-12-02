@@ -1,11 +1,11 @@
-#include "SceneViewer.pch.h"
+#include "sceneviewer.pch.h"
 
 // Different Games
 #include "GameTest2D.h"
 #include "SceneViewer.h"
 #include "Memory.h"
 
-#include "Graphics/ShaderCompiler.h"
+#include "graphics/ShaderCompiler.h"
 #include "Editor/EditorHost.h"
 #include "EngineLoop.h"
 

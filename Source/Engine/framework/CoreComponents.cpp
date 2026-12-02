@@ -258,7 +258,7 @@ void LightComponent::sync_render_light()
         settings.far_clip = 25.0f;
         settings.width = 10.0f;
         settings.height = 20.0f;
-        settings.projection_type = RenderWorldCamera::Projection::Ortographic;
+        settings.projection_type = RenderWorldCamera::Projection::Orthographic;
         m_light->set_settings(settings);
 
         hlslpp::float3 pos = m_parent->get_world_position().xyz;

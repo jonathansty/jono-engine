@@ -1,4 +1,4 @@
-#include "SceneViewer.pch.h"
+#include "sceneviewer.pch.h"
 #include "OrbitCamera.h"
 #include "Engine/GameEngine.h"
 #include "InputManager.h"
@@ -80,7 +80,7 @@ void OrbitCamera::tick(double dt)
         }
     }
 
-    constexpr float radius = 10.0f;
+    constexpr float c_radius = 10.0f;
     float3 new_unit_pos = float3{ cos(m_timer) * sin(m_up_timer), cos(m_up_timer), sin(m_timer) * sin(m_up_timer) };
 
     float4x4 look = float4x4::look_at(m_center + m_zoom * new_unit_pos, m_center, float3(0.0f, 1.0f, 0.0f));

@@ -233,7 +233,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		uint light_global_idx = i;
 #endif
 
-		ProcessedLight light = g_lights[light_global_idx];
+		ProcessedLight light = g_LocalLights[light_global_idx];
 		float3 pos = light.position;
 
 		// Calculate the light vector from world pos on pixel to light world pos

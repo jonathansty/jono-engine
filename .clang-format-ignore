@@ -1,0 +1,11 @@
+# Files clang-format must never touch (honoured by clang-format 18+).
+# Patterns are relative to this directory; `**` matches across directories.
+
+# Third-party code
+External/**
+Source/core/stb_image.h
+Source/core/Parsing/mini-yaml/**
+Source/core/Parsing/tinyxml2/**
+
+# HLSL: clang-format has no HLSL mode and formats shaders as C++.
+**/*.hlsl

@@ -19,8 +19,10 @@ ENUM_UNDERLYING_TYPE(MemoryCategory)
 
 CORE_API char const* memory_category_to_string(MemoryCategory category);
 
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4251)
+#endif
 
 class CORE_API MemoryTracker final
 {
@@ -65,4 +67,6 @@ struct MemoryTag final
 };
 #define MEMORY_TAG(cat) MemoryTag _mem_tag##__COUNTER__ = MemoryTag(cat)
 
+#ifdef _MSC_VER
 #pragma warning(pop)
+#endif

@@ -10,15 +10,17 @@
  * \note
  */
 
-using u8 = unsigned __int8;
-using u16 = unsigned __int16;
-using u32 = unsigned __int32;
-using u64 = unsigned __int64;
+#include <cstdint>
 
-using s8 = __int8;
-using s16 = __int16;
-using s32 = __int32;
-using s64 = __int64;
+using u8 = std::uint8_t;
+using u16 = std::uint16_t;
+using u32 = std::uint32_t;
+using u64 = std::uint64_t;
+
+using s8 = std::int8_t;
+using s16 = std::int16_t;
+using s32 = std::int32_t;
+using s64 = std::int64_t;
 
 using f32 = float;
 using f64 = double;
@@ -39,20 +41,13 @@ using std::unordered_map;
 using std::unordered_set;
 using std::vector;
 
-// LEGACY - Unicode defs for svg parsing
-#ifdef _UNICODE
-#define tstring std::wstring
-#define tstringstream std::wstringstream
-#else
-#define tstring std::string
-#define tstringstream std::stringstream
-#endif
-
 namespace Helpers
 {
 
+#if defined(WIN64)
 GUID string_to_guid(std::string const& str);
 std::string guid_to_string(GUID guid);
+#endif
 
 template <typename T>
 void safe_release(T*& obj)
@@ -81,31 +76,35 @@ void safe_release(T*& obj)
 // Enum related implementation macros
 
 // Implements basic enum bitflag operators and the underlying operator* overload
-#define ENUM_BITFLAGS(enum_type)                                            \
-    inline enum_type operator&(enum_type const& lhs, enum_type const& rhs)  \
-    {                                                                       \
-        return static_cast<enum_type>((uint32_t)(lhs) & (uint32_t)(rhs));   \
-    }                                                                       \
-    inline enum_type operator|(enum_type const& lhs, enum_type const& rhs)  \
-    {                                                                       \
-        return static_cast<enum_type>((uint32_t)lhs | (uint32_t)rhs);       \
-    }                                                                       \
-    inline enum_type& operator|=(enum_type& lhs, enum_type const& rhs)      \
-    {                                                                       \
-        return lhs = static_cast<enum_type>((uint32_t)lhs | (uint32_t)rhs); \
-    }                                                                       \
-    inline enum_type operator<<(enum_type lhs, uint32_t rhs)                \
-    {                                                                       \
-        return static_cast<enum_type>((uint32_t)lhs << (uint32_t)rhs);      \
-    }                                                                       \
-    inline enum_type operator>>(enum_type lhs, uint32_t rhs)                \
-    {                                                                       \
-        return static_cast<enum_type>((uint32_t)lhs >> (uint32_t)rhs);      \
-    }                                                                       \
-    inline bool any(enum_type lhs)                                          \
-    {                                                                       \
-        return lhs != (enum_type)0;                                         \
-    }                                                                       \
+#define ENUM_BITFLAGS(enum_type)                                                     \
+    inline enum_type operator&(enum_type const& lhs, enum_type const& rhs)           \
+    {                                                                                \
+        using U = std::underlying_type_t<enum_type>;                                 \
+        return static_cast<enum_type>(static_cast<U>(lhs) & static_cast<U>(rhs));    \
+    }                                                                                \
+    inline enum_type operator|(enum_type const& lhs, enum_type const& rhs)           \
+    {                                                                                \
+        using U = std::underlying_type_t<enum_type>;                                 \
+        return static_cast<enum_type>(static_cast<U>(lhs) | static_cast<U>(rhs));    \
+    }                                                                                \
+    inline enum_type& operator|=(enum_type& lhs, enum_type const& rhs)               \
+    {                                                                                \
+        return lhs = lhs | rhs;                                                      \
+    }                                                                                \
+    inline enum_type operator<<(enum_type lhs, uint32_t rhs)                         \
+    {                                                                                \
+        using U = std::underlying_type_t<enum_type>;                                 \
+        return static_cast<enum_type>(static_cast<U>(lhs) << rhs);                   \
+    }                                                                                \
+    inline enum_type operator>>(enum_type lhs, uint32_t rhs)                         \
+    {                                                                                \
+        using U = std::underlying_type_t<enum_type>;                                 \
+        return static_cast<enum_type>(static_cast<U>(lhs) >> rhs);                   \
+    }                                                                                \
+    inline bool any(enum_type lhs)                                                   \
+    {                                                                                \
+        return lhs != static_cast<enum_type>(0);                                     \
+    }                                                                                \
     ENUM_UNDERLYING_TYPE(enum_type)
 
 // Implement operator* to convert the enum to it's underlying type

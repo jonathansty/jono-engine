@@ -37,6 +37,7 @@ Not a priority (research engine). Only add tests for obvious math or very small 
 - Build + boot test in one step: `Tools/BuildAndBoot.cmd [Target] [Debug|Release] [Seconds]`
 - Build full solution: `Tools/Build.cmd build/jono-engine.slnx -p:Configuration=Debug -p:Platform=Win64 -m -v:q "-clp:ErrorsOnly;Summary"` (finds MSBuild via vswhere; always use `-v:q` + `ErrorsOnly;Summary` to keep build output minimal).
 - Build all configs (Debug + Release): `Tools/BuildAll.cmd`
+- Format check (opt-in, report-only by default, changed lines only): `Tools/Format.cmd [-Fix] [-Scope Lines|Files|All] [-Base <rev>] [-Paths a,b]`. Never run `-Fix` on owner-zone files unless asked; never mass-reformat.
 
 ## Conventions
 **Before writing or renaming code, read `Documentation/CONVENTIONS.md`** (naming table, renaming checklist, legacy hotspots).

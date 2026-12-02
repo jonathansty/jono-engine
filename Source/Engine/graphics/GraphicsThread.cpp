@@ -75,10 +75,10 @@ void GraphicsThread::sync()
     if (!m_vertex_shader)
     {
         using namespace Graphics;
-        ShaderCreateParams params = ShaderCreateParams::vertex_shader("Source/Engine/Shaders/default_2d.vx.hlsl");
+        ShaderCreateParams params = ShaderCreateParams::vertex_shader("Source/Engine/shaders/Default2D.vx.hlsl");
         m_vertex_shader = ShaderCache::instance()->find_or_create(params);
 
-        params = ShaderCreateParams::pixel_shader("Source/Engine/Shaders/default_2d.px.hlsl");
+        params = ShaderCreateParams::pixel_shader("Source/Engine/shaders/Default2D.px.hlsl");
         m_pixel_shader = ShaderCache::instance()->find_or_create(params);
 
         m_global_cb = ConstantBuffer::create(get_ri(), sizeof(Shaders::float4x4) + sizeof(Shaders::float4), true, BufferUsage::Dynamic);
@@ -208,7 +208,7 @@ void GraphicsThread::present(RenderContext& ctx)
     ImGui::RenderPlatformWindowsDefault();
 
     present_timer.stop();
-    engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::PresentCPU, present_timer.get_delta_time() * 1000.0);
+    engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::PresentCPU, present_timer.get_delta_time() * 1000.0);
 }
 
 void GraphicsThread::render(RenderContext& ctx)
@@ -241,8 +241,8 @@ void GraphicsThread::render(RenderContext& ctx)
             timing_data.flush(get_ri()->get_dx11_device_context(), start, end, cpu_time);
 
             f64 diff = static_cast<f64>(end - start) / static_cast<f64>(timestamp_disjoint.Frequency);
-            engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::RenderGPU, static_cast<f32>(diff * 1000.0));
-            engine->m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::RenderCPU, static_cast<f32>(cpu_time * 1000.0));
+            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderGPU, static_cast<f32>(diff * 1000.0));
+            engine->m_metrics_overlay->update_timer(MetricsOverlay::Timer::RenderCPU, static_cast<f32>(cpu_time * 1000.0));
         }
     }
 
@@ -267,10 +267,18 @@ void GraphicsThread::render(RenderContext& ctx)
             renderer->draw_shadow_pass(ctx, world);
         }
 
+        // Mouse picking: only renders when the editor has a pick pending. Runs before the main passes
+        // because it rebinds the render target and the post pass relies on the opaque pass's target staying bound.
+        renderer->draw_object_id_pass(ctx, world);
+
         {
             GPU_SCOPED_EVENT(&ctx, "Main");
             renderer->draw_z_pre_pass(ctx, world);
             renderer->draw_opaque_pass(ctx, world);
+
+            // Selection outline mask + jump flood. Only runs when the editor has something selected;
+            // the outline itself is composited in draw_post.
+            renderer->draw_outline_mask_pass(ctx, world);
         }
     }
 

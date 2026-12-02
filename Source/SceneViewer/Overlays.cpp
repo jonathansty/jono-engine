@@ -1,4 +1,4 @@
-#include "SceneViewer.pch.h"
+#include "sceneviewer.pch.h"
 
 #include "core/Math.h"
 #include "Overlays.h"
@@ -50,7 +50,7 @@ void EntityDebugOverlay::render_tree(Framework::EntityHandle ent)
     }
 }
 
-void EntityDebugOverlay::RenderOverlay()
+void EntityDebugOverlay::render_overlay()
 {
     if (!m_is_open)
         return;
@@ -59,15 +59,15 @@ void EntityDebugOverlay::RenderOverlay()
     {
         ImGui::Text("Number Of Entities: %zu", m_world->m_entities.size());
 
-        static char tmp[255]{};
+        static char s_tmp[255]{};
         ImGui::PushID("#EntityName");
-        ImGui::InputText("", tmp, 255, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::InputText("", s_tmp, 255, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::PopID();
         ImGui::SameLine();
         if (ImGui::Button("Create"))
         {
             auto handle = m_world->create_entity();
-            handle->set_name(tmp);
+            handle->set_name(s_tmp);
 
             if (m_selected)
             {
@@ -95,7 +95,7 @@ void EntityDebugOverlay::RenderOverlay()
     ImGui::End();
 }
 
-void EntityDebugOverlay::RenderViewport()
+void EntityDebugOverlay::render_viewport()
 {
 #if 0
 	static ImGuizmo::OPERATION op = ImGuizmo::OPERATION::TRANSLATE;

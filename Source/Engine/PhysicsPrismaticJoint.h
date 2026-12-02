@@ -17,7 +17,7 @@ public:
     //! @param anchorB: The local anchor point relative to actB's origin.
     //! @param jointAxis: The axis along which the physics actors will move according to each other. This axis is fixed in the two bodies and follows their motion.
     //! @param collide: if true the actors attached to this joint will collide
-    PhysicsPrismaticJoint(PhysicsActor* act_a_ptr, float2 anchor_a, PhysicsActor* act_b_ptr, float2 anchor_b, float2 joint_axis, bool collide = false);
+    PhysicsPrismaticJoint(PhysicsActor* act_a, float2 anchor_a, PhysicsActor* act_b, float2 anchor_b, float2 joint_axis, bool collide = false);
     virtual ~PhysicsPrismaticJoint();
 
     // C++11 make the class non-copyable
@@ -28,35 +28,35 @@ public:
     //! @param enableLimits: enable or disable the translation limits
     //! @param lowerTranslation: if enabled, his specifies the lower translation
     //! @param upperTranslation: if enabled, his specifies the upper translation
-    void EnableJointLimits(bool enable_limits, double lower_translation, double upper_translation);
+    void enable_joint_limits(bool enable_limits, double lower_translation, double upper_translation);
 
     //! A joint motor allows you to specify the joint speed (the time derivative of the angle). The speed can be negative or positive.A motor can have infinite force, but this is usually not desirable
     //! @param enableMotor: enable or disable the motor
     //! @param targetSpeed: if enabled, his specifies the target speed in pixels per second
     //! @param maxMotorForce: if enabled, his specifies the maximum force
-    void EnableMotor(bool enable_motor, double target_speed = 0, double max_motor_force = 0);
+    void enable_motor(bool motor_enabled, double target_speed = 0, double max_motor_force = 0);
 
     //! returns the current translation of the motor
-    double GetJointTranslation() const;
+    double get_joint_translation() const;
 
     //! returns true if the limits are enabled
-    bool IsLimitEnabled() const;
+    bool is_limit_enabled() const;
 
     //! returns the lower translation limit
-    double GetLowerLimit() const;
+    double get_lower_limit() const;
 
     //! returns the upper translation limit
-    double GetUpperLimit() const;
+    double get_upper_limit() const;
 
     //! returns true if the motor is enabled
-    bool IsMotorEnabled() const;
+    bool is_motor_enabled() const;
 
     //! returns the current motor speed
-    double GetMotorSpeed() const;
+    double get_motor_speed() const;
 
     //! returns the current motor force
-    double GetMotorForce(double delta_time) const;
+    double get_motor_force(double delta_time) const;
 
 private:
-    b2PrismaticJoint* m_prismatic_joint_ptr = nullptr;
+    b2PrismaticJoint* m_prismatic_joint = nullptr;
 };

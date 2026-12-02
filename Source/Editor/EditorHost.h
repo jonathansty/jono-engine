@@ -1,10 +1,10 @@
 #pragma once
 
 #include "ContentBrowser.h"
-#include "EditorCamera.h"
+#include "EditorCameraController.h"
 #include "SceneOutliner.h"
 #include "TransformGizmo.h"
-#include "Engine/EditorHost.h"
+#include "Engine/IEditorHost.h"
 
 #include <string>
 
@@ -55,6 +55,13 @@ private:
     void build_viewport_stats_hud(GameEngine& engine, ImVec2 vp_min, ImVec2 vp_size);
     void build_render_debug_panel(GameEngine& engine, ImGuiID* dock_id);
 
+    // Click-to-select in the viewport: issues pick requests on click and applies the delayed results.
+    void update_viewport_pick(GameEngine& engine, ImVec2 screen_pos, bool can_pick);
+    Framework::EntityHandle find_entity_by_object_id(GameEngine& engine, u32 object_id) const;
+
+    // Tells the renderer which object to outline (the selected entity's model), or 0 for none.
+    void update_selection_outline(GameEngine& engine) const;
+
     std::string m_default_scene_path;
     std::string m_play_snapshot_yaml;
     std::string m_test_switch_scene_path;
@@ -75,4 +82,11 @@ private:
 
     ImVec2 m_last_vp_size{};
     ImVec2 m_last_vp_pos{};
+
+    // Viewport picking state. A click is a left press + release that moved less than a few pixels,
+    // because a left drag orbits the camera.
+    bool m_pick_press_valid = false;
+    ImVec2 m_pick_press_pos{};
+    u32 m_next_pick_request_id = 1;
+    u32 m_pending_pick_request_id = 0; // 0 = no pick in flight
 };

@@ -6,11 +6,13 @@
 BasedOnStyle:  LLVM
 AccessModifierOffset: -4 
 IndentAccessModifiers: false
-AlignAfterOpenBracket: DontAlign
+# AlignAfterOpenBracket: DontAlign -> set in the Cpp section below; clang-format 22
+# drops this option from the shared section when a Language section exists.
 # AlignConsecutiveAssignments: false
 # AlignConsecutiveDeclarations: false
 # AlignEscapedNewlines: Right
-# AlignOperands:   true
+# Continuation lines (e.g. `? a` / `: b`) indent by ContinuationIndentWidth instead of aligning.
+AlignOperands: DontAlign
 AlignTrailingComments: false
 AllowAllParametersOfDeclarationOnNextLine: false
 # AllowShortBlocksOnASingleLine: false
@@ -43,7 +45,7 @@ AllowShortFunctionsOnASingleLine: Inline
 # BreakBeforeBinaryOperators: None
 BreakBeforeBraces: Allman
 # BreakBeforeInheritanceComma: false
-BreakBeforeTernaryOperators: false
+BreakBeforeTernaryOperators: true
 # BreakConstructorInitializersBeforeComma: false
 BreakConstructorInitializers: BeforeComma
 # BreakStringLiterals: true
@@ -107,6 +109,8 @@ UseTab:          Never
 ### C++ specific config ###
 Language:        Cpp
 Standard:        c++20
+# Must live here, not in the shared section (see note at the top).
+AlignAfterOpenBracket: DontAlign
 ---
 ### ObjC specific config ###
 Language:        ObjC

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EditorHost.h"
+#include "IEditorHost.h"
 #include "cli/CommandLine.h"
 #include "core/Types/TypeManager.h"
 
@@ -19,7 +19,7 @@ struct ENGINE_API IEngineLoop
 
 class ENGINE_API EngineLoop : public IEngineLoop
 {
-    CLASS(EngineLoop, IEngineLoop)
+    CLASS_BASE(EngineLoop)
 
 public:
     EngineLoop();

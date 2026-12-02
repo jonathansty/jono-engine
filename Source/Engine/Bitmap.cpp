@@ -51,23 +51,23 @@ int Bitmap::get_height() const
     return m_resource->get()->get_height();
 }
 
-double Bitmap::GetOpacity() const
+double Bitmap::get_opacity() const
 {
     return m_opacity;
 }
 
-void Bitmap::SetOpacity(double opacity)
+void Bitmap::set_opacity(double opacity)
 {
     m_opacity = opacity;
 }
 
-void Bitmap::SetTransparencyColor(u32 transparent_color)
+void Bitmap::set_transparency_color(u32 transparent_color)
 {
     UNREFERENCED_PARAMETER(transparent_color);
     ASSERTMSG(false, "Not implemented.");
 }
 
-string Bitmap::GetFileName()
+string Bitmap::get_file_name()
 {
     return m_file_name;
 }

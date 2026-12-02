@@ -30,6 +30,7 @@ enum class DepthStencilState : u32
     Equal,
     LessEqual,
     NoDepth,
+    LessEqualReadOnly, // LessEqual test without depth writes
     Num
 };
 ENUM_UNDERLYING_TYPE(DepthStencilState);
@@ -39,6 +40,9 @@ enum class BlendState : u32
 {
     Default,
     AlphaBlend,
+    WriteRed,   // No blending, only writes the red channel
+    WriteGreen, // No blending, only writes the green channel
+    AlphaBlendColourOnly, // AlphaBlend that leaves the destination alpha untouched
     Num
 };
 ENUM_UNDERLYING_TYPE(BlendState);
