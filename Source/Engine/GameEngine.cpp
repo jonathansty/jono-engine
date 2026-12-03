@@ -159,10 +159,11 @@ bool GameEngine::startup()
         }
     }
 
-    // The editor wants the lowest input latency (selection, camera): queue at most one frame ahead of the GPU.
+    // The editor wants low input latency (selection, camera) without starving the GPU on uneven frames: queue at most
+    // two frames ahead of the GPU.
     if (m_editor_host)
     {
-        m_engine_cfg.max_frame_latency = 1;
+        m_engine_cfg.max_frame_latency = 2;
     }
 
     // Validate engine settings
