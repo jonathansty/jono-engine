@@ -495,7 +495,7 @@ void Renderer::update_instance_states(RenderFrame const& frame)
         u32 const params_version = instances.material_params_versions[i];
         if (params_version != state.material_params_version)
         {
-            for (MaterialParamOverride const& param : instances.material_params[i])
+            for (MaterialParamOverride const& param : instances.material_params[i].get(frame.frame_index))
             {
                 if (param.material_index >= state.material_overrides.size())
                 {

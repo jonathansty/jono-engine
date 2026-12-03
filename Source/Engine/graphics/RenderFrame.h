@@ -45,6 +45,26 @@ struct RenderDebugFlags
     ShadowBiasSettings shadow_bias{};
 };
 
+// A span into a frame slot's FrameArena, stamped with the index of the frame that allocated it.
+//
+// The arena is reset when its slot is reused, after which the span points at another frame's data (or 0xCD fill in
+// debug builds). Reading through get() with the index of the frame being rendered catches a view that outlived its
+// frame, e.g. one cached in the Renderer's per-instance state, instead of silently reading the wrong parameters.
+template <typename T>
+struct RenderParamView
+{
+    std::span<T> data;
+    u64 frame_index = ~0ull;
+
+    std::span<T> get(u64 current_frame_index) const
+    {
+        ASSERTMSG(frame_index == current_frame_index, "RenderParamView used outside the frame that allocated it");
+        return data;
+    }
+
+    size_t size() const { return data.size(); }
+};
+
 // Snapshot of everything the graphics thread needs to render one frame.
 //
 // Built by GraphicsThread::sync on the main thread into that frame slot's FrameArena, then handed to the graphics thread,
@@ -64,8 +84,9 @@ struct RenderFrame
         std::span<float4x4> transforms;
         std::span<ModelHandle const*> models;
         std::span<u32> material_params_versions;
-        // Copies of the instances' parameter overrides, also in the arena (the main thread may change the originals)
-        std::span<std::span<MaterialParamOverride const>> material_params;
+        // Copies of the instances' parameter overrides, also in the arena (the main thread may change the originals).
+        // Stamped with frame_index: read them with material_params[i].get(frame.frame_index).
+        std::span<RenderParamView<MaterialParamOverride const>> material_params;
 
         size_t size() const { return object_ids.size(); }
         bool empty() const { return object_ids.empty(); }

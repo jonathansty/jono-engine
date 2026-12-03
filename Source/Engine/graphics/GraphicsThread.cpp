@@ -175,7 +175,7 @@ RenderFrame* GraphicsThread::build_frame(FrameSlot& slot)
         out.transforms = arena.alloc_array<float4x4>(count);
         out.models = arena.alloc_array<ModelHandle const*>(count);
         out.material_params_versions = arena.alloc_array<u32>(count);
-        out.material_params = arena.alloc_array<std::span<MaterialParamOverride const>>(count);
+        out.material_params = arena.alloc_array<RenderParamView<MaterialParamOverride const>>(count);
         if (out.object_ids.size() != count || out.transforms.size() != count || out.models.size() != count || out.material_params_versions.size() != count || out.material_params.size() != count)
         {
             return nullptr;
@@ -197,7 +197,7 @@ RenderFrame* GraphicsThread::build_frame(FrameSlot& slot)
                 return nullptr;
             }
             std::copy(params.begin(), params.end(), params_copy.begin());
-            out.material_params[i] = params_copy;
+            out.material_params[i] = { params_copy, frame->frame_index };
         }
 
         // Cameras and lights are copied by value: the graphics thread updates them (aspect, cascades) for this frame only
