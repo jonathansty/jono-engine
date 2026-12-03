@@ -482,8 +482,10 @@ private:
     GraphicsResourceHandle m_shadow_map_srv;
     static constexpr u32 c_shadow_map_size = 2048;
 
-    // Shadow pass rasterizer state (culling + depth bias) and the settings it was created with
+    // Shadow pass rasterizer states (culling + depth bias) and the settings they were created with.
+    // m_shadow_rs uses ShadowBiasSettings::cull_mode, m_shadow_rs_double_sided the same bias with no culling.
     GraphicsResourceHandle m_shadow_rs;
+    GraphicsResourceHandle m_shadow_rs_double_sided;
     std::optional<ShadowBiasSettings> m_shadow_rs_settings;
     GraphicsResourceHandle m_debug_shadow_map_srv[MAX_CASCADES];
 

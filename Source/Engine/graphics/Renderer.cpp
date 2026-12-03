@@ -183,6 +183,7 @@ void Renderer::deinit()
     release_device_resources();
 
     m_ri->release_resource(m_shadow_rs);
+    m_ri->release_resource(m_shadow_rs_double_sided);
     m_shadow_rs_settings.reset();
 
     for (PickReadback& readback : m_pick_readbacks)
@@ -844,15 +845,8 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
         ctx.set_samplers(ShaderStage::Pixel, 0, samplers);
 
         ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(depth_stencil_state), 0);
-        // Shadow casters use their own state that carries the depth bias (see update_shadow_rasterizer_state)
-        if (is_shadow_pass(params.pass) && m_shadow_rs.is_valid())
-        {
-            ctx.set_rasterizer_state(m_shadow_rs);
-        }
-        else
-        {
-            ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
-        }
+        // Shadow passes re-bind their biased state per draw call, after the material (see the draw loop below)
+        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
         ctx.set_blend_state(Graphics::get_blend_state(blend_state), {}, 0xffffffff);
         ctx.set_viewports({ params.viewport });
     }
@@ -1032,6 +1026,17 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
             else if (is_outline_pass(params.pass))
             {
                 ctx.set_pixel_shader(m_outline_mask_ps->as<ID3D11PixelShader>().Get());
+            }
+
+            // Material apply binds its own cull state, which carries no depth bias. Shadow casters re-bind the biased
+            // variant per draw (see update_shadow_rasterizer_state), keeping double-sided materials unculled.
+            if (is_shadow_pass(params.pass))
+            {
+                GraphicsResourceHandle shadow_rs = dc.material->is_double_sided() ? m_shadow_rs_double_sided : m_shadow_rs;
+                if (shadow_rs.is_valid())
+                {
+                    ctx.set_rasterizer_state(shadow_rs);
+                }
             }
 
             ++m_frame_stats.n_draws;
@@ -1226,6 +1231,12 @@ void Renderer::update_shadow_rasterizer_state()
     // Safe to release while the old state is still bound: the D3D11 context holds its own reference to it
     get_ri()->release_resource(m_shadow_rs);
     m_shadow_rs = get_ri()->create_rasterizer_state(desc, "ShadowCaster");
+
+    // Double-sided materials render both faces in the shadow pass too, with the same bias
+    desc.CullMode = D3D11_CULL_NONE;
+    get_ri()->release_resource(m_shadow_rs_double_sided);
+    m_shadow_rs_double_sided = get_ri()->create_rasterizer_state(desc, "ShadowCasterDoubleSided");
+
     m_shadow_rs_settings = m_shadow_bias;
 }
 
