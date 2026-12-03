@@ -1,5 +1,6 @@
 #pragma once
 #include "Debug/OverlayManager.h"
+#include "graphics/RenderFrame.h"
 #include <DirectXTK/PrimitiveBatch.h>
 #include <DirectXTK/VertexTypes.h>
 
@@ -14,6 +15,9 @@ class RendererDebugTool final : public DebugOverlay
 {
 public:
     static bool s_force_all_visible;
+
+    // Main thread (ImGui); copied into each RenderFrame
+    static ShadowBiasSettings s_shadow_bias;
 
     RendererDebugTool(Renderer* owner);
     ~RendererDebugTool() override = default;

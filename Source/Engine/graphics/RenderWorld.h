@@ -194,6 +194,10 @@ struct CascadeInfo
     float4x4 view;
     float4x4 proj;
     float4x4 vp;
+
+    // World-space size of one shadow map texel for this cascade. The shadow bias is expressed in texels, so it
+    // scales with the cascade's resolution instead of being one constant for every cascade.
+    f32 texel_world_size = 0.0f;
 };
 
 class ENGINE_API RenderWorldLight final : public RenderWorldCamera

@@ -162,6 +162,7 @@ RenderFrame* GraphicsThread::build_frame(FrameSlot& slot)
     frame->debug.enable_cascade = { Graphics::g_enable_csm0, Graphics::g_enable_csm1, Graphics::g_enable_csm2, Graphics::g_enable_csm3 };
     frame->debug.force_all_visible = Graphics::RendererDebugTool::s_force_all_visible;
     frame->debug.show_shadow_debug = renderer->get_debug_tool()->get_show_shadow_debug();
+    frame->debug.shadow_bias = Graphics::RendererDebugTool::s_shadow_bias;
 
     {
         auto lock = world.lock_all();

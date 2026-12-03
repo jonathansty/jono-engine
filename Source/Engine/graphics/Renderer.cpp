@@ -182,6 +182,9 @@ void Renderer::deinit()
     release_frame_resources();
     release_device_resources();
 
+    m_ri->release_resource(m_shadow_rs);
+    m_shadow_rs_settings.reset();
+
     for (PickReadback& readback : m_pick_readbacks)
     {
         m_ri->release_resource(readback.staging);
@@ -620,7 +623,10 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
                 float4x4 new_projection = float4x4::orthographic(hlslpp::projection(hlslpp::frustum(-box.Extents.x, box.Extents.x, -box.Extents.y, box.Extents.y, 0.0f, z_pullback + z_range * 0.5f), hlslpp::zclip::zero));
                 float4x4 new_view = float4x4::look_at(new_center, center, float3{ 0.0f, 1.0f, 0.0f });
 
-                matrices[i] = { center, new_view, new_projection, hlslpp::mul(new_view, new_projection) };
+                // The ortho projection maps 2 * extents onto c_shadow_map_size texels
+                f32 texel_world_size = 2.0f * std::max(box.Extents.x, box.Extents.y) / static_cast<f32>(c_shadow_map_size);
+
+                matrices[i] = { center, new_view, new_projection, hlslpp::mul(new_view, new_projection), texel_world_size };
             }
 
             directional_light->update_cascades(matrices);
@@ -838,7 +844,15 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
         ctx.set_samplers(ShaderStage::Pixel, 0, samplers);
 
         ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(depth_stencil_state), 0);
-        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
+        // Shadow casters use their own state that carries the depth bias (see update_shadow_rasterizer_state)
+        if (is_shadow_pass(params.pass) && m_shadow_rs.is_valid())
+        {
+            ctx.set_rasterizer_state(m_shadow_rs);
+        }
+        else
+        {
+            ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
+        }
         ctx.set_blend_state(Graphics::get_blend_state(blend_state), {}, 0xffffffff);
         ctx.set_viewports({ params.viewport });
     }
@@ -879,19 +893,21 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
             if (m_shadows_enabled)
             {
                 info->num_cascades = MAX_CASCADES;
+                info->shadow_normal_offset = m_shadow_bias.normal_offset;
                 for (int j = 0; j < MAX_CASCADES; ++j)
                 {
                     f32 n = frame.cameras[0].get_near();
                     f32 f = frame.cameras[0].get_far();
 
                     f32 z1 = n * pow(f / n, static_cast<f32>(j + 1) / static_cast<f32>(MAX_CASCADES));
-                    info->cascade_distance[j] = float4(z1);
+                    info->cascade_distance[j] = float4(z1, light.get_cascade(j).texel_world_size, 0.0f, 0.0f);
                     info->cascade[j] = light.get_cascade(j).vp;
                 }
             }
             else
             {
                 info->num_cascades = 0;
+                info->shadow_normal_offset = 0.0f;
                 for (int j = 0; j < MAX_CASCADES; ++j)
                 {
                     info->cascade_distance[j] = {};
@@ -1030,7 +1046,7 @@ void Renderer::prepare_shadow_pass()
     if (!m_shadow_map)
     {
         u32 num_cascades = MAX_CASCADES;
-        auto res_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_TYPELESS, 2048, 2048, num_cascades);
+        auto res_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_TYPELESS, c_shadow_map_size, c_shadow_map_size, num_cascades);
         res_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
         res_desc.MipLevels = 1;
         m_shadow_map = get_ri()->create_texture(res_desc, nullptr, "ShadowMap");
@@ -1079,6 +1095,7 @@ void Renderer::begin_frame(RenderContext& ctx, RenderFrame const& frame)
     m_debug_mode = frame.debug.debug_mode;
     m_shadows_enabled = frame.debug.enable_shadow_rendering;
     m_cascades_enabled = frame.debug.enable_cascade;
+    m_shadow_bias = frame.debug.shadow_bias;
     m_outline_draw_width = frame.outline_width;
 
     Viewport vp = Viewport{ 0.0f, 0.0f, static_cast<f32>(m_viewport_width), static_cast<f32>(m_viewport_height) };
@@ -1176,11 +1193,48 @@ void Renderer::render_post_postdebug(RenderContext& ctx)
     GPU_SCOPED_EVENT(&ctx, "Post:PostDebug");
 }
 
+void Renderer::update_shadow_rasterizer_state()
+{
+    if (m_shadow_rs.is_valid() && m_shadow_rs_settings == m_shadow_bias)
+    {
+        return;
+    }
+
+    // Hardware depth bias, applied to the caster depth written into the shadow map:
+    //   bias = DepthBias * r + SlopeScaledDepthBias * max(|dz/dx|, |dz/dy|)   (clamped to DepthBiasClamp)
+    // dz/dx is the caster's depth change per shadow texel, so the slope term is "N texels worth of depth along this
+    // surface": exactly the error that causes acne, so it fixes steep surfaces without biasing flat ones.
+    // r is the smallest depth step: for D32_FLOAT that is 2^(exponent(max z of the triangle) - 23).
+    CD3D11_RASTERIZER_DESC desc{ CD3D11_DEFAULT() };
+    switch (m_shadow_bias.cull_mode)
+    {
+        case ShadowBiasSettings::CullMode::Front:
+            desc.CullMode = D3D11_CULL_FRONT;
+            break;
+        case ShadowBiasSettings::CullMode::None:
+            desc.CullMode = D3D11_CULL_NONE;
+            break;
+        case ShadowBiasSettings::CullMode::Back:
+        default:
+            desc.CullMode = D3D11_CULL_BACK;
+            break;
+    }
+    desc.DepthBias = m_shadow_bias.depth_bias;
+    desc.SlopeScaledDepthBias = m_shadow_bias.slope_scaled_depth_bias;
+    desc.DepthBiasClamp = m_shadow_bias.depth_bias_clamp;
+
+    // Safe to release while the old state is still bound: the D3D11 context holds its own reference to it
+    get_ri()->release_resource(m_shadow_rs);
+    m_shadow_rs = get_ri()->create_rasterizer_state(desc, "ShadowCaster");
+    m_shadow_rs_settings = m_shadow_bias;
+}
+
 void Renderer::draw_shadow_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "Shadows");
 
     prepare_shadow_pass();
+    update_shadow_rasterizer_state();
 
     RenderWorldLight const* light = nullptr;
 
@@ -1224,7 +1278,7 @@ void Renderer::draw_shadow_pass(RenderContext& ctx, RenderFrame const& frame)
             params.view_position = position;
             params.view_direction = direction;
             params.pass = static_cast<RenderPass>(static_cast<u32>(RenderPass::ShadowCSM0) + i);
-            params.viewport = Viewport(0.0f, 0.0f, 2048.0f, 2048.0f);
+            params.viewport = Viewport(0.0f, 0.0f, static_cast<f32>(c_shadow_map_size), static_cast<f32>(c_shadow_map_size));
             params.debug_mode = m_debug_mode;
             draw_world(ctx, frame, params);
         }

@@ -8,6 +8,30 @@ struct IOverlay;
 struct ImDrawData;
 class ModelHandle;
 
+// Shadow bias tweakables (RendererDebug window). See the comment above compute_shadow in Shadows.hlsl for what they do.
+struct ShadowBiasSettings
+{
+    enum class CullMode : s32
+    {
+        Back,  // Default. Casters render their lit side.
+        Front, // Casters render their back faces: acne moves to the unlit side, but open meshes (planes) stop casting.
+        None,
+    };
+
+    // Rasterizer bias of the shadow pass (D3D11_RASTERIZER_DESC). With a D32_FLOAT shadow map one unit of DepthBias is
+    // 2^(exponent(depth) - 23), so it depends on where the caster sits in the light's depth range. Prefer the slope bias.
+    s32 depth_bias = 0;
+    f32 slope_scaled_depth_bias = 1.5f; // Multiplied with the caster's depth change per shadow texel
+    f32 depth_bias_clamp = 0.0f;        // Max total raster bias in normalized depth (0 = no clamp)
+
+    // Receiver offset along the geometric normal, in shadow texels of the cascade being sampled
+    f32 normal_offset = 1.5f;
+
+    CullMode cull_mode = CullMode::Back;
+
+    bool operator==(ShadowBiasSettings const&) const = default;
+};
+
 // Debug switches the renderer reads. Copied from the ImGui-edited globals once per frame, so the graphics thread never
 // reads them while the main thread writes them.
 struct RenderDebugFlags
@@ -17,6 +41,7 @@ struct RenderDebugFlags
     std::array<bool, MAX_CASCADES> enable_cascade{};
     bool force_all_visible = false;
     bool show_shadow_debug = false;
+    ShadowBiasSettings shadow_bias{};
 };
 
 // Snapshot of everything the graphics thread needs to render one frame.

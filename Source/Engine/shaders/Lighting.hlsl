@@ -146,6 +146,9 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 {
 	// Transform our tangent normal into world space
 	float3 normal = normalize(vout.worldNormal.xyz);
+	// Shadows are offset along the geometric normal: the normal map's normal can point away from the actual surface,
+	// which would push the shadow lookup into (or out of) the wrong texels.
+	float3 geometric_normal = normal;
 	
 // Only calculate the final normal if tangents are available
 #ifdef _USE_TANGENTS
@@ -172,7 +175,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		float3 light = -normalize(g_Lights[i].direction);
 		float3 light_colour = g_Lights[i].colour;
 
-		float4 shadow = compute_shadow(vout.worldPosition, vout.viewPosition, g_Lights[i], normal);
+		float4 shadow = compute_shadow(vout.worldPosition, vout.viewPosition, g_Lights[i], geometric_normal);
 	#ifdef DEBUG_SHADOW
 		final_colour = shadow;
 		continue;

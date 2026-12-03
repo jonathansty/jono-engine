@@ -56,10 +56,11 @@ struct DirectionalLightInfo
     mat4x4 light_space;
 
     mat4x4 cascade[MAX_CASCADES];
+    // x: view depth where the cascade ends, y: world-space size of one shadow map texel, zw: unused
     vec4 cascade_distance[MAX_CASCADES];
 
     int num_cascades;
-    int pad0;
+    f32 shadow_normal_offset; // Normal offset in shadow map texels (see Shadows.hlsl)
     int pad1;
     int pad2;
 };

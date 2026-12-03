@@ -11,6 +11,7 @@ namespace Graphics
 {
 
 bool RendererDebugTool::s_force_all_visible = false;
+ShadowBiasSettings RendererDebugTool::s_shadow_bias{};
 
 RendererDebugTool::RendererDebugTool(Renderer* owner)
   : DebugOverlay(true, "RendererDebug")
@@ -218,6 +219,43 @@ void RendererDebugTool::render_debug_tool()
         ImGui::Checkbox("CSM3", &Graphics::g_enable_csm3);
 
         ImGui::Checkbox("Enable Shadow Debug", &m_show_shadow_debug);
+
+        if (ImGui::TreeNode("Shadow Bias"))
+        {
+            ShadowBiasSettings& bias = s_shadow_bias;
+            ImGui::DragInt("Depth Bias", &bias.depth_bias, 10.0f, 0, 100000);
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Constant raster bias. With D32_FLOAT one unit is 2^(exponent(depth) - 23).");
+            }
+            ImGui::DragFloat("Slope Scaled Depth Bias", &bias.slope_scaled_depth_bias, 0.05f, 0.0f, 10.0f, "%.2f");
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Raster bias per unit of caster depth change per shadow texel. Fixes acne on sloped surfaces.");
+            }
+            ImGui::DragFloat("Depth Bias Clamp", &bias.depth_bias_clamp, 0.0001f, 0.0f, 0.1f, "%.4f");
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Max raster bias in normalized depth (0 = no clamp). Limits peter-panning at grazing angles.");
+            }
+            ImGui::DragFloat("Normal Offset (texels)", &bias.normal_offset, 0.05f, 0.0f, 10.0f, "%.2f");
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Moves the receiver along its normal by this many shadow texels of its cascade.");
+            }
+
+            int cull_mode = static_cast<int>(bias.cull_mode);
+            if (ImGui::Combo("Caster Cull Mode", &cull_mode, "Back\0Front\0None\0"))
+            {
+                bias.cull_mode = static_cast<ShadowBiasSettings::CullMode>(cull_mode);
+            }
+
+            if (ImGui::Button("Reset"))
+            {
+                bias = {};
+            }
+            ImGui::TreePop();
+        }
         ImGui::Checkbox("Force All Visible", &s_force_all_visible);
 
         // Main thread: only touches the RenderWorld, the renderer sees the change in the next RenderFrame

@@ -318,6 +318,9 @@ public:
 
     void prepare_shadow_pass();
 
+    // (Re)creates the shadow pass rasterizer state when the bias settings changed. Graphics thread.
+    void update_shadow_rasterizer_state();
+
     // Call at start of frame to setup default state
     void begin_frame(RenderContext& ctx, RenderFrame const& frame);
 
@@ -427,6 +430,7 @@ private:
     s32 m_debug_mode = 0;
     bool m_shadows_enabled = true;
     std::array<bool, MAX_CASCADES> m_cascades_enabled{};
+    ShadowBiasSettings m_shadow_bias{};
 
     // m_frame_instance_states[i] is the state of RenderFrame::instances[i], or null if that instance is not ready to render
     std::vector<InstanceState const*> m_frame_instance_states;
@@ -476,6 +480,11 @@ private:
     GraphicsResourceHandle m_shadow_map;
     GraphicsResourceHandle m_shadow_map_dsv[MAX_CASCADES];
     GraphicsResourceHandle m_shadow_map_srv;
+    static constexpr u32 c_shadow_map_size = 2048;
+
+    // Shadow pass rasterizer state (culling + depth bias) and the settings it was created with
+    GraphicsResourceHandle m_shadow_rs;
+    std::optional<ShadowBiasSettings> m_shadow_rs_settings;
     GraphicsResourceHandle m_debug_shadow_map_srv[MAX_CASCADES];
 
     std::unique_ptr<GPUStructuredBuffer> m_light_buffer;

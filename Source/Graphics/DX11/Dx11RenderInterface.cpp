@@ -435,6 +435,9 @@ void Dx11RenderInterface::release_resource(GraphicsResourceHandle& h)
         case GraphicsResourceType::RenderTargetView:
             m_rtvs.erase(slot_handle);
             break;
+        case GraphicsResourceType::RasterizerState:
+            m_rasterizer_states.erase(slot_handle);
+            break;
         case GraphicsResourceType::Texture:
         case GraphicsResourceType::Buffer:
             m_resources.erase(slot_handle);
