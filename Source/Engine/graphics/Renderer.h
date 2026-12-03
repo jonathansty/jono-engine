@@ -275,6 +275,16 @@ public:
 
     SwapchainHandle get_raw_swapchain() const { return m_swapchain; }
 
+    // Frames the CPU may queue ahead of the GPU (1..16, DXGI default 3). Init time or graphics thread: it calls into the
+    // swapchain, which Present uses on the graphics thread.
+    void set_max_frame_latency(u32 latency);
+    u32 get_max_frame_latency() const { return m_max_frame_latency; }
+
+    // Main thread, exactly once per Present, before sampling input: blocks until the swapchain can take another frame
+    // without exceeding the max frame latency. No-op when the waitable object is unavailable. The handle is created with
+    // the swapchain during init, before the main loop runs, and closed in deinit.
+    void wait_for_frame_latency();
+
     IWICImagingFactory* get_raw_wic() const { return m_wic_factory; }
 #if FEATURE_D2D
     ID2D1Factory* get_raw_d2d_factory() const { return m_d2d_factory; }
@@ -431,6 +441,8 @@ private:
     DXGI_FORMAT m_swapchain_format = DXGI_FORMAT_UNKNOWN;
 
     SwapchainHandle m_swapchain;
+    u32 m_max_frame_latency = 3;
+    HANDLE m_frame_latency_waitable = nullptr;
     GraphicsResourceHandle m_swapchain_rtv;
     GraphicsResourceHandle m_swapchain_srv;
 

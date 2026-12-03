@@ -208,6 +208,11 @@ void Renderer::release_frame_resources()
 
     safe_release(m_d2d_rt);
 
+    if (m_frame_latency_waitable)
+    {
+        ::CloseHandle(m_frame_latency_waitable);
+        m_frame_latency_waitable = nullptr;
+    }
     m_ri->release_resource(m_swapchain);
     m_ri->release_resource(m_swapchain_rtv);
     m_ri->release_resource(m_swapchain_srv);
@@ -223,6 +228,26 @@ void Renderer::release_frame_resources()
 
     release_object_id_targets();
     release_outline_targets();
+}
+
+void Renderer::set_max_frame_latency(u32 latency)
+{
+    m_max_frame_latency = std::clamp<u32>(latency, 1, 16);
+    if (m_frame_latency_waitable && !get_ri()->set_maximum_frame_latency(m_swapchain, m_max_frame_latency))
+    {
+        LOG_WARNING(Graphics, "SetMaximumFrameLatency({}) failed", m_max_frame_latency);
+    }
+}
+
+void Renderer::wait_for_frame_latency()
+{
+    if (m_frame_latency_waitable)
+    {
+        JONO_EVENT("WaitFrameLatency");
+        // 1 s timeout: never hang the main thread if the swapchain stops signalling (device removed, minimised window
+        // edge cases). Alertable, as DXGI's own samples do.
+        ::WaitForSingleObjectEx(m_frame_latency_waitable, 1000, TRUE);
+    }
 }
 
 void Renderer::resize_swapchain(u32 w, u32 h)
@@ -365,8 +390,18 @@ void Renderer::resize_swapchain(u32 w, u32 h)
         }
         desc.BufferCount = 2;
         desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+        // FRAME_LATENCY_WAITABLE_OBJECT: frame latency is now set on the swapchain (not IDXGIDevice1), and the CPU throttles
+        // by waiting on m_frame_latency_waitable. ResizeBuffers must keep passing this flag (resize_swapchain reuses desc.Flags).
+        desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
         m_swapchain = get_ri()->create_swapchain(desc, "Swapchain");
+
+        // The swapchain lives until deinit (resizes keep it), so the waitable handle is fetched once here.
+        m_frame_latency_waitable = get_ri()->get_frame_latency_waitable_object(m_swapchain);
+        if (!m_frame_latency_waitable)
+        {
+            LOG_WARNING(Graphics, "IDXGISwapChain2 unavailable: no frame latency waitable, the CPU will not wait for the swapchain");
+        }
+        set_max_frame_latency(m_engine_settings.max_frame_latency);
     }
 
     // Recreate the views

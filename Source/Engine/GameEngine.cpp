@@ -159,6 +159,12 @@ bool GameEngine::startup()
         }
     }
 
+    // The editor wants the lowest input latency (selection, camera): queue at most one frame ahead of the GPU.
+    if (m_editor_host)
+    {
+        m_engine_cfg.max_frame_latency = 1;
+    }
+
     // Validate engine settings
     ASSERTMSG(!(m_engine_cfg.use_d2d && (m_engine_cfg.use_d3d && m_engine_cfg.msaa != MSAAMode::Off)), " Currently the engine does not support rendering D2D with MSAA because DrawText does not respond correctly!");
 
@@ -431,6 +437,15 @@ bool GameEngine::startup()
 
 void GameEngine::update(f64 dt)
 {
+    // Wait here, not on the graphics thread: this thread samples input right below and only syncs with the graphics
+    // thread at the end of update(). Waiting before PollInput means input is read once the swapchain has room for the
+    // frame it will produce. One update() = one sync = one Present, so this is one wait per Present. The object starts
+    // signalled (count = max latency), so the first frame does not block.
+    if (m_renderer.is_valid())
+    {
+        m_renderer->wait_for_frame_latency();
+    }
+
     {
         JONO_EVENT("PollInput");
 

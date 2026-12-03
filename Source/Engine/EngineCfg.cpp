@@ -16,6 +16,7 @@ REGISTER_TYPE_WITH_FIELDS("/Types/Core/EngineCfg", EngineCfg, [](TypeBuilder<Eng
             .field("UseD3D", &EngineCfg::use_d3d)
             .field("MSAA", &EngineCfg::msaa)
             .field("MaxFrametime", &EngineCfg::max_frametime)
+            .field("MaxFrameLatency", &EngineCfg::max_frame_latency)
             .field("GraphicsSettings", &EngineCfg::graphics_settings);
     });
 

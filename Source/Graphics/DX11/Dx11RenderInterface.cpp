@@ -368,6 +368,34 @@ void Dx11RenderInterface::resize_swapchain(SwapchainHandle swapchain_handle, uin
     swapchain->ResizeBuffers(desc.BufferCount, w, h, desc.BufferDesc.Format, desc.Flags);
 }
 
+bool Dx11RenderInterface::set_maximum_frame_latency(SwapchainHandle swapchain_handle, uint32_t max_latency)
+{
+    SlotHandle slot_handle(swapchain_handle.data.id, swapchain_handle.data.gen);
+    ComPtr<IDXGISwapChain> swapchain = m_swapchains.get(slot_handle);
+    ASSERT(swapchain);
+
+    ComPtr<IDXGISwapChain2> sc2;
+    if (FAILED(swapchain.As(&sc2)))
+    {
+        return false;
+    }
+    return SUCCEEDED(sc2->SetMaximumFrameLatency(max_latency));
+}
+
+HANDLE Dx11RenderInterface::get_frame_latency_waitable_object(SwapchainHandle swapchain_handle)
+{
+    SlotHandle slot_handle(swapchain_handle.data.id, swapchain_handle.data.gen);
+    ComPtr<IDXGISwapChain> swapchain = m_swapchains.get(slot_handle);
+    ASSERT(swapchain);
+
+    ComPtr<IDXGISwapChain2> sc2;
+    if (FAILED(swapchain.As(&sc2)))
+    {
+        return nullptr;
+    }
+    return sc2->GetFrameLatencyWaitableObject();
+}
+
 GraphicsResourceHandle Dx11RenderInterface::get_swapchain_buffer(SwapchainHandle h, uint32_t buffer)
 {
     SlotHandle slot_handle(h.data.id, h.data.gen);

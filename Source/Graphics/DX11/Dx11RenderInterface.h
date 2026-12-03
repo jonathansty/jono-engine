@@ -215,6 +215,13 @@ public:
     void present(SwapchainHandle swapchain_handle, uint32_t sync_interval = 0, uint32_t flags = 0);
     void resize_swapchain(SwapchainHandle swapchain_handle, uint32_t w, uint32_t h);
 
+    // Waitable swapchains only (created with DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT). Both return failure
+    // (false / nullptr) when IDXGISwapChain2 is unavailable, so callers can fall back to not waiting.
+    // set_maximum_frame_latency: how many frames the CPU may queue ahead of the GPU (1..16).
+    // get_frame_latency_waitable_object: returns a NEW handle on every call; the caller owns it and must CloseHandle it.
+    bool set_maximum_frame_latency(SwapchainHandle swapchain_handle, uint32_t max_latency);
+    HANDLE get_frame_latency_waitable_object(SwapchainHandle swapchain_handle);
+
     GraphicsResourceHandle get_swapchain_buffer(SwapchainHandle swapchain, uint32_t buffer);
 
     inline Texture2DDesc get_texture_2d_desc(GraphicsResourceHandle const& resource) const;
