@@ -14,18 +14,8 @@
 #include "Material.h"
 
 #include "GameEngine.h"
-
-const D3D11_INPUT_ELEMENT_DESC ModelVertex::s_input_elements[c_input_element_count] = {
-    { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TANGENT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TANGENT", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 2, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 3, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 }
-};
+#include "Graphics/FrameResources.h"
+#include "Graphics/GpuDevice.h"
 
 bool ModelHandle::load(enki::ITaskSet* parent)
 {
@@ -51,11 +41,49 @@ Model::Model() = default;
 
 Model::~Model()
 {
-    if (get_ri())
+    if (!m_gpu_state)
     {
-        get_ri()->release_resource(m_index_buffer);
-        get_ri()->release_resource(m_vertex_buffer);
+        return;
     }
+
+    gfx::BufferHandle vertex_buffer;
+    gfx::BufferHandle index_buffer;
+    {
+        std::lock_guard lock(m_gpu_state->cs);
+        m_gpu_state->is_destroyed = true;
+        m_gpu_state->is_ready.store(false, std::memory_order_release);
+        vertex_buffer = std::move(m_gpu_state->vertex_buffer);
+        index_buffer = std::move(m_gpu_state->index_buffer);
+    }
+
+    if (Graphics::GpuDevice* device = get_gpu_device())
+    {
+        if (vertex_buffer)
+        {
+            device->frame().defer_release(std::move(vertex_buffer));
+        }
+        if (index_buffer)
+        {
+            device->frame().defer_release(std::move(index_buffer));
+        }
+    }
+}
+
+bool Model::is_ready() const
+{
+    return m_gpu_state && m_gpu_state->is_ready.load(std::memory_order_acquire);
+}
+
+gfx::BufferHandle const& Model::get_vertex_buffer() const
+{
+    static gfx::BufferHandle const s_empty;
+    return m_gpu_state ? m_gpu_state->vertex_buffer : s_empty;
+}
+
+gfx::BufferHandle const& Model::get_index_buffer() const
+{
+    static gfx::BufferHandle const s_empty;
+    return m_gpu_state ? m_gpu_state->index_buffer : s_empty;
 }
 
 bool Model::load(enki::ITaskSet* parent, std::string const& path)
@@ -222,32 +250,35 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
         m_vertices = std::move(vertices);
         m_indices = std::move(indices);
 
-        // Create our buffers
-        BufferDesc buffer_desc{};
-        SubresourceData data{};
-
-        buffer_desc.ByteWidth = UINT(m_vertices.size() * sizeof(m_vertices[0]));
-        buffer_desc.StructureByteStride = UINT(sizeof(m_vertices[0]));
-        buffer_desc.Usage = D3D11_USAGE_IMMUTABLE;
-        buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        buffer_desc.CPUAccessFlags = 0;
-
-        data.pSysMem = m_vertices.data();
-
-        if (get_ri())
+        if (Graphics::GpuDevice* device = get_gpu_device(); device && !m_vertices.empty() && !m_indices.empty())
         {
-            std::string vertex_buf_name = path + " - Vertex Buffer";
-            m_vertex_buffer = get_ri()->create_buffer(buffer_desc, &data, vertex_buf_name);
-            ASSERT(m_vertex_buffer.is_valid());
+            m_gpu_state = std::make_shared<GpuState>();
+            std::string vb_name = path + " - Vertex Buffer";
+            std::string ib_name = path + " - Index Buffer";
 
-            buffer_desc.ByteWidth = UINT(m_indices.size() * sizeof(m_indices[0]));
-            buffer_desc.StructureByteStride = sizeof(m_indices[0]);
-            buffer_desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-            data.pSysMem = m_indices.data();
+            device->frame().enqueue_upload([state = m_gpu_state, verts = m_vertices, idxs = m_indices, vb_name = std::move(vb_name), ib_name = std::move(ib_name)](Graphics::UploadContext& upload) {
+                std::lock_guard lock(state->cs);
+                if (state->is_destroyed)
+                {
+                    return;
+                }
 
-            std::string index_buf_name = path + " - Index Buffer";
-            m_index_buffer = get_ri()->create_buffer(buffer_desc, &data, index_buf_name);
-            ASSERT(m_index_buffer.is_valid());
+                state->vertex_buffer = gfx::RHI::get()->create_buffer(gfx::BufferDesc{
+                    .debug_name = vb_name,
+                    .size = verts.size() * sizeof(VertexType),
+                    .usage_flags = gfx::BufferUsageBits::VertexBuffer | gfx::BufferUsageBits::TransferDst,
+                });
+                state->index_buffer = gfx::RHI::get()->create_buffer(gfx::BufferDesc{
+                    .debug_name = ib_name,
+                    .size = idxs.size() * sizeof(u32),
+                    .usage_flags = gfx::BufferUsageBits::IndexBuffer | gfx::BufferUsageBits::TransferDst,
+                });
+
+                upload.upload_buffer(state->vertex_buffer, 0, verts.data(), verts.size() * sizeof(VertexType));
+                upload.upload_buffer(state->index_buffer, 0, idxs.data(), idxs.size() * sizeof(u32));
+                state->is_ready.store(true, std::memory_order_release);
+            });
+
             m_index_count = m_indices.size();
         }
     }
@@ -293,66 +324,48 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
             aiString ao_texture;
             aiString emissive_texture;
 
+            auto try_set_texture = [&](aiString const& tex_file, bool srgb, char const* slot_name)
+            {
+                std::string tex_path = dir_path.string() + "\\" + std::string(tex_file.C_Str());
+
+                TextureInitParameters params{ tex_path, srgb };
+                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
+                u32 const slot = m_materials[j]->get_slot(slot_name);
+                if (slot != static_cast<u32>(-1))
+                {
+                    m_materials[j]->set_texture(slot, texture);
+                }
+            };
+
             if (material->GetTexture(AI_MATKEY_BASE_COLOR_TEXTURE, &base_color_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(base_color_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, true };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("Albedo");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(base_color_texture, true, "Albedo");
             }
             if (material->GetTexture(AI_MATKEY_GLTF_PBRMETALLICROUGHNESS_METALLICROUGHNESS_TEXTURE, &roughness_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(roughness_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, false };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("MetalnessRoughness");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(roughness_texture, false, "MetalnessRoughness");
             }
 
             if (material->GetTexture(aiTextureType_NORMALS, 0, &normal_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(normal_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, false };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("Normal");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(normal_texture, false, "Normal");
             }
 
             if (material->GetTexture(aiTextureType_AMBIENT_OCCLUSION, 0, &ao_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(ao_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, false };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("AO");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(ao_texture, false, "AO");
             }
 
             if (material->GetTexture(aiTextureType_EMISSIVE, 0, &emissive_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(emissive_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, true };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("Emissive");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(emissive_texture, true, "Emissive");
             }
         }
     }
 
     for (u32 i = 0; i < m_meshes.size(); ++i)
     {
-        // #TODO: Create input layouts based on the mesh information
-        // #TODO: Store input layout information for the shader (for compatibility)
         aiMesh* mesh = scene->mMeshes[i];
-
-        u32 mat_idx = m_meshes[i].material_index;
-        MaterialInstance const* material = m_materials[mat_idx].get();
-        Graphics::Shader const* shader = material->get_vertex_shader().get();
 
         // Construct the vertex layout flags to track compatibility with material/shaders
         VertexLayoutFlags flags = (VertexLayoutFlags)0;
@@ -382,56 +395,7 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
             }
         }
 
-        // Build the input layout based on the ModelVertex and exclude anything that our mesh is not providing. This allows us to render meshes with error shaders.
-        std::vector<D3D11_INPUT_ELEMENT_DESC> desc;
-        desc.reserve(9);
-
-        UINT offset = 0;
-        if (any(flags & VertexLayoutFlags::Position))
-        {
-            desc.push_back({ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-        }
-        offset += sizeof(Shaders::float3);
-
-        if (any(flags & VertexLayoutFlags::Normal))
-        {
-            desc.push_back({ "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-        }
-        offset += sizeof(Shaders::float3);
-
-        for (u32 t = 0; t < 4; ++t)
-        {
-            if (any(flags & (VertexLayoutFlags::Tangent0 << t)))
-            {
-                desc.push_back({ "TANGENT", t, DXGI_FORMAT_R32G32B32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-            }
-            offset += sizeof(Shaders::float3);
-        }
-
-        for (u32 t = 0; t < 4; ++t)
-        {
-            if (any(flags & (VertexLayoutFlags::Colour0 << t)))
-            {
-                desc.push_back({ "COLOR", t, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-            }
-            offset += sizeof(Shaders::float4);
-        }
-
-        for (u32 t = 0; t < 4; ++t)
-        {
-            if (any(flags & (VertexLayoutFlags::UV0 << t)))
-            {
-                desc.push_back({ "TEXCOORD", t, DXGI_FORMAT_R32G32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-            }
-            offset += sizeof(Shaders::float2);
-        }
-
         m_vertex_layout_flags.push_back(flags);
-        if (get_ri())
-        {
-            auto il = get_ri()->create_input_layout(desc, shader->get_byte_code(), static_cast<u32>(shader->get_byte_code_length()));
-            m_vertex_layouts.push_back(il);
-        }
     }
 
     timer.stop();

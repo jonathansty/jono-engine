@@ -77,7 +77,7 @@ void OverlayManager::render_viewport()
     }
 }
 
-void OverlayManager::render_3d(RenderContext& ctx)
+void OverlayManager::render_3d(Graphics::RenderContext& ctx)
 {
     for (auto& overlay : m_overlays)
     {

@@ -27,6 +27,7 @@ public:
 
 	void push_debug_label(std::string_view label_name) override;
 	void pop_debug_label() override;
+	void insert_debug_label(std::string_view label_name) override;
 
 	void pipeline_barrier(ArrayProxy<MemoryBarrierInfo> memory_barriers, ArrayProxy<BufferMemoryBarrierDesc> buffer_barriers, ArrayProxy<ImageMemoryBarrierDesc> image_barriers) override;
 	void fill_buffer(BufferHandle buffer, uint64_t offset, uint64_t size, uint32_t data) override;
@@ -72,6 +73,7 @@ private:
 	// False after bind() was given a pipeline that isn't built; draws and dispatches are skipped until the
 	// next valid bind, so they never run with no pipeline or with the previously bound one.
 	bool m_pipeline_bound = false;
+	uint32_t m_debug_label_depth = 0;
 
 	friend class VulkanRHI;
 };

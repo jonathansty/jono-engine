@@ -22,16 +22,8 @@
 #include <string_view>
 #include <vector>
 
-#if defined(_WIN32)
-#define NOMINMAX
-#include <windows.h>
-#endif
-
-// Vulkan - defines must come before vulkan.hpp
-#define VULKAN_HPP_NO_STRUCT_CONSTRUCTORS
-#define VULKAN_HPP_DISPATCH_LOADER_DYNAMIC 1
-#define VULKAN_HPP_NO_EXCEPTIONS 1
-#include <vulkan/vulkan.hpp>
+// windows.h, the VULKAN_HPP_* configuration, vulkan.hpp and glm (shared with every engine TU).
+#include "gfx/gfx_prelude.h"
 #include <vulkan/vk_enum_string_helper.h>
 #include <vma/vk_mem_alloc.h>
 

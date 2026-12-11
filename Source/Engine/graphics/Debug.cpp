@@ -1,5 +1,7 @@
 #include "engine.pch.h"
 #include "Debug.h"
+#include "RenderContext.h"
+#include "ShaderCache.h"
 #include "ShaderTypes.h"
 
 namespace
@@ -8,6 +10,8 @@ static float4 const c_hlslpp_identity_r0 = { 1.0f, 0.0f, 0.0f, 0.0f };
 static float4 const c_hlslpp_identity_r1 = { 0.0f, 1.0f, 0.0f, 0.0f };
 static float4 const c_hlslpp_identity_r2 = { 0.0f, 0.0f, 1.0f, 0.0f };
 static float4 const c_hlslpp_identity_r3 = { 0.0f, 0.0f, 0.0f, 1.0f };
+
+static constexpr f32 c_two_pi = 6.28318530717958647692f;
 } // namespace
 
 namespace Graphics
@@ -15,9 +19,186 @@ namespace Graphics
 
 namespace Debug
 {
-using namespace DirectX;
 
-static inline void draw_cube(PrimitiveBatch<VertexPositionColor>* batch,
+void LineBatch::begin()
+{
+    m_vertices.clear();
+}
+
+void LineBatch::draw(PrimitiveTopology topology, LineVertex const* verts, size_t count)
+{
+    if (!verts || count == 0)
+    {
+        return;
+    }
+
+    if (topology == PrimitiveTopology::LineList)
+    {
+        size_t const pair_count = count & ~size_t(1);
+        m_vertices.insert(m_vertices.end(), verts, verts + pair_count);
+    }
+    else if (topology == PrimitiveTopology::LineStrip && count >= 2)
+    {
+        m_vertices.reserve(m_vertices.size() + (count - 1) * 2);
+        for (size_t i = 0; i + 1 < count; ++i)
+        {
+            m_vertices.push_back(verts[i]);
+            m_vertices.push_back(verts[i + 1]);
+        }
+    }
+}
+
+void LineBatch::draw_line(LineVertex const& a, LineVertex const& b)
+{
+    m_vertices.push_back(a);
+    m_vertices.push_back(b);
+}
+
+void LineBatch::flush(RenderContext& ctx, float4x4 const& view_proj, TargetFormats const& targets, bool depth_test)
+{
+    if (m_vertices.empty())
+    {
+        return;
+    }
+
+    if (!m_vs)
+    {
+        m_vs = ShaderCache::instance()->find_or_create(ShaderCreateParams::vertex_shader("Source/Engine/shaders/DebugLine.vx.slang"));
+    }
+    if (!m_ps)
+    {
+        m_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/DebugLine.px.slang"));
+    }
+    if (!m_vs || !m_ps || !m_vs->is_valid() || !m_ps->is_valid())
+    {
+        return;
+    }
+
+    if (!m_pipeline || !(m_pipeline_targets == targets) || m_pipeline_depth_test != depth_test)
+    {
+        if (m_pipeline)
+        {
+            ctx.frame.defer_release(std::move(m_pipeline));
+        }
+
+        PipelineKey key{};
+        key.vs = m_vs->get_handle();
+        key.ps = m_ps->get_handle();
+        key.raster = RasterPreset::CullNone;
+        key.depth = depth_test ? DepthPreset::LessEqualReadOnly : DepthPreset::NoDepth;
+        key.blend = BlendPreset::AlphaBlend;
+        key.topology = gfx::PrimitiveTopology::LineList;
+        key.targets = targets;
+
+        gfx::PipelineDesc desc{};
+        desc.debug_name = "DebugLine";
+        PipelineCache::apply_presets(key, desc);
+        desc.use_push_descriptors = true;
+        desc.use_vertex_inputs = true;
+        desc.vertex_bindings = {
+            gfx::VertexBinding{
+                .binding = 0,
+                .stride = sizeof(LineVertex),
+                .input_rate = gfx::VertexInputRate::Vertex,
+            },
+        };
+        desc.vertex_layout.stride = sizeof(LineVertex);
+        desc.vertex_layout.attributes = {
+            gfx::VertexAttribute{
+                .location = 0,
+                .format = gfx::VertexFormat::Float3,
+                .offset = offsetof(LineVertex, position),
+                .binding = 0,
+            },
+            gfx::VertexAttribute{
+                .location = 1,
+                .format = gfx::VertexFormat::Float4,
+                .offset = offsetof(LineVertex, color),
+                .binding = 0,
+            },
+        };
+
+        m_pipeline = gfx::RHI::get()->create_pipeline(desc);
+        m_pipeline_targets = targets;
+        m_pipeline_depth_test = depth_test;
+    }
+
+    if (!m_pipeline || !m_pipeline->is_valid())
+    {
+        return;
+    }
+
+    gfx::RHI* rhi = gfx::RHI::get();
+    u32 const slot = ctx.frame_slot % g_maxFramesInFlight;
+    u64 const byte_size = static_cast<u64>(m_vertices.size()) * sizeof(LineVertex);
+
+    if (!m_vertex_buffers[slot] || m_vertex_capacities[slot] < byte_size)
+    {
+        if (m_vertex_buffers[slot])
+        {
+            ctx.frame.defer_release(std::move(m_vertex_buffers[slot]));
+        }
+
+        u64 const new_capacity = std::max<u64>(byte_size + byte_size / 2, 64 * sizeof(LineVertex));
+        m_vertex_buffers[slot] = rhi->create_buffer({
+            .debug_name = "DebugLine VertexBuffer",
+            .size = new_capacity,
+            .usage_flags = gfx::BufferUsageBits::VertexBuffer,
+            .allocation_flags = gfx::BufferAllocationBits::HostAccessSequentialWrite | gfx::BufferAllocationBits::CreateMapped,
+        });
+        m_vertex_capacities[slot] = m_vertex_buffers[slot] ? new_capacity : 0;
+    }
+
+    gfx::BufferHandle const& vb = m_vertex_buffers[slot];
+    if (!vb)
+    {
+        return;
+    }
+
+    void* mapped = rhi->get_mapped_ptr(vb);
+    if (!mapped)
+    {
+        return;
+    }
+    std::memcpy(mapped, m_vertices.data(), byte_size);
+    rhi->flush_mapped_memory(vb, 0, byte_size);
+
+    ConstantAllocation const cb = ctx.frame.push_constants(view_proj);
+    ctx.cmd.bind(m_pipeline, nullptr);
+    ctx.bindings.clear();
+    ctx.bindings.cb(0, cb);
+    ctx.bindings.flush(ctx.cmd, m_pipeline);
+    ctx.cmd.bind_vertex_buffers(0, vb, uint64_t(0));
+    ctx.cmd.draw(m_vertices.size(), 1, 0, 0);
+}
+
+void LineBatch::release(FrameResources& frame)
+{
+    if (m_pipeline)
+    {
+        frame.defer_release(std::move(m_pipeline));
+    }
+    m_vs.reset();
+    m_ps.reset();
+    for (u32 i = 0; i < g_maxFramesInFlight; ++i)
+    {
+        if (m_vertex_buffers[i])
+        {
+            frame.defer_release(std::move(m_vertex_buffers[i]));
+        }
+        m_vertex_capacities[i] = 0;
+    }
+}
+
+static LineVertex make_vertex(float3 const& position, float4 const& color)
+{
+    LineVertex vertex{};
+    hlslpp::store(position, vertex.position);
+    hlslpp::store(color, vertex.color);
+    return vertex;
+}
+
+static void draw_cube(LineBatch* batch,
     float4x4 mat_world,
     float4 color)
 {
@@ -47,26 +228,29 @@ static inline void draw_cube(PrimitiveBatch<VertexPositionColor>* batch,
         3, 7
     };
 
-    VertexPositionColor verts[8];
+    LineVertex verts[8];
     for (size_t i = 0; i < 8; ++i)
     {
         float4 v = hlslpp::mul(c_verts[i], mat_world);
-        hlslpp::store(float3(v.xyz), reinterpret_cast<f32*>(&verts[i].position));
-        hlslpp::store(color, reinterpret_cast<f32*>(&verts[i].color));
+        verts[i] = make_vertex(float3(v.xyz), color);
     }
 
-    batch->DrawIndexed(D3D_PRIMITIVE_TOPOLOGY_LINELIST, c_indices, static_cast<UINT>(std::size(c_indices)), verts, 8);
+    // Expand the index list into a line list
+    LineVertex lines[std::size(c_indices)];
+    for (size_t i = 0; i < std::size(c_indices); ++i)
+    {
+        lines[i] = verts[c_indices[i]];
+    }
+    batch->draw(PrimitiveTopology::LineList, lines, std::size(lines)); // ported in M7
 }
 
-void draw(PrimitiveBatch<VertexPositionColor>* batch,
+void draw(LineBatch* batch,
     BoundingSphere const& sphere,
     float4 color)
 {
-    float3 center{};
-    hlslpp::load(center, const_cast<f32*>(reinterpret_cast<f32 const*>(&sphere.Center)));
-    float4 origin(center, 1.0f);
+    float4 origin(sphere.center, 1.0f);
 
-    f32 const radius = sphere.Radius;
+    f32 const radius = sphere.radius;
 
     float4 xaxis = c_hlslpp_identity_r1 * radius;
     float4 yaxis = c_hlslpp_identity_r2 * radius;
@@ -77,84 +261,62 @@ void draw(PrimitiveBatch<VertexPositionColor>* batch,
     draw_ring(batch, origin, yaxis, zaxis, color);
 }
 
-void draw(PrimitiveBatch<VertexPositionColor>* batch,
+void draw(LineBatch* batch,
     BoundingBox const& box,
     float4 color)
 {
-    float4x4 mat_world = float4x4::scale(box.Extents.x, box.Extents.y, box.Extents.z);
+    float4x4 mat_world = float4x4::scale(box.extents.x, box.extents.y, box.extents.z);
 
-    float3 center{};
-    hlslpp::load(center, const_cast<f32*>(reinterpret_cast<f32 const*>(&box.Center)));
-    float4 position(center, 1.0f);
+    float4 position(box.center, 1.0f);
     mat_world.vec3 = position.vec;
 
     draw_cube(batch, mat_world, color);
 }
 
-void draw(PrimitiveBatch<VertexPositionColor>* batch,
+void draw(LineBatch* batch,
     BoundingOrientedBox const& obb,
     float4 color)
 {
-    hlslpp::float4 rot;
-    hlslpp::load(rot, const_cast<f32*>(reinterpret_cast<f32 const*>(&obb.Orientation)));
-
-    auto rotation = hlslpp::quaternion(rot);
+    auto rotation = hlslpp::quaternion(obb.orientation);
     float4x4 mat_world = float4x4(rotation);
-    float4x4 mat_scale = float4x4::scale(obb.Extents.x, obb.Extents.y, obb.Extents.z);
+    float4x4 mat_scale = float4x4::scale(obb.extents.x, obb.extents.y, obb.extents.z);
     mat_world = hlslpp::mul(mat_scale, mat_world);
 
-    float3 center{};
-    hlslpp::load(center, const_cast<f32*>(reinterpret_cast<f32 const*>(&obb.Center)));
-    float4 position(center, 1.0f);
+    float4 position(obb.center, 1.0f);
     mat_world.vec3 = position.vec;
 
     draw_cube(batch, mat_world, color);
 }
 
-void draw(PrimitiveBatch<VertexPositionColor>* batch,
+void draw(LineBatch* batch,
     BoundingFrustum const& frustum,
     float4 color)
 {
-    XMFLOAT3 corners[BoundingFrustum::CORNER_COUNT];
-    frustum.GetCorners(corners);
+    // Corner index pairs of the 12 frustum edges, as a line list
+    static constexpr u8 c_edges[24] = {
+        0, 1,
+        1, 2,
+        2, 3,
+        3, 0,
+        0, 4,
+        1, 5,
+        2, 6,
+        3, 7,
+        4, 5,
+        5, 6,
+        6, 7,
+        7, 4
+    };
 
-    VertexPositionColor verts[24] = {};
-    verts[0].position = corners[0];
-    verts[1].position = corners[1];
-    verts[2].position = corners[1];
-    verts[3].position = corners[2];
-    verts[4].position = corners[2];
-    verts[5].position = corners[3];
-    verts[6].position = corners[3];
-    verts[7].position = corners[0];
-
-    verts[8].position = corners[0];
-    verts[9].position = corners[4];
-    verts[10].position = corners[1];
-    verts[11].position = corners[5];
-    verts[12].position = corners[2];
-    verts[13].position = corners[6];
-    verts[14].position = corners[3];
-    verts[15].position = corners[7];
-
-    verts[16].position = corners[4];
-    verts[17].position = corners[5];
-    verts[18].position = corners[5];
-    verts[19].position = corners[6];
-    verts[20].position = corners[6];
-    verts[21].position = corners[7];
-    verts[22].position = corners[7];
-    verts[23].position = corners[4];
-
-    for (size_t j = 0; j < std::size(verts); ++j)
+    LineVertex lines[std::size(c_edges)];
+    for (size_t i = 0; i < std::size(c_edges); ++i)
     {
-        verts[j].color = { color.x, color.y, color.z, color.w };
+        lines[i] = make_vertex(frustum.corners[c_edges[i]], color);
     }
-
-    batch->Draw(D3D_PRIMITIVE_TOPOLOGY_LINELIST, verts, static_cast<UINT>(std::size(verts)));
+    batch->draw(PrimitiveTopology::LineList, lines, std::size(lines)); // ported in M7
 }
 
-void draw_grid(PrimitiveBatch<VertexPositionColor>* batch,
+void draw_grid(LineBatch* batch,
     float4 x_axis,
     float4 y_axis,
     float4 origin,
@@ -172,15 +334,9 @@ void draw_grid(PrimitiveBatch<VertexPositionColor>* batch,
         float4 scale = x_axis * percent;
         scale += origin;
 
-        XMFLOAT4 col;
-        XMFLOAT3 pos0, pos1;
-        hlslpp::store(color, reinterpret_cast<f32*>(&col));
-        hlslpp::store(float3((scale - y_axis).xyz), reinterpret_cast<f32*>(&pos0));
-        hlslpp::store(float3((scale + y_axis).xyz), reinterpret_cast<f32*>(&pos1));
-
-        VertexPositionColor v1(pos0, col);
-        VertexPositionColor v2(pos1, col);
-        batch->DrawLine(v1, v2);
+        LineVertex v1 = make_vertex(float3((scale - y_axis).xyz), color);
+        LineVertex v2 = make_vertex(float3((scale + y_axis).xyz), color);
+        batch->draw_line(v1, v2); // ported in M7
     }
 
     for (size_t i = 0; i <= y_divs; ++i)
@@ -190,19 +346,13 @@ void draw_grid(PrimitiveBatch<VertexPositionColor>* batch,
         float4 scale = y_axis * percent;
         scale += origin;
 
-        XMFLOAT4 col;
-        XMFLOAT3 pos0, pos1;
-        hlslpp::store(color, reinterpret_cast<f32*>(&col));
-        hlslpp::store(float3((scale - x_axis).xyz), reinterpret_cast<f32*>(&pos0));
-        hlslpp::store(float3((scale + x_axis).xyz), reinterpret_cast<f32*>(&pos1));
-
-        VertexPositionColor v1(pos0, col);
-        VertexPositionColor v2(pos1, col);
-        batch->DrawLine(v1, v2);
+        LineVertex v1 = make_vertex(float3((scale - x_axis).xyz), color);
+        LineVertex v2 = make_vertex(float3((scale + x_axis).xyz), color);
+        batch->draw_line(v1, v2); // ported in M7
     }
 }
 
-void draw_ring(PrimitiveBatch<VertexPositionColor>* batch,
+void draw_ring(LineBatch* batch,
     float4 const& origin,
     float4 const& major_axis,
     float4 const& minor_axis,
@@ -210,9 +360,9 @@ void draw_ring(PrimitiveBatch<VertexPositionColor>* batch,
 {
     static constexpr size_t c_ring_segments = 32;
 
-    VertexPositionColor verts[c_ring_segments + 1];
+    LineVertex verts[c_ring_segments + 1];
 
-    f32 angle_delta = XM_2PI / static_cast<f32>(c_ring_segments);
+    f32 angle_delta = c_two_pi / static_cast<f32>(c_ring_segments);
     // Instead of calling cos/sin for each segment we calculate
     // the sign of the angle delta and then incrementally calculate sin
     // and cosine from then on.
@@ -225,8 +375,7 @@ void draw_ring(PrimitiveBatch<VertexPositionColor>* batch,
     {
         float4 pos = hlslpp::mad(major_axis, incremental_cos, origin);
         pos = hlslpp::mad(minor_axis, incremental_sin, pos);
-        verts[i].position = { pos.x, pos.y, pos.z };
-        verts[i].color = { color.x, color.y, color.z, color.w };
+        verts[i] = make_vertex(float3(pos.xyz), color);
 
         // Standard formula to rotate a vector.
         float4 new_cos = incremental_cos * cos_delta - incremental_sin * sin_delta;
@@ -236,17 +385,17 @@ void draw_ring(PrimitiveBatch<VertexPositionColor>* batch,
     }
     verts[c_ring_segments] = verts[0];
 
-    batch->Draw(D3D_PRIMITIVE_TOPOLOGY_LINESTRIP, verts, c_ring_segments + 1);
+    batch->draw(PrimitiveTopology::LineStrip, verts, c_ring_segments + 1); // ported in M7
 }
 
-void draw_ray(PrimitiveBatch<VertexPositionColor>* batch,
+void draw_ray(LineBatch* batch,
     float4 origin,
     float4 direction,
     bool normalize,
     float4 color)
 {
-    VertexPositionColor verts[3];
-    hlslpp::store(float3(origin.xyz), reinterpret_cast<f32*>(&verts[0].position));
+    LineVertex verts[3];
+    verts[0] = make_vertex(float3(origin.xyz), color);
 
     float3 norm_direction = hlslpp::normalize(direction.xyz);
     float3 ray_direction = normalize ? norm_direction : direction.xyz;
@@ -259,64 +408,49 @@ void draw_ray(PrimitiveBatch<VertexPositionColor>* batch,
     }
     perp_vector = hlslpp::normalize(perp_vector);
 
-    hlslpp::store(ray_direction + origin.xyz, reinterpret_cast<f32*>(&verts[1].position));
+    verts[1] = make_vertex(float3(ray_direction + origin.xyz), color);
     perp_vector = perp_vector * 0.0625f;
     norm_direction = norm_direction * -0.25f;
     ray_direction = perp_vector + ray_direction;
     ray_direction = norm_direction + ray_direction;
-    hlslpp::store(ray_direction + origin.xyz, reinterpret_cast<f32*>(&verts[2].position));
+    verts[2] = make_vertex(float3(ray_direction + origin.xyz), color);
 
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[0].color));
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[1].color));
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[2].color));
-
-    batch->Draw(D3D_PRIMITIVE_TOPOLOGY_LINESTRIP, verts, 2);
+    batch->draw(PrimitiveTopology::LineStrip, verts, 3);
 }
 
-void draw_triangle(PrimitiveBatch<VertexPositionColor>* batch,
-    FXMVECTOR point_a,
-    FXMVECTOR point_b,
-    FXMVECTOR point_c,
-    GXMVECTOR color)
+void draw_triangle(LineBatch* batch,
+    float4 point_a,
+    float4 point_b,
+    float4 point_c,
+    float4 color)
 {
-    VertexPositionColor verts[4];
-    XMStoreFloat3(&verts[0].position, point_a);
-    XMStoreFloat3(&verts[1].position, point_b);
-    XMStoreFloat3(&verts[2].position, point_c);
-    XMStoreFloat3(&verts[3].position, point_a);
+    LineVertex verts[4];
+    verts[0] = make_vertex(float3(point_a.xyz), color);
+    verts[1] = make_vertex(float3(point_b.xyz), color);
+    verts[2] = make_vertex(float3(point_c.xyz), color);
+    verts[3] = make_vertex(float3(point_a.xyz), color);
 
-    XMStoreFloat4(&verts[0].color, color);
-    XMStoreFloat4(&verts[1].color, color);
-    XMStoreFloat4(&verts[2].color, color);
-    XMStoreFloat4(&verts[3].color, color);
-
-    batch->Draw(D3D_PRIMITIVE_TOPOLOGY_LINESTRIP, verts, 4);
+    batch->draw(PrimitiveTopology::LineStrip, verts, 4); // ported in M7
 }
 
-void draw_quad(PrimitiveBatch<VertexPositionColor>* batch,
+void draw_quad(LineBatch* batch,
     float4 point_a,
     float4 point_b,
     float4 point_c,
     float4 point_d,
     float4 color)
 {
-    VertexPositionColor verts[5];
-    hlslpp::store(float3(point_a.xyz), reinterpret_cast<f32*>(&verts[0].position));
-    hlslpp::store(float3(point_b.xyz), reinterpret_cast<f32*>(&verts[1].position));
-    hlslpp::store(float3(point_c.xyz), reinterpret_cast<f32*>(&verts[2].position));
-    hlslpp::store(float3(point_d.xyz), reinterpret_cast<f32*>(&verts[3].position));
-    hlslpp::store(float3(point_a.xyz), reinterpret_cast<f32*>(&verts[4].position));
+    LineVertex verts[5];
+    verts[0] = make_vertex(float3(point_a.xyz), color);
+    verts[1] = make_vertex(float3(point_b.xyz), color);
+    verts[2] = make_vertex(float3(point_c.xyz), color);
+    verts[3] = make_vertex(float3(point_d.xyz), color);
+    verts[4] = make_vertex(float3(point_a.xyz), color);
 
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[0].color));
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[1].color));
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[2].color));
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[3].color));
-    hlslpp::store(color, reinterpret_cast<f32*>(&verts[4].color));
-
-    batch->Draw(D3D_PRIMITIVE_TOPOLOGY_LINESTRIP, verts, 5);
+    batch->draw(PrimitiveTopology::LineStrip, verts, 5); // ported in M7
 }
 
-void draw_frustum(DirectX::PrimitiveBatch<DirectX::VertexPositionColor>* batch, FrustumCorners const& frustum, float4 color)
+void draw_frustum(LineBatch* batch, FrustumCorners const& frustum, float4 color)
 {
     // Near face
     Debug::draw_quad(batch, frustum[0], frustum[1], frustum[3], frustum[2], color);

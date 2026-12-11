@@ -32,6 +32,12 @@ local function ConfigureFirstPartyWarnings()
     linkoptions { "/ignore:4099" }
 end
 
+-- First-party projects that need the engine feature macros (everything except CLI)
+local function ConfigureFirstPartyProject()
+    ConfigureFirstPartyWarnings()
+    cppdialect "C++latest" -- D7: RHI headers need C++23
+end
+
 local function UseCLI()
     includedirs { SourceDirectory .. "cli" }
     links { "CLI" }
@@ -52,7 +58,7 @@ local function UseGraphics()
     UseCore()
     includedirs { SourceDirectory .. "Graphics" }
     links { "Graphics" }
-    LinkLibrary(LibDirectXTK)
+    LinkLibrary(LibRHI)
     LinkLibrary(LibSDL2)
     links(WindowsSystemLibs)
 end
@@ -71,7 +77,7 @@ local function AddEngineIncludes()
     AddLibraryIncludes(LibBox2D)
     AddLibraryIncludes(LibImgui)
     AddLibraryIncludes(LibSDL2)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
 end
 
 local function UseEngine()
@@ -90,11 +96,19 @@ local function UseEditor()
     links { "EditorLib" }
 end
 
+-- Executables that load the RHI need slang.dll and the DLLs it loads at runtime next to them
+local function CopySlangRuntime()
+    local OutDir = RepoRoot .. "/" .. BuildDir .. "/bin/%{prj.name}/%{cfg.buildcfg}"
+    postbuildcommands {
+        "copy /Y \"$(VULKAN_SDK)\\Bin\\slang*.dll\" \"" .. path.translate(OutDir, "\\") .. "\\\""
+    }
+end
+
 workspace "jono-engine"
     location (BuildDir)
     configurations { "Debug", "Release" }
     platforms { "Win64" }
-    cppdialect "C++20"
+    cppdialect "C++latest"
     architecture "x86_64"
     systemversion "latest"
     language "C++"
@@ -164,9 +178,7 @@ project "Core"
     location (ProjectsDir)
     kind "StaticLib"
     language "C++"
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "core/**.h",
@@ -189,9 +201,7 @@ project "Graphics"
     location (ProjectsDir)
     kind "StaticLib"
     language "C++"
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "Graphics/**.h",
@@ -204,7 +214,7 @@ project "Graphics"
     AddLibraryIncludes(LibEnkiTS)
     AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
     AddLibraryIncludes(LibSDL2)
     filter {}
 
@@ -242,17 +252,15 @@ project "Engine"
     language "C++"
     pchheader "engine.pch.h"
     pchsource (SourceDirectory .. "Engine/engine.pch.cpp")
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "Engine/**.h",
         SourceDirectory .. "Engine/**.inl",
         SourceDirectory .. "Engine/**.cpp",
-        SourceDirectory .. "Engine/shaders/**.hlsl"
+        SourceDirectory .. "Engine/shaders/**.slang"
     }
-    filter "files:**.hlsl"
+    filter "files:**.slang"
         buildaction "None"
     filter {}
 
@@ -272,16 +280,14 @@ project "Engine"
     AddLibraryIncludes(LibImgui)
     AddLibraryIncludes(LibImPlot)
     AddLibraryIncludes(LibSDL2)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
     filter {}
 
 project "EditorLib"
     location (ProjectsDir)
     kind "StaticLib"
     language "C++"
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "Editor/**.h",
@@ -303,7 +309,7 @@ project "EditorLib"
     AddLibraryIncludes(LibBox2D)
     AddLibraryIncludes(LibImgui)
     AddLibraryIncludes(LibImPlot)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
     filter {}
 
 group "Editor"
@@ -313,9 +319,7 @@ project "Editor"
     kind "ConsoleApp"
     language "C++"
     debugdir (RepoRoot)
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "EditorApp/**.h",
@@ -332,6 +336,7 @@ project "Editor"
         }
     filter {}
     CopyRuntimeFiles(LibSDL2)
+    CopySlangRuntime()
     filter {}
 
 group "Games"
@@ -345,9 +350,7 @@ project "SceneViewer"
     debugdir (RepoRoot)
     debugcommand (EditorDebugExe)
     debugargs { "--game", "/Types/Games/SceneViewer" }
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "SceneViewer/**.h",
@@ -365,9 +368,7 @@ project "PathFindingTest"
     debugdir (RepoRoot)
     debugcommand (EditorDebugExe)
     debugargs { "--game", "/Types/Games/PathFindingGame" }
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "PathfindingTest/**.h",
@@ -423,9 +424,7 @@ project "tests"
     kind "SharedLib"
     language "C++"
     debugdir (RepoRoot)
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "tests/**.h",
@@ -438,5 +437,6 @@ project "tests"
     libdirs { "$(VCInstallDir)UnitTest/lib/x64" }
     UseEngine()
     CopyRuntimeFiles(LibSDL2)
+    CopySlangRuntime()
     filter {}
 end

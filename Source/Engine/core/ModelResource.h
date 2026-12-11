@@ -1,10 +1,14 @@
 #pragma once
 #include "ResourceLoader.h"
 
-#include "Graphics/GraphicsResourceHandle.h"
 #include "Graphics/VertexLayout.h"
 #include "Math.h"
 #include "graphics/ShaderTypes.h"
+#include "gfx/rhi.h"
+
+#include <atomic>
+#include <memory>
+#include <mutex>
 
 class TextureHandle;
 
@@ -25,9 +29,6 @@ struct ModelVertex
 
     // Uvs
     Shaders::float2 uv[4];
-
-    static constexpr std::size_t c_input_element_count = 9;
-    static const D3D11_INPUT_ELEMENT_DESC s_input_elements[c_input_element_count];
 };
 
 struct Mesh
@@ -45,12 +46,6 @@ struct Mesh
     u32 material_index = 0;
 };
 
-struct InputLayout
-{
-    VertexLayoutFlags usages{};
-    GraphicsResourceHandle resource;
-};
-
 class Model final
 {
 public:
@@ -62,8 +57,10 @@ public:
 
     bool load(enki::ITaskSet* parent, std::string const& path);
 
-    GraphicsResourceHandle get_vertex_buffer() const { return m_vertex_buffer; }
-    GraphicsResourceHandle get_index_buffer() const { return m_index_buffer; }
+    bool is_ready() const;
+
+    gfx::BufferHandle const& get_vertex_buffer() const;
+    gfx::BufferHandle const& get_index_buffer() const;
 
     std::vector<Mesh> const& get_meshes() const { return m_meshes; }
 
@@ -77,10 +74,6 @@ public:
     {
         ASSERTMSG(idx < static_cast<u32>(m_vertex_layout_flags.size()), "Index out of range.");
         return m_vertex_layout_flags[idx];
-    }
-    inline GraphicsResourceHandle get_vertex_layout(u32 idx) const
-    {
-        return m_vertex_layouts[idx];
     }
 
     u32 get_material_count() const { return static_cast<u32>(m_materials.size()); }
@@ -97,13 +90,19 @@ private:
     std::vector<std::unique_ptr<MaterialInstance>> m_materials;
     std::vector<Mesh> m_meshes;
     std::vector<VertexLayoutFlags> m_vertex_layout_flags;
-    std::vector<GraphicsResourceHandle> m_vertex_layouts;
 
     Math::AABB m_aabb{};
 
     // GPU Side data
-    GraphicsResourceHandle m_vertex_buffer;
-    GraphicsResourceHandle m_index_buffer;
+    struct GpuState
+    {
+        std::mutex cs;
+        gfx::BufferHandle vertex_buffer;
+        gfx::BufferHandle index_buffer;
+        std::atomic<bool> is_ready{ false };
+        bool is_destroyed = false;
+    };
+    std::shared_ptr<GpuState> m_gpu_state;
 };
 
 // Render Model resource

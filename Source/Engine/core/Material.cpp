@@ -6,12 +6,183 @@
 #include "TextureResource.h"
 
 #include "shaders/CommonShared.h"
+#include "Graphics/GpuDevice.h"
+#include "Graphics/RenderContext.h"
 #include "Graphics/ShaderStage.h"
+#include "graphics/Graphics.h"
 #include "graphics/Renderer.h"
 #include "graphics/Shader.h"
 #include "graphics/ShaderCache.h"
 
 #include "Parsing/Yaml.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace
+{
+
+void apply_material_state(
+    IMaterialObject const& mat,
+    Graphics::RenderContext& ctx,
+    Graphics::PipelineKey& out_key,
+    VertexLayoutFlags mesh_flags,
+    Graphics::ViewParams const& params)
+{
+    out_key.raster = mat.is_double_sided() ? Graphics::RasterPreset::CullNone : Graphics::RasterPreset::CullBack;
+
+    Graphics::ShaderConstRef vertex_shader = is_depth_pass(params.pass) ? mat.get_depth_only_shader() : mat.get_vertex_shader();
+    Graphics::ShaderConstRef pixel_shader = mat.get_pixel_shader();
+    Graphics::ShaderConstRef debug_shader = mat.get_debug_pixel_shader();
+
+    if (!vertex_shader || !vertex_shader->is_valid())
+    {
+        vertex_shader = Graphics::get_error_shader_vx();
+    }
+
+    if (!pixel_shader || !pixel_shader->is_valid())
+    {
+        pixel_shader = Graphics::get_error_shader_px();
+    }
+
+    if (!debug_shader || !debug_shader->is_valid())
+    {
+        debug_shader = Graphics::get_error_shader_px();
+    }
+
+    if (vertex_shader && !is_vertex_layout_compatible(mesh_flags, vertex_shader->get_usage_flags()))
+    {
+        vertex_shader = Graphics::get_error_shader_vx();
+        pixel_shader = Graphics::get_error_shader_px();
+        debug_shader = Graphics::get_error_shader_px();
+    }
+
+    out_key.vs = vertex_shader ? vertex_shader->get_handle() : gfx::ShaderHandle{};
+    out_key.vertex_layout = mesh_flags;
+
+    if (params.pass == Graphics::RenderPass::Opaque)
+    {
+        Graphics::ShaderConstRef active_ps = (params.debug_mode != 0) ? debug_shader : pixel_shader;
+        out_key.ps = active_ps ? active_ps->get_handle() : gfx::ShaderHandle{};
+
+        std::vector<gfx::ImageHandle> images;
+        mat.get_texture_images(images);
+
+        ASSERTMSG(images.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
+        for (std::size_t i = 0; i < images.size(); ++i)
+        {
+            ctx.bindings.srv(Texture_MaterialSlotStart + static_cast<u32>(i), images[i]);
+        }
+
+        ctx.bindings.cb(Buffer_Material, mat.get_cb_allocation());
+    }
+    else
+    {
+        out_key.ps = {};
+    }
+}
+
+} // namespace
+
+PersistentUniformBuffer::~PersistentUniformBuffer()
+{
+    release();
+}
+
+PersistentUniformBuffer& PersistentUniformBuffer::operator=(PersistentUniformBuffer&& rhs) noexcept
+{
+    if (this != &rhs)
+    {
+        release();
+        m_state = std::move(rhs.m_state);
+    }
+    return *this;
+}
+
+void PersistentUniformBuffer::release()
+{
+    if (!m_state)
+    {
+        return;
+    }
+
+    gfx::BufferHandle buffer;
+    {
+        std::lock_guard lock(m_state->cs);
+        m_state->is_destroyed = true;
+        m_state->is_ready.store(false, std::memory_order_release);
+        buffer = std::move(m_state->buffer);
+    }
+
+    if (buffer)
+    {
+        if (Graphics::GpuDevice* device = get_gpu_device())
+        {
+            device->frame().defer_release(std::move(buffer));
+        }
+    }
+
+    m_state.reset();
+}
+
+void PersistentUniformBuffer::upload(void const* data, u64 size_bytes, std::string debug_name)
+{
+    if (size_bytes == 0)
+    {
+        return;
+    }
+
+    u64 const padded_size = ((size_bytes + 15) / 16) * 16;
+    std::vector<u8> bytes(padded_size, 0);
+    if (data)
+    {
+        std::memcpy(bytes.data(), data, size_bytes);
+    }
+
+    if (!m_state)
+    {
+        m_state = std::make_shared<State>();
+    }
+
+    if (Graphics::GpuDevice* device = get_gpu_device())
+    {
+        device->frame().enqueue_upload([state = m_state, bytes = std::move(bytes), padded_size, name = std::move(debug_name)](Graphics::UploadContext& upload) {
+            std::lock_guard lock(state->cs);
+            if (state->is_destroyed)
+            {
+                return;
+            }
+
+            if (!state->buffer || state->size != padded_size)
+            {
+                if (state->buffer)
+                {
+                    upload.frame.defer_release(std::move(state->buffer));
+                }
+
+                state->buffer = gfx::RHI::get()->create_buffer(gfx::BufferDesc{
+                    .debug_name = name,
+                    .size = padded_size,
+                    .usage_flags = gfx::BufferUsageBits::UniformBuffer | gfx::BufferUsageBits::TransferDst,
+                });
+                state->size = padded_size;
+            }
+
+            upload.upload_buffer(state->buffer, 0, bytes.data(), bytes.size());
+            state->is_ready.store(true, std::memory_order_release);
+        });
+    }
+}
+
+Graphics::ConstantAllocation PersistentUniformBuffer::as_allocation() const
+{
+    if (m_state && m_state->is_ready.load(std::memory_order_acquire))
+    {
+        return Graphics::ConstantAllocation{ m_state->buffer, 0, m_state->size, nullptr };
+    }
+
+    return {};
+}
 
 Material::Material()
   : m_double_sided(false)
@@ -28,8 +199,11 @@ std::unique_ptr<Material> Material::create(Graphics::ShaderRef const& vertex_sha
     obj->m_vertex_shader = vertex_shader;
     obj->m_pixel_shader = pixel_shader;
 
-    // For now each material has it's own constant buffer
-    obj->m_material_cb = ConstantBuffer::create(get_ri(), initial_data_size, false, BufferUsage::Default, initial_data);
+    // For now each material has its own constant buffer
+    if (initial_data_size > 0)
+    {
+        obj->m_material_cb.upload(initial_data, initial_data_size, "Material CB");
+    }
 
     return obj;
 }
@@ -85,10 +259,21 @@ std::unique_ptr<Material> Material::load(std::string const& path)
             create_params.path = IO::get()->resolve_path(vertex_shader_path);
             auto vertex_shader = ShaderCache::instance()->find_or_create(create_params);
 
+            create_params.params.stage = ShaderStage::Vertex;
+            create_params.path = IO::get()->resolve_path(vertex_shader_path);
+            create_params.params.defines.push_back({ "DEPTH_ONLY", "1" });
+            auto depth_only_vertex_shader = ShaderCache::instance()->find_or_create(create_params);
+
             if (!pixel_shader)
             {
                 pixel_shader = Graphics::get_error_shader_px();
                 LOG_ERROR(Graphics, "Failed to find base pixel shader. Using error shader.");
+            }
+
+            if (!depth_only_vertex_shader)
+            {
+                depth_only_vertex_shader = Graphics::get_error_shader_vx();
+                LOG_ERROR(Graphics, "Failed to find base vertex shader. Using error shader.");
             }
 
             if (!vertex_shader)
@@ -108,6 +293,7 @@ std::unique_ptr<Material> Material::load(std::string const& path)
             result->m_vertex_shader = vertex_shader;
             result->m_pixel_shader = pixel_shader;
             result->m_debug_pixel_shader = debug_shader;
+            result->m_depth_only_vs = depth_only_vertex_shader;
 
             u32 param_data_byte_size = 0;
             if (!root["parameters"].IsNone())
@@ -136,6 +322,7 @@ std::unique_ptr<Material> Material::load(std::string const& path)
                     info.size = byte_size;
 
                     param_data_byte_size += byte_size;
+                    param_data_byte_size = std::max<u32>(param_data_byte_size, static_cast<u32>(offset * sizeof(f32)) + byte_size);
                     result->m_param_data.resize(param_data_byte_size);
 
                     f32* data = reinterpret_cast<f32*>(result->m_param_data.data());
@@ -176,7 +363,7 @@ std::unique_ptr<Material> Material::load(std::string const& path)
 
                     result->m_parameters[param_hash] = info;
                 }
-                result->m_material_cb = ConstantBuffer::create(get_ri(), param_data_byte_size, false, BufferUsage::Default, result->m_param_data.data());
+                result->m_material_cb.upload(result->m_param_data.data(), result->m_param_data.size(), name + " CB");
             }
 
             for (auto it = root["textures"].Begin(); it != root["textures"].End(); it++)
@@ -227,23 +414,18 @@ std::unique_ptr<Material> Material::load(std::string const& path)
     return {};
 }
 
-GraphicsResourceHandle Material::get_input_layout() const
-{
-    return m_vertex_shader->get_input_layout();
-}
-
-void Material::get_texture_views(std::vector<GraphicsResourceHandle>& views) const
+void Material::get_texture_images(std::vector<gfx::ImageHandle>& images) const
 {
     for (std::size_t i = 0; i < m_textures.size(); ++i)
     {
         if (m_textures[i])
         {
             Texture const* texture = *m_textures[i];
-            views.push_back(texture->get_srv());
+            images.push_back(texture && texture->is_ready() ? texture->get_image() : gfx::ImageHandle{});
         }
         else
         {
-            views.push_back(GraphicsResourceHandle::invalid());
+            images.push_back(gfx::ImageHandle{});
         }
     }
 }
@@ -267,66 +449,9 @@ ParameterInfo const* Material::find_parameter(Identifier64 const& id) const
     return nullptr;
 }
 
-void Material::apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const
+void Material::apply(Graphics::RenderContext& ctx, Graphics::PipelineKey& out_key, VertexLayoutFlags mesh_flags, Graphics::ViewParams const& params) const
 {
-    if (is_double_sided())
-    {
-        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
-    }
-    else
-    {
-        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
-    }
-
-    Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
-    Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
-    Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
-    if (!vertex_shader->is_valid())
-    {
-        vertex_shader = Graphics::get_error_shader_vx();
-    }
-
-    if (!pixel_shader->is_valid())
-    {
-        pixel_shader = Graphics::get_error_shader_px();
-    }
-
-    if (!debug_shader->is_valid())
-    {
-        debug_shader = Graphics::get_error_shader_px();
-    }
-
-    // Bind vertex shader
-    ctx.set_vertex_shader(vertex_shader->as<ID3D11VertexShader>().Get());
-    ctx.set_input_layout(vertex_layout);
-
-    // In opaque pass, bind the pixel shader and relevant shader resources from the material
-    if (params.pass == Graphics::RenderPass::Opaque)
-    {
-        // The frame's copy of g_debug_mode: the global itself is edited by the UI on the main thread
-        if (params.debug_mode != 0)
-        {
-            ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
-        }
-        else
-        {
-            ctx.set_pixel_shader(pixel_shader->as<ID3D11PixelShader>().Get());
-        }
-
-        // Bind material parameters
-        std::vector<GraphicsResourceHandle> views{};
-        get_texture_views(views);
-
-        ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
-        ctx.set_shader_resources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
-
-        GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
-        ctx.set_shader_resources(ShaderStage::Pixel, Buffer_Material, buffer);
-    }
-    else
-    {
-        ctx.set_pixel_shader(nullptr);
-    }
+    apply_material_state(*this, ctx, out_key, mesh_flags, params);
 }
 
 MaterialInstance::MaterialInstance(std::shared_ptr<MaterialHandle const> const& base_material)
@@ -347,77 +472,9 @@ void MaterialInstance::bind(IMaterialObject const* obj)
     m_material_data = obj->get_param_data();
 }
 
-void MaterialInstance::apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const
+void MaterialInstance::apply(Graphics::RenderContext& ctx, Graphics::PipelineKey& out_key, VertexLayoutFlags mesh_flags, Graphics::ViewParams const& params) const
 {
-    if (is_double_sided())
-    {
-        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
-    }
-    else
-    {
-        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
-    }
-
-    Graphics::ShaderConstRef vertex_shader = get_vertex_shader();
-    Graphics::ShaderConstRef pixel_shader = get_pixel_shader();
-    Graphics::ShaderConstRef debug_shader = get_debug_pixel_shader();
-    if (!vertex_shader->is_valid())
-    {
-        vertex_shader = Graphics::get_error_shader_vx();
-    }
-
-    if (!pixel_shader->is_valid())
-    {
-        pixel_shader = Graphics::get_error_shader_px();
-    }
-
-    if (!debug_shader->is_valid())
-    {
-        debug_shader = Graphics::get_error_shader_px();
-    }
-
-    VertexLayoutFlags shader_flags = vertex_shader->get_usage_flags();
-    bool elements_match = is_vertex_layout_compatible(flags, shader_flags);
-    if (!elements_match)
-    {
-        vertex_shader = Graphics::get_error_shader_vx();
-        pixel_shader = Graphics::get_error_shader_px();
-    }
-
-    // Bind vertex shader
-    ctx.set_vertex_shader(vertex_shader->as<ID3D11VertexShader>().Get());
-    ctx.set_input_layout(vertex_layout);
-
-    // In opaque pass, bind the pixel shader and relevant shader resources from the material
-    if (params.pass == Graphics::RenderPass::Opaque)
-    {
-        // The frame's copy of g_debug_mode: the global itself is edited by the UI on the main thread
-        if (params.debug_mode != 0)
-        {
-            ctx.set_pixel_shader(debug_shader->as<ID3D11PixelShader>().Get());
-        }
-        else
-        {
-            ctx.set_pixel_shader(pixel_shader->as<ID3D11PixelShader>().Get());
-        }
-
-        // Bind material parameters
-        std::vector<GraphicsResourceHandle> views{};
-        get_texture_views(views);
-
-        ASSERTMSG(views.size() <= Texture_MaterialSlotEnd, "Currently we do not support more than 5 textures per material.");
-        ctx.set_shader_resources(ShaderStage::Pixel, Texture_MaterialSlotStart, views);
-
-        if (get_cb())
-        {
-            GraphicsResourceHandle buffer[1] = { get_cb()->get_buffer() };
-            ctx.set_constant_buffers(ShaderStage::Pixel, Buffer_Material, buffer);
-        }
-    }
-    else
-    {
-        ctx.set_pixel_shader(nullptr);
-    }
+    apply_material_state(*this, ctx, out_key, mesh_flags, params);
 }
 
 u32 MaterialInstance::get_slot(Identifier64 const& slot_id) const
@@ -427,14 +484,21 @@ u32 MaterialInstance::get_slot(Identifier64 const& slot_id) const
 
 void MaterialInstance::set_texture(Identifier64 const& slot_id, std::shared_ptr<TextureHandle> const& tex)
 {
-    m_needs_flush = true;
-    m_textures[get_slot(slot_id)] = tex;
+    u32 const slot = get_slot(slot_id);
+    if (slot < m_textures.size())
+    {
+        m_textures[slot] = tex;
+        m_needs_flush = true;
+    }
 }
 
 void MaterialInstance::set_texture(u32 slot, std::shared_ptr<TextureHandle> const& resource)
 {
-    m_textures[slot] = resource;
-    m_needs_flush = true;
+    if (slot < m_textures.size())
+    {
+        m_textures[slot] = resource;
+        m_needs_flush = true;
+    }
 }
 
 void MaterialInstance::set_param_float(Identifier64 const& parameter_id, f32 value)
@@ -487,37 +551,37 @@ void MaterialInstance::update()
         if (m_has_overridden_parameters)
         {
             // update the parameter data
-            m_instance_cb = ConstantBuffer::create(get_ri(), u32(m_material_data.size()) * sizeof(f32), false, BufferUsage::Default, m_material_data.data());
+            m_instance_cb.upload(m_material_data.data(), m_material_data.size(), "MaterialInstance CB");
         }
 
         m_needs_flush = false;
     }
 }
 
-void MaterialInstance::get_texture_views(std::vector<GraphicsResourceHandle>& views) const
+void MaterialInstance::get_texture_images(std::vector<gfx::ImageHandle>& images) const
 {
-    // Get the base views
-    get_material_obj()->get_texture_views(views);
+    // Get the base images
+    get_material_obj()->get_texture_images(images);
 
-    // Now apply the instance's views
-    for (std::size_t i = 0; i < m_textures.size(); ++i)
+    // Now apply the instance's overrides
+    for (std::size_t i = 0; i < m_textures.size() && i < images.size(); ++i)
     {
         if (m_textures[i])
         {
             Texture const* texture = m_textures[i]->get();
-            views[i] = texture->get_srv();
+            images[i] = texture && texture->is_ready() ? texture->get_image() : gfx::ImageHandle{};
         }
     }
 }
 
-ConstantBufferRef const& MaterialInstance::get_cb() const
+Graphics::ConstantAllocation MaterialInstance::get_cb_allocation() const
 {
-    if (m_instance_cb)
+    if (m_instance_cb.is_valid())
     {
-        return m_instance_cb;
+        return m_instance_cb.as_allocation();
     }
 
-    return get_material_obj()->get_cb();
+    return get_material_obj()->get_cb_allocation();
 }
 
 Material const* MaterialInstance::get_material() const

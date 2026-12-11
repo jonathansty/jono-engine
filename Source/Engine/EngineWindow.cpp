@@ -84,7 +84,8 @@ bool EngineWindow::create(GameCfg const& game_cfg)
 
     register_editor_window_settings();
 
-    u32 flags = SDL_WINDOW_RESIZABLE;
+    // SDL_WINDOW_VULKAN: the RHI creates its VkSurfaceKHR from this window (GpuDevice::init)
+    u32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN;
     if (any(game_cfg.window_flags & GameCfg::WindowFlags::StartMaximized) || s_window_data.maximized)
     {
         flags |= SDL_WINDOW_MAXIMIZED;

@@ -6,16 +6,13 @@
 #include "PlatformIO.h"
 #include "Debug/OverlayManager.h"
 #include "framework/World.h"
-#include "graphics/2DRenderContext.h"
-#include "graphics/GraphicsDevice.h"
+#include "GpuDevice.h"
 #include "graphics/RenderWorld.h"
 #include "graphics/Renderer.h"
 #include <TaskScheduler.h>
 #include <SDL2/SDL.h>
-#include <backends/imgui_impl_dx11.h>
 #include <backends/imgui_impl_sdl.h>
 #include <box2d/box2d.h>
-#include <dxgidebug.h>
 #include <fmt/xchar.h>
 #include <implot.h>
 #include "core/Types/FileStream.h"
@@ -37,6 +34,8 @@
 #include "AudioSystem.h"
 #include "Font.h"
 #include "graphics/Graphics.h"
+#include "gfx/rhi.h"
+#include "imgui/imgui_renderer.h"
 #include "InputManager.h"
 #include "PrecisionTimer.h"
 
@@ -47,9 +46,6 @@
 
 #include "EngineLoop.h"
 
-// DirectXTK header
-#include <Effects.h>
-
 int g_debug_mode = 0;
 
 static constexpr u32 c_max_task_threads = 8;
@@ -59,11 +55,6 @@ enki::TaskScheduler* GameEngine::s_task_scheduler = nullptr;
 
 // Thread ID used to identify if we are on the main thread.
 std::thread::id GameEngine::s_main_thread_id;
-
-// #TODO: Remove this once full 2D graphics has been refactored into it's own context
-#if FEATURE_D2D
-using Graphics::BitmapInterpolationMode;
-#endif
 
 static constexpr Shaders::float2 c_gravity = Shaders::float2(0.0f, -9.81f);
 
@@ -82,9 +73,6 @@ GameEngine::GameEngine()
   , m_box2d_world(nullptr)
   , m_box2d_contact_filter(nullptr)
   , m_box2d_time(0.0)
-#if FEATURE_D2D
-  , m_box2d_debug_renderer()
-#endif
   , m_box2d_begin_contact_data()
   , m_box2d_end_contact_data()
   , m_box2d_impulse_data()
@@ -100,7 +88,7 @@ GameEngine::GameEngine()
   , m_render_world(nullptr)
   , m_world(nullptr)
   , m_game(nullptr)
-  , m_graphics_device(nullptr)
+  , m_gpu_device(nullptr)
   , m_signal_main_to_graphics(0)
   , m_signal_graphics_to_main(0)
   , m_time_accum(0.0)
@@ -158,16 +146,6 @@ bool GameEngine::startup()
             m_game->configure_engine(m_engine_cfg);
         }
     }
-
-    // The editor wants low input latency (selection, camera) without starving the GPU on uneven frames: queue at most
-    // two frames ahead of the GPU.
-    if (m_editor_host)
-    {
-        m_engine_cfg.max_frame_latency = 2;
-    }
-
-    // Validate engine settings
-    ASSERTMSG(!(m_engine_cfg.use_d2d && (m_engine_cfg.use_d3d && m_engine_cfg.msaa != MSAAMode::Off)), " Currently the engine does not support rendering D2D with MSAA because DrawText does not respond correctly!");
 
     s_main_thread_id = std::this_thread::get_id();
 
@@ -236,16 +214,6 @@ bool GameEngine::startup()
     // Kick-off the graphics thread
     m_graphics_thread.execute();
 
-    m_graphics_device = std::make_unique<Graphics::GraphicsDevice>();
-    if (!m_graphics_device->init())
-    {
-        FAILMSG("Failed to initialize the graphics device.");
-        return false;
-    }
-
-    m_renderer = SharedPtr(new Graphics::Renderer());
-    m_renderer->init(m_graphics_device->get_render_interface(), m_engine_cfg, m_game_cfg, m_command_line);
-
     // Game Initialization
     if (m_game)
     {
@@ -254,6 +222,7 @@ bool GameEngine::startup()
     }
     apply_game_cfg(m_game_cfg);
 
+    // The ImGui context and its fonts come first: GpuDevice::init builds the font atlas texture.
     {
         ImGui::SetAllocatorFunctions(
             [](size_t size, void*)
@@ -266,6 +235,11 @@ bool GameEngine::startup()
             });
         ImGui::CreateContext();
         ImPlot::CreateContext();
+
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+
+        ImGui::GetIO().FontDefault = nullptr;
+        ImGui::GetIO().Fonts->AddFontFromFileTTF("Resources/Fonts/Roboto-Regular.ttf", 16.0f);
     }
 
     SDL_Init(SDL_INIT_EVERYTHING);
@@ -276,11 +250,30 @@ bool GameEngine::startup()
         return false;
     }
 
+    // The GPU device needs the window (Vulkan surface) and the ImGui context. Created on the main thread; from here on
+    // only the graphics thread records frames (the graphics thread is parked until the first sync).
+    {
+        m_gpu_device = std::make_unique<Graphics::GpuDevice>();
+
+        Graphics::GpuDeviceDesc device_desc;
+        device_desc.window = m_window->get_native_handle();
+        device_desc.vsync = m_vsync_enabled;
+        m_gpu_device->init(device_desc);
+        m_gpu_device->set_shared_samplers(Graphics::create_shared_samplers(*gfx::RHI::get()));
+
+        ASSERT(!get_global_context()->m_gpu_device);
+        get_global_context()->m_gpu_device = m_gpu_device.get();
+    }
+
+    m_renderer = SharedPtr(new Graphics::Renderer());
+    // ported in M1 (T3.9): Renderer::init takes the GpuDevice instead of the D3D11 render interface, and creates the
+    // window-sized targets (what init_for_window did through the D3D swapchain).
+    m_renderer->init(*m_gpu_device, m_engine_cfg, m_game_cfg, m_command_line);
     m_renderer->init_for_window(m_window->get_native_handle());
     Graphics::init();
 
-    m_viewport_width = m_renderer->get_drawable_width();
-    m_viewport_height = m_renderer->get_drawable_height();
+    m_viewport_width = m_gpu_device->get_swapchain_width();
+    m_viewport_height = m_gpu_device->get_swapchain_height();
     m_viewport_pos = { 0.0f, 0.0f };
 
     TextureHandle::init_default();
@@ -298,11 +291,6 @@ bool GameEngine::startup()
     LOG_INFO(System, "Finished initialising worlds.");
 
     {
-        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-
-        ImGui::GetIO().FontDefault = nullptr;
-        ImGui::GetIO().Fonts->AddFontFromFileTTF("Resources/Fonts/Roboto-Regular.ttf", 16.0f);
-
         // Set colors
         {
             ImVec4* colors = ImGui::GetStyle().Colors;
@@ -363,10 +351,9 @@ bool GameEngine::startup()
             colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.35f);
         }
 
-        ImGui_ImplSDL2_InitForD3D(m_window->get_native_handle());
-
-        // #TODO: Build ImGui on top of the RI abstraction instead
-        get_ri()->init_imgui();
+        // The renderer side of ImGui (gfx::ImGuiRenderer) lives in GpuDevice and is already initialised; its draw call
+        // is ported in M2 (T3.11), see GraphicsThread::render.
+        ImGui_ImplSDL2_InitForVulkan(m_window->get_native_handle());
     }
 
 #pragma region Box2D
@@ -380,14 +367,6 @@ bool GameEngine::startup()
 
     m_box2d_world->SetContactFilter(m_box2d_contact_filter.get());
     m_box2d_world->SetContactListener(this);
-
-#if FEATURE_D2D
-    m_box2d_debug_renderer.SetFlags(b2Draw::e_shapeBit);
-    m_box2d_debug_renderer.AppendFlags(b2Draw::e_centerOfMassBit);
-    m_box2d_debug_renderer.AppendFlags(b2Draw::e_jointBit);
-    m_box2d_debug_renderer.AppendFlags(b2Draw::e_pairBit);
-    m_box2d_world->SetDebugDraw(&m_box2d_debug_renderer);
-#endif
 #pragma endregion
 
     // User defined functions for start of the game
@@ -422,11 +401,9 @@ bool GameEngine::startup()
         camera->set_view(float4x4::translation({ 0.0f, 1.5f, -25.0f }));
     }
 
-    // Initialize our performance tracking (per-frame GPU timing queries)
-    Perf::initialize(m_renderer->get_raw_device());
-
     // Wait until graphics stage is initialized
     m_graphics_thread.wait_for_stage(GraphicsThread::Stage::Running);
+    Perf::initialize();
     m_signal_graphics_to_main.release();
 
     m_is_running = true;
@@ -439,12 +416,12 @@ bool GameEngine::startup()
 void GameEngine::update(f64 dt)
 {
     // Wait here, not on the graphics thread: this thread samples input right below and only syncs with the graphics
-    // thread at the end of update(). Waiting before PollInput means input is read once the swapchain has room for the
-    // frame it will produce. One update() = one sync = one Present, so this is one wait per Present. The object starts
-    // signalled (count = max latency), so the first frame does not block.
-    if (m_renderer.is_valid())
+    // thread at the end of update(). Waiting before PollInput means input is read once the frame slot it will produce
+    // for is free (the CPU is at most g_maxFramesInFlight frames ahead of the GPU). One update() = one sync = one
+    // present, so this is one wait per present. The first frames do not block.
+    if (m_gpu_device)
     {
-        m_renderer->wait_for_frame_latency();
+        m_gpu_device->wait_for_frame_slot();
     }
 
     {
@@ -530,12 +507,6 @@ void GameEngine::update(f64 dt)
             m_metrics_overlay->update_timer(MetricsOverlay::Timer::GameUpdateCPU, static_cast<f32>(t.get_time_in_ms()));
         }
 
-        // Run 2D rendering on the app thread, merely populates the 2D drawing data
-        if (m_engine_cfg.use_d2d && !m_recreate_swapchain_requested)
-        {
-            render_d2d();
-        }
-
         // Recreating the game viewport texture needs to happen before running IMGUI and the actual rendering
         {
             JONO_EVENT("DebugUI");
@@ -546,8 +517,7 @@ void GameEngine::update(f64 dt)
                 m_ui_target_generation = m_renderer->get_target_generation();
             }
 
-            ImGui_ImplDX11_NewFrame();
-            ImGui_ImplSDL2_NewFrame(nullptr);
+            ImGui_ImplSDL2_NewFrame();
 
             ImGui::NewFrame();
 
@@ -609,17 +579,15 @@ void GameEngine::shutdown()
     ResourceLoader::instance()->unload_all();
     ResourceLoader::shutdown();
 
-    ImGui_ImplDX11_Shutdown();
     ImGui_ImplSDL2_Shutdown();
 
-    ImGui::DestroyContext();
-
     m_scene_manager.reset();
+    m_world.reset();
+    m_render_world.reset();
 
-    m_window.reset();
-    SDL_Quit();
-
-    // Teardown graphics resources and windows procedures
+    // Teardown graphics resources. The device goes last among them (everything above hands handles to it), and the
+    // window and ImGui context outlive it: the swapchain surface belongs to the window, and gfx::ImGuiRenderer is
+    // destroyed inside GpuDevice::deinit.
     {
         m_default_font.reset();
 
@@ -627,8 +595,14 @@ void GameEngine::shutdown()
         m_renderer->deinit();
         m_renderer = nullptr;
 
-        m_graphics_device->shutdown();
-        m_graphics_device = nullptr;
+        m_gpu_device->deinit();
+        get_global_context()->m_gpu_device = nullptr;
+        m_gpu_device = nullptr;
+
+        ImGui::DestroyContext();
+
+        m_window.reset();
+        SDL_Quit();
 
         ::CoUninitialize();
     }
@@ -1176,17 +1150,16 @@ ImTextureID GameEngine::get_viewport_texture_id(ImVec2& out_max_uv) const
     out_max_uv.y = static_cast<f32>(m_viewport_height) / static_cast<f32>(drawable_h);
     // The pointer the graphics thread published after its last resize. Never look the handle up here: the graphics thread
     // may be recreating the targets right now.
-    return static_cast<ImTextureID>(m_renderer->get_published_output_srv());
+    return static_cast<ImTextureID>(m_renderer->get_published_output_tex_id());
 }
 
-ImTextureID GameEngine::get_imgui_texture_id(GraphicsResourceHandle srv) const
+ImTextureID GameEngine::get_imgui_texture_id(gfx::ImageHandle const& image) const
 {
-    RenderInterface* ri = get_ri();
-    if (!ri || !srv.is_valid())
+    if (!image || !m_gpu_device)
     {
         return nullptr;
     }
-    return ri->get_raw_srv(srv);
+    return static_cast<ImTextureID>(m_gpu_device->imgui().register_texture(image));
 }
 
 void GameEngine::reload_all_shaders()
@@ -1215,17 +1188,6 @@ int GameEngine::run(HINSTANCE h_instance, Cli::CommandLine const& cmd_line, int 
     // notify user if heap is corrupt
     HeapSetInformation(nullptr, HeapEnableTerminationOnCorruption, nullptr, 0);
 
-    // Enable run-time memory leak check for debug builds.
-    typedef HRESULT(__stdcall * f_ptr)(IID const&, void**);
-    HMODULE dxgidebug = LoadLibraryEx(L"dxgidebug.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    IDXGIDebug* p_dxgi_debug = nullptr;
-    if (dxgidebug)
-    {
-        f_ptr const dxgi_get_debug_interface = reinterpret_cast<f_ptr>(GetProcAddress(dxgidebug, "DXGIGetDebugInterface"));
-        assert(dxgi_get_debug_interface);
-
-        dxgi_get_debug_interface(__uuidof(IDXGIDebug), reinterpret_cast<void**>(&p_dxgi_debug));
-    }
 #endif
 
     int result = 0;
@@ -1233,73 +1195,7 @@ int GameEngine::run(HINSTANCE h_instance, Cli::CommandLine const& cmd_line, int 
     EngineLoop loop = EngineLoop(game->get_type()->m_path);
     result = loop.run(cmd_line);
 
-#if defined(DEBUG) | defined(_DEBUG)
-    if (p_dxgi_debug)
-    {
-        p_dxgi_debug->ReportLiveObjects(DXGI_DEBUG_ALL, DXGI_DEBUG_RLO_DETAIL);
-    }
-    Helpers::safe_release(p_dxgi_debug);
-#endif
     return result;
-}
-
-void GameEngine::render_d2d()
-{
-#if FEATURE_2D
-    // #TODO: Revisit thread safety here. Remove engine->m_default_font
-
-    GameEngine* engine = this;
-    Graphics::Renderer* renderer = engine->m_renderer.get();
-
-    // Plan to modernize the 2D and deprecate Direct2D
-    // 1. Collect all the draw commands in buffers and capture the required data
-    // 2. during end_paint 'flush' draw commands and create required vertex buffers
-    // 3. Execute each draw command binding the right buffers and views
-    if (!m_d2d_render_context.is_valid())
-    {
-        m_d2d_render_context = SharedPtr(new Graphics::D2DRenderContext());
-    }
-
-    Graphics::D2DRenderContext& context = *m_d2d_render_context;
-    context.begin_paint(renderer, renderer->get_raw_d2d_factory(), renderer->get_2d_draw_ctx(), renderer->get_2d_color_brush(), engine->m_default_font.get());
-
-    // make sure the view matrix is taken in account
-    context.set_world_matrix(float4x4::identity());
-
-    {
-        if (engine->m_game)
-        {
-            MEMORY_TAG(MemoryCategory::Game);
-            engine->m_game->on_paint_2d(context);
-        }
-    }
-
-    // draw Box2D debug rendering
-    // http://www.iforce2d.net/b2dtut/debug-draw
-    if (m_debug_physics_rendering)
-    {
-        // dimming rect in screenspace
-        context.set_world_matrix(float4x4::identity());
-        float4x4 mat_view = context.get_view_matrix();
-        context.set_view_matrix(float4x4::identity());
-        context.set_color(MK_COLOR(0, 0, 0, 127));
-        context.fill_rect(0, 0, static_cast<int>(get_window_size().x), static_cast<int>(get_window_size().y));
-        context.set_view_matrix(mat_view);
-
-        engine->m_box2d_debug_renderer.set_draw_ctx(&context);
-        engine->m_box2d_world->DebugDraw();
-        engine->m_box2d_debug_renderer.set_draw_ctx(nullptr);
-    }
-
-    bool result = context.end_paint();
-
-    // if drawing failed, terminate the game
-    if (!result)
-    {
-        FAILMSG("Something went wrong drawing D2D elements. Crashing the game...");
-        engine->m_is_running = false;
-    }
-#endif
 }
 
 #ifdef ENGINE_DLL
@@ -1333,5 +1229,6 @@ BOOL WINAPI DllMain(
 
 IDWriteFactory* GameEngine::get_dwrite_factory() const
 {
-    return m_renderer->get_raw_dwrite_factory();
+    // ported in M3 (2D text): DirectWrite factory was owned by the D3D11 renderer
+    return nullptr;
 }

@@ -3,7 +3,7 @@
 ## General
 - [x] : Integrate Direct3D 11 and use it instead of D2D
 - [x] : Integrate EnkiTS task system for scheduling 
-- [x] : Integrate RTTR system
+- [x] : Integrate RTTR system (later removed; reflection now lives in `Source/core/Types/TypeManager.h`)
 - [ ] : Logging system that uses categories and severity levels to allow filtering
 - [ ] : Logging to file (preferably a rotated file)
 

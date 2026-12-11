@@ -1,19 +1,50 @@
 #pragma once
 #include "graphics/ShaderTypes.h"
-#include "graphics/ConstantBuffer.h"
-#include "graphics/Graphics.h"
 #include "graphics/Shader.h"
+#include "Graphics/FrameResources.h"
+#include "Graphics/PipelineCache.h"
 #include "Graphics/VertexLayout.h"
 #include "core/TextureResource.h"
+#include "gfx/rhi.h"
+
+#include <atomic>
+#include <memory>
+#include <mutex>
 
 namespace Graphics
 {
-using ShaderRef = std::shared_ptr<class Shader>;
-
-class Shader;
-class Renderer;
+struct RenderContext;
 struct ViewParams;
 } // namespace Graphics
+
+class ENGINE_API PersistentUniformBuffer final
+{
+public:
+    PersistentUniformBuffer() = default;
+    ~PersistentUniformBuffer();
+
+    PersistentUniformBuffer(PersistentUniformBuffer const&) = delete;
+    PersistentUniformBuffer& operator=(PersistentUniformBuffer const&) = delete;
+    PersistentUniformBuffer(PersistentUniformBuffer&&) noexcept = default;
+    PersistentUniformBuffer& operator=(PersistentUniformBuffer&& rhs) noexcept;
+
+    void upload(void const* data, u64 size_bytes, std::string debug_name);
+    Graphics::ConstantAllocation as_allocation() const;
+    bool is_valid() const { return m_state != nullptr; }
+
+private:
+    void release();
+
+    struct State
+    {
+        std::mutex cs;
+        gfx::BufferHandle buffer;
+        u64 size = 0;
+        std::atomic<bool> is_ready{ false };
+        bool is_destroyed = false;
+    };
+    std::shared_ptr<State> m_state;
+};
 
 struct ParameterInfo
 {
@@ -25,18 +56,20 @@ struct IMaterialObject
 {
     virtual ~IMaterialObject() = default;
 
-    virtual void apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const = 0;
+    virtual void apply(Graphics::RenderContext& ctx, Graphics::PipelineKey& out_key, VertexLayoutFlags mesh_flags, Graphics::ViewParams const& params) const = 0;
 
     virtual u32 get_texture_count() const = 0;
     virtual u32 get_slot(Identifier64 const& slot_id) const = 0;
-    virtual void get_texture_views(std::vector<GraphicsResourceHandle>& views) const = 0;
-    virtual ConstantBufferRef const& get_cb() const = 0;
+    virtual void get_texture_images(std::vector<gfx::ImageHandle>& images) const = 0;
+    virtual Graphics::ConstantAllocation get_cb_allocation() const = 0;
     virtual std::vector<u8> const& get_param_data() const = 0;
     virtual bool is_double_sided() const = 0;
 
     virtual Graphics::ShaderRef const& get_vertex_shader() const = 0;
     virtual Graphics::ShaderRef const& get_pixel_shader() const = 0;
     virtual Graphics::ShaderRef const& get_debug_pixel_shader() const = 0;
+    virtual Graphics::ShaderRef const& get_depth_only_shader() const = 0; 
+
 
     virtual ParameterInfo const* find_parameter(Identifier64 const& id) const = 0;
 };
@@ -62,15 +95,14 @@ public:
 
     bool is_double_sided() const override { return m_double_sided; }
 
-    GraphicsResourceHandle get_input_layout() const;
-
     Graphics::ShaderRef const& get_vertex_shader() const override { return m_vertex_shader; }
     Graphics::ShaderRef const& get_pixel_shader() const override { return m_pixel_shader; }
     Graphics::ShaderRef const& get_debug_pixel_shader() const override { return m_debug_pixel_shader; }
+    Graphics::ShaderRef const& get_depth_only_shader() const override { return m_depth_only_vs; }
 
-    void get_texture_views(std::vector<GraphicsResourceHandle>& views) const override;
+    void get_texture_images(std::vector<gfx::ImageHandle>& images) const override;
 
-    ConstantBufferRef const& get_cb() const override { return m_material_cb; }
+    Graphics::ConstantAllocation get_cb_allocation() const override { return m_material_cb.as_allocation(); }
 
     u32 get_slot(Identifier64 const& slot_id) const override
     {
@@ -91,16 +123,17 @@ public:
     ParameterInfo const* find_parameter(Identifier64 const& id) const override;
 
     // #TODO: Move apply out of material and only query the material for data needed for rendering
-    void apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const override;
+    void apply(Graphics::RenderContext& ctx, Graphics::PipelineKey& out_key, VertexLayoutFlags mesh_flags, Graphics::ViewParams const& params) const override;
 
 private:
     bool m_double_sided = false;
 
-    ConstantBufferRef m_material_cb;
+    PersistentUniformBuffer m_material_cb;
 
     Graphics::ShaderRef m_vertex_shader;
     Graphics::ShaderRef m_pixel_shader;
     Graphics::ShaderRef m_debug_pixel_shader;
+    Graphics::ShaderRef m_depth_only_vs;
 
     std::vector<u8> m_param_data;
 
@@ -122,7 +155,7 @@ public:
 
     void bind(IMaterialObject const* obj);
 
-    void apply(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, Graphics::ViewParams const& params) const override;
+    void apply(Graphics::RenderContext& ctx, Graphics::PipelineKey& out_key, VertexLayoutFlags mesh_flags, Graphics::ViewParams const& params) const override;
 
     u32 get_slot(Identifier64 const& slot_id) const override;
 
@@ -134,13 +167,14 @@ public:
 
     void update();
 
-    void get_texture_views(std::vector<GraphicsResourceHandle>& views) const override;
+    void get_texture_images(std::vector<gfx::ImageHandle>& images) const override;
 
     Graphics::ShaderRef const& get_vertex_shader() const override { return get_material_obj()->get_vertex_shader(); }
     Graphics::ShaderRef const& get_pixel_shader() const override { return get_material_obj()->get_pixel_shader(); }
     Graphics::ShaderRef const& get_debug_pixel_shader() const override { return get_material_obj()->get_debug_pixel_shader(); }
+    Graphics::ShaderRef const& get_depth_only_shader() const override { return get_material_obj()->get_depth_only_shader(); }
 
-    ConstantBufferRef const& get_cb() const override;
+    Graphics::ConstantAllocation get_cb_allocation() const override;
 
     Material const* get_material() const;
 
@@ -176,5 +210,5 @@ private:
     std::vector<u8> m_material_data;
 
     std::vector<std::shared_ptr<TextureHandle>> m_textures;
-    ConstantBufferRef m_instance_cb;
+    PersistentUniformBuffer m_instance_cb;
 };

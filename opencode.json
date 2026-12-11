@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "llama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "llama.cpp (local)",
+      "options": {
+        "baseURL": "http://127.0.0.1:9931/v1"
+      },
+      "models": {
+        "unsloth/Laguna-S-2.1-GGUF": { "name": "Laguna S 2.1" },
+        "poolside/Laguna-XS-2.1-GGUF": { "name": "Laguna XS 2.1" },
+        "ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF": { "name": "DeepSeek V4.1 Flash" },
+        "mradermacher/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic-GGUF": { "name": "DeepSeek V4 Pro Qwen3.5 9B" },
+        "ggml-org/LFM2.5-24B-A2B-GGUF:Q8_0": {
+          "name": "LFM2.5 24B A2B",
+          "limit": { "context": 16384, "output": 4096 }
+        },
+        "ggml-org/gemma-4-E4B-it-GGUF:Q8_0": {
+          "name": "Gemma 4 E4B",
+          "limit": { "context": 65536, "output": 8192 }
+        }
+      }
+    }
+  },
+  "model": "llama/ggml-org/gemma-4-E4B-it-GGUF:Q8_0",
+  "small_model": "llama/ggml-org/gemma-4-E4B-it-GGUF:Q8_0"
+}

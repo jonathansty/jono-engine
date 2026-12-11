@@ -120,7 +120,7 @@ AssetType classify_asset_type(std::filesystem::path const& path, bool is_directo
     {
         return AssetType::Font;
     }
-    if (ext == ".hlsl" || ext == ".hlsli")
+    if (ext == ".slang" || ext == ".hlsl" || ext == ".hlsli")
     {
         return AssetType::Shader;
     }

@@ -1,6 +1,6 @@
 #pragma once
 
-#ifdef _DEBUG
+#ifndef GFX_ENABLE_DEBUG_LABELS
 #define GFX_ENABLE_DEBUG_LABELS 1
 #endif
 
@@ -11,6 +11,7 @@
 #error "GFX_API not defined! Please define GFX_API to a supported value (e.g. #define GFX_API GFX_API_VULKAN)"
 #endif
 
+#include "gfx_prelude.h"
 #include "gfx_flags.h"
 #include "gfx_types.h"
 
@@ -327,6 +328,7 @@ struct SamplerDesc
 struct ClearValue
 {
     float color[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    uint32_t color_u32[4] = { 0, 0, 0, 0 };
     float depth = 1.0f;
     uint32_t stencil = 0;
 };
@@ -420,6 +422,10 @@ public:
 	// False while the pipeline couldn't be built (e.g. a shader failed to compile). The handle stays usable,
 	// so a shader reload can still fix it; until then command buffers skip its binds, draws and dispatches.
 	virtual bool is_valid() const = 0;
+
+	// One bit per set-0 binding index that the pipeline's push-descriptor layout contains (bit N = binding N).
+	// 0 for pipelines not built with PipelineDesc::use_push_descriptors. Binding indices must be < 64.
+	virtual uint64_t get_push_descriptor_binding_mask() const = 0;
 };
 
 class IRHIImage
@@ -550,6 +556,7 @@ public:
 
 	virtual void push_debug_label(std::string_view label_name) = 0;
 	virtual void pop_debug_label() = 0;
+	virtual void insert_debug_label(std::string_view label_name) = 0;
 
 };
 

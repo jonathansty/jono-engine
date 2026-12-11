@@ -6,15 +6,15 @@
 
 #include "SmartPtr.h"
 #include "EngineCfg.h"
-#include "2DRenderContext.h"
 
 struct RenderFrame;
 
 namespace Graphics
 {
 class Renderer;
+class GpuDevice;
+struct RenderContext;
 class RendererDebugTool;
-class D2DRenderContext;
 class Shader;
 } // namespace Graphics
 
@@ -29,7 +29,7 @@ public:
 
     enum class Stage
     {
-        Initialization, // During this stage all D3D objects are being setup
+        Initialization, // Before the first frame. The GpuDevice is created by the main thread (GameEngine::startup)
         Running, // During this stage we are processing frames and running the game
         Cleanup, // During this stage we are doing cleanup
         Terminated
@@ -46,10 +46,9 @@ private:
     void do_cleanup();
     void do_frame();
 
-    void present(RenderContext& ctx, RenderFrame const& frame);
-    void render(RenderContext& ctx, RenderFrame& frame);
-
-    void render_d2d(RenderContext& ctx);
+    // present() is GpuDevice::end_frame (submit + present); render() records the frame's passes into ctx.cmd.
+    void present(Graphics::GpuDevice& device, RenderFrame const& frame);
+    void render(Graphics::RenderContext& ctx, RenderFrame& frame);
 
     // Number of frames the main thread can build ahead of the graphics thread. The main/graphics handshake
     // (m_signal_main_to_graphics / m_signal_graphics_to_main) is a pair of binary semaphores, so it only supports 1:
@@ -79,32 +78,6 @@ private:
     static bool clone_imgui_draw_data(ImDrawData& dst);
     static void release_imgui_draw_data(ImDrawData& data);
 
-    struct FrameData
-    {
-        struct Render2DData
-        {
-#if FEATURE_D2D
-            std::vector<Graphics::DrawCmd> draw_commands;
-#endif
-            u32 total_vertices = 0;
-            u32 total_indices = 0;
-
-            u32 current_vertices = 0;
-            u32 current_indices = 0;
-
-            GraphicsResourceHandle vertex_buffer;
-            GraphicsResourceHandle index_buffer;
-            ComPtr<ID3D11InputLayout> input_layout;
-
-            ConstantBufferRef global_cb;
-
-            float4x4 projection_matrix;
-        };
-        Render2DData render_2d_data;
-    };
-
-    FrameData m_frame_data;
-
     std::array<FrameSlot, c_frames_in_flight> m_frame_slots;
     u64 m_frame_index = 0;
 
@@ -115,8 +88,4 @@ private:
     std::condition_variable m_stage_changed_cv;
 
     Stage m_stage = Stage::Initialization;
-
-    ConstantBufferRef m_global_cb;
-    std::shared_ptr<Graphics::Shader> m_vertex_shader;
-    std::shared_ptr<Graphics::Shader> m_pixel_shader;
 };

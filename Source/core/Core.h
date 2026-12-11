@@ -12,7 +12,6 @@
 #endif // _WIN64
 
 // Feature Defines used to control compile time behaviour
-// #define FEATURE_D2D    true    // Flag to control if D2D can be used or not
 // #define FEATURE_XAUDIO true    // Flag to control if XAudio can be used or not
 
 #include <stdint.h>

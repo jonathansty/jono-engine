@@ -1,9 +1,10 @@
 #pragma once
 #include "singleton.h"
 
-// #TODO: Make common render context interface to avoid having to do this
-struct Dx11RenderContext;
-using RenderContext = Dx11RenderContext;
+namespace Graphics
+{
+struct RenderContext;
+}
 
 struct ENGINE_API IOverlay
 {
@@ -15,7 +16,7 @@ struct ENGINE_API IOverlay
     // Render function called when rendering the ImGui viewport
     virtual void render_viewport() {}
 
-    virtual void render_3d(RenderContext& ctx) {}
+    virtual void render_3d(Graphics::RenderContext& ctx) {}
 };
 
 class ENGINE_API DebugOverlay : public IOverlay
@@ -46,7 +47,7 @@ public:
 
     void render_overlay() override;
     void render_viewport() override;
-    void render_3d(RenderContext& ctx) override;
+    void render_3d(Graphics::RenderContext& ctx) override;
 
     void register_overlay(DebugOverlay* overlay);
     void unregister_overlay(DebugOverlay* overlay);

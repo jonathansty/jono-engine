@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Engine/AbstractGame.h"
+#include "Engine/Bitmap.h"
+#include "Engine/graphics/ShaderTypes.h"
 
 struct NavGridCell
 {
@@ -153,8 +155,6 @@ public:
     void on_startup() override;
 
     void on_shutdown() override;
-
-    void on_paint_2d(Graphics::D2DRenderContext& ctx) override;
 
     void on_update(f64 delta_time) override;
 

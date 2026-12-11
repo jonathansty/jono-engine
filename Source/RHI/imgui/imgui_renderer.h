@@ -2,6 +2,8 @@
 
 #include "gfx/rhi.h"
 
+#include <mutex>
+
 struct ImDrawData;
 
 namespace gfx
@@ -32,9 +34,11 @@ public:
     // the previous frame that used the same frame_index before calling this.
     void render(ICommandBuffer& cb, ImDrawData const* draw_data, uint32_t frame_index);
 
-    // Makes an image usable in ImGui::Image(). The image must stay alive until deinitialize() and be in `layout`
-    // whenever the UI is drawn. The returned ImTextureID is the table index + 1; nullptr is never returned.
+    // Makes an image usable in ImGui::Image(). The image must stay alive until deinitialize() (or until
+    // unregister_texture() is called) and be in `layout` whenever the UI is drawn.
+    // The returned ImTextureID is the table index + 1; nullptr is never returned.
     void* register_texture(ImageHandle const& image, ImageLayout layout = ImageLayout::ShaderReadOnlyOptimal);
+    void unregister_texture(void* texture_id);
 
 private:
     void create_font_texture();
@@ -60,7 +64,9 @@ private:
         ImageLayout layout = ImageLayout::ShaderReadOnlyOptimal;
     };
     // ImTextureID is the index into this table plus one (nullptr is the invalid id).
+    std::mutex m_textures_mutex;
     std::vector<Texture> m_textures;
+    std::vector<uint32_t> m_free_texture_indices;
 };
 
 } // namespace gfx

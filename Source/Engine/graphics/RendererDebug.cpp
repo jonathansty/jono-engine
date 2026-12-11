@@ -35,23 +35,29 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
     }
     RenderFrame const& frame = *frame_ptr;
 
-    if (!m_batch)
+    RenderWorldCamera const* camera = frame.get_view_camera();
+    if (!camera)
     {
-        m_batch = std::make_shared<DirectX::PrimitiveBatch<DirectX::VertexPositionColor>>(ctx.m_context);
+        return;
     }
 
-    m_batch->Begin();
+    if (!m_batch)
+    {
+        m_batch = std::make_shared<Debug::LineBatch>();
+    }
+
+    m_batch->begin();
 
 #if 0
 	// Debug cube rendering test
 	{
-        auto box = DirectX::BoundingBox({ 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+        auto box = Debug::BoundingBox{ { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
         Debug::draw(m_batch.get(), box, { 1.0f, 1.0f, 1.0f, 1.0f });
 
-        box = DirectX::BoundingBox({ 10.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+        box = Debug::BoundingBox{ { 10.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
         Debug::draw(m_batch.get(), box, { 1.0f, 1.0f, 1.0f, 1.0f });
 
-        box = DirectX::BoundingBox({ 20.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+        box = Debug::BoundingBox{ { 20.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
         Debug::draw(m_batch.get(), box, { 1.0f, 1.0f, 1.0f, 1.0f });
     }
 #endif
@@ -121,12 +127,11 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
                 float3 center = ((max + min) / 2.0f).xyz;
                 float3 extents = ((max - min) / 2.0f).xyz;
 
-                Shaders::float4 xm_color = colors[i % colors.size()];
-                Shaders::float3 xm_center = float3(center.xyz);
-                Shaders::float3 xm_extents = extents;
+                float4 cascade_color = colors[i % colors.size()];
+                float3 const cascade_box_center = center;
 
-                auto box = DirectX::BoundingBox(xm_center, xm_extents);
-                Debug::draw(m_batch.get(), box, xm_color);
+                auto box = Debug::BoundingBox{ cascade_box_center, extents };
+                Debug::draw(m_batch.get(), box, cascade_color);
 
                 {
                     RenderWorldCamera const* camera = &frame.cameras[0];
@@ -143,8 +148,8 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
                     float4x4 inv_view = hlslpp::inverse(camera->get_view());
                     center = hlslpp::mul(float4(center, 1.0f), inv_view).xyz;
 
-                    DirectX::BoundingSphere sphere = DirectX::BoundingSphere(xm_center, 1.0f);
-                    Debug::draw(m_batch.get(), sphere, xm_color);
+                    Debug::BoundingSphere sphere{ cascade_box_center, 1.0f };
+                    Debug::draw(m_batch.get(), sphere, cascade_color);
                 }
             }
         }
@@ -165,13 +170,24 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
                 Debug::draw_ray(m_batch.get(), float4(center.xyz, 1.0f), light->get_view_direction(), true, c_basic_cascade);
 
                 float3 cascade_center = light->get_cascade(s_visualize_cascade).center;
-                auto box = DirectX::BoundingBox(DirectX::XMFLOAT3{ cascade_center.x, cascade_center.y, cascade_center.z }, DirectX::XMFLOAT3{ 1.0f, 1.0f, 1.0f });
+                auto box = Debug::BoundingBox{ cascade_center, float3(1.0f, 1.0f, 1.0f) };
                 Debug::draw(m_batch.get(), box);
             }
         }
     }
 
-    m_batch->End();
+    m_batch->end();
+
+    float4x4 const view_proj = hlslpp::mul(camera->get_view(), camera->get_proj());
+    m_batch->flush(ctx, view_proj, m_renderer->get_hdr_target_formats(), true);
+}
+
+void RendererDebugTool::release(FrameResources& frame)
+{
+    if (m_batch)
+    {
+        m_batch->release(frame);
+    }
 }
 
 void RendererDebugTool::render_shader_tool()
@@ -187,7 +203,7 @@ void RendererDebugTool::render_shader_tool()
             ImGui::TableSetupColumn("Button");
             ImGui::TableHeadersRow();
 
-            auto shaders = ShaderCache::instance()->m_shaders;
+            auto shaders = ShaderCache::instance()->snapshot();
             for (auto const& it : shaders)
             {
                 ImGui::TableNextRow();

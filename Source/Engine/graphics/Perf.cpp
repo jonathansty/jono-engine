@@ -1,6 +1,6 @@
 #include "engine.pch.h"
 #include "Perf.h"
-#include <algorithm>
+#include "RenderContext.h"
 #include <chrono>
 
 namespace Perf
@@ -36,175 +36,159 @@ void precise_sleep(f64 seconds)
         ;
 }
 
-// Queries and CPU timings for one frame. The frame number picks the slot (frame % c_frames_in_flight), so a slot is
-// reused c_frames_in_flight frames after it was written.
-struct FrameQueries
+// CPU + GPU timing for one frame. The frame number picks the slot (frame % c_frames_in_flight).
+struct FrameSlot
 {
-    ComPtr<ID3D11Query> disjoint;
-    ComPtr<ID3D11Query> begin;
-    ComPtr<ID3D11Query> end;
-
     PrecisionTimer cpu_timer;
     f64 cpu_ms = 0.0;
-
     s64 frame = 0;
-    bool pending = false; // Submitted to the GPU and not read back yet
+    gfx::TimestampPoolHandle timestamp_pool;
+    bool in_flight = false;
+    bool has_begin = false;
 };
 
-static FrameQueries s_frames[c_frames_in_flight];
+static FrameSlot s_frames[c_frames_in_flight];
 
 // Number of the frame being recorded (incremented in end_frame)
 static s64 s_frame = 0;
-static s64 s_dropped = 0;
+static s64 s_dropped_frames = 0;
+static f64 s_timestamp_period_ns = 0.0;
+static bool s_gpu_timestamps_enabled = false;
 
-// Tracy GPU context. Created and used on the graphics thread (it issues queries on the immediate context).
-static TracyD3D11Ctx s_gpu_profiler_context = nullptr;
-
-static FrameQueries& get_slot(s64 frame)
+static FrameSlot& get_slot(s64 frame)
 {
     return s_frames[frame % c_frames_in_flight];
 }
 
-void initialize(ComPtr<ID3D11Device> const& device)
+void initialize()
 {
-    D3D11_QUERY_DESC disjoint_desc{};
-    disjoint_desc.Query = D3D11_QUERY_TIMESTAMP_DISJOINT;
+    s_dropped_frames = 0;
+    s_gpu_timestamps_enabled = false;
+    s_timestamp_period_ns = 0.0;
 
-    D3D11_QUERY_DESC timestamp_desc{};
-    timestamp_desc.Query = D3D11_QUERY_TIMESTAMP;
-
-    for (FrameQueries& slot : s_frames)
+    gfx::RHI* rhi = gfx::RHI::get();
+    if (!rhi)
     {
-        device->CreateQuery(&disjoint_desc, slot.disjoint.ReleaseAndGetAddressOf());
-        device->CreateQuery(&timestamp_desc, slot.begin.ReleaseAndGetAddressOf());
-        device->CreateQuery(&timestamp_desc, slot.end.ReleaseAndGetAddressOf());
-        slot.pending = false;
+        return;
     }
+
+    s_timestamp_period_ns = static_cast<f64>(rhi->get_timestamp_period_ns());
+    if (s_timestamp_period_ns <= 0.0)
+    {
+        return;
+    }
+
+    bool all_created = true;
+    for (u32 i = 0; i < c_frames_in_flight; ++i)
+    {
+        s_frames[i].timestamp_pool = rhi->create_timestamp_pool(2);
+        s_frames[i].in_flight = false;
+        s_frames[i].has_begin = false;
+        if (!s_frames[i].timestamp_pool)
+        {
+            all_created = false;
+        }
+    }
+
+    if (!all_created)
+    {
+        shutdown();
+        return;
+    }
+
+    s_gpu_timestamps_enabled = true;
 }
 
 void shutdown()
 {
-    for (FrameQueries& slot : s_frames)
+    s_gpu_timestamps_enabled = false;
+    if (gfx::RHI* rhi = gfx::RHI::get())
     {
-        slot.disjoint.Reset();
-        slot.begin.Reset();
-        slot.end.Reset();
-        slot.pending = false;
+        rhi->wait_idle();
     }
-
-#ifdef TRACY_ENABLE
-    // The graphics thread has been joined, so nothing else touches the immediate context while Tracy drains its queries
-    if (s_gpu_profiler_context)
+    for (u32 i = 0; i < c_frames_in_flight; ++i)
     {
-        TracyD3D11Destroy(s_gpu_profiler_context);
-        s_gpu_profiler_context = nullptr;
+        s_frames[i].timestamp_pool.reset();
+        s_frames[i].in_flight = false;
+        s_frames[i].has_begin = false;
     }
-#endif
 }
 
-TracyD3D11Ctx get_gpu_profiler_context()
+void begin_frame(Graphics::RenderContext& ctx)
 {
-    return s_gpu_profiler_context;
-}
-
-void begin_frame(RenderContext& ctx)
-{
-#ifdef TRACY_ENABLE
-    if (!s_gpu_profiler_context)
+    FrameSlot& slot = get_slot(s_frame);
+    if (slot.in_flight)
     {
-        ComPtr<ID3D11Device> device;
-        ctx.m_context->GetDevice(device.GetAddressOf());
-        s_gpu_profiler_context = TracyD3D11Context(device.Get(), ctx.m_context);
-
-        constexpr char c_name[] = "D3D11 Immediate";
-        TracyD3D11ContextName(s_gpu_profiler_context, c_name, static_cast<u16>(sizeof(c_name) - 1));
-    }
-#endif
-
-    FrameQueries& slot = get_slot(s_frame);
-
-    // The GPU is more than c_frames_in_flight frames behind: give up on that frame instead of waiting for it.
-    // Begin/End on a query whose data was never read is valid in D3D11, the old result is simply discarded.
-    if (slot.pending)
-    {
-        slot.pending = false;
-        ++s_dropped;
+        ++s_dropped_frames;
+        slot.in_flight = false;
     }
 
     slot.frame = s_frame;
+    slot.has_begin = false;
     slot.cpu_timer.reset();
     slot.cpu_timer.start();
 
-    // #TODO: Remove raw D3D11 usage for queries
-    ctx.m_context->Begin(slot.disjoint.Get());
-    ctx.m_context->End(slot.begin.Get());
+    if (s_gpu_timestamps_enabled && slot.timestamp_pool)
+    {
+        ctx.cmd.reset_timestamps(slot.timestamp_pool, 0, 2);
+        ctx.cmd.write_timestamp(slot.timestamp_pool, 0, gfx::PipelineStageBits::TopOfPipe);
+        slot.has_begin = true;
+    }
 }
 
-void end_frame(RenderContext& ctx)
+void end_frame(Graphics::RenderContext& ctx)
 {
-    FrameQueries& slot = get_slot(s_frame);
-
-    // #TODO: Remove raw D3D11 usage for queries
-    ctx.m_context->End(slot.end.Get());
-    ctx.m_context->End(slot.disjoint.Get());
+    FrameSlot& slot = get_slot(s_frame);
+    if (s_gpu_timestamps_enabled && slot.has_begin && slot.timestamp_pool)
+    {
+        ctx.cmd.write_timestamp(slot.timestamp_pool, 1, gfx::PipelineStageBits::BottomOfPipe);
+        slot.in_flight = true;
+    }
+    slot.has_begin = false;
 
     slot.cpu_timer.stop();
     slot.cpu_ms = slot.cpu_timer.get_delta_time() * 1000.0;
-    slot.pending = true;
 
     ++s_frame;
-
-#ifdef TRACY_ENABLE
-    // Non-blocking: Tracy polls its own disjoint query with D3D11_ASYNC_GETDATA_DONOTFLUSH and returns if it is not ready
-    if (s_gpu_profiler_context)
-    {
-        TracyD3D11Collect(s_gpu_profiler_context);
-    }
-#endif
 }
 
-bool collect_frame_timing(ID3D11DeviceContext* ctx, FrameTiming& timing)
+bool collect_frame_timing(FrameTiming& timing)
 {
-    bool found = false;
-
-    // Oldest submitted frame first. The GPU finishes frames in order, so the first one that is not ready ends the loop.
-    s64 const first = std::max<s64>(0, s_frame - static_cast<s64>(c_frames_in_flight));
-    for (s64 frame = first; frame < s_frame; ++frame)
+    if (!s_gpu_timestamps_enabled)
     {
-        FrameQueries& slot = get_slot(frame);
-        if (!slot.pending || slot.frame != frame)
+        return false;
+    }
+
+    gfx::RHI* rhi = gfx::RHI::get();
+    if (!rhi)
+    {
+        return false;
+    }
+
+    bool found = false;
+    for (u32 i = 0; i < c_frames_in_flight; ++i)
+    {
+        FrameSlot& slot = s_frames[i];
+        if (!slot.in_flight || !slot.timestamp_pool)
         {
             continue;
         }
 
-        // DONOTFLUSH: never force a command buffer flush just to poll. Present already flushed these frames.
-        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint{};
-        if (ctx->GetData(slot.disjoint.Get(), &disjoint, sizeof(disjoint), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK)
+        uint64_t results[2]{};
+        if (rhi->get_timestamp_results(slot.timestamp_pool, 0, 2, results))
         {
-            break;
+            uint64_t const delta = (results[1] >= results[0]) ? (results[1] - results[0]) : 0;
+            f64 const gpu_ms = (static_cast<f64>(delta) * s_timestamp_period_ns) * 1e-6;
+            slot.in_flight = false;
+
+            if (!found || slot.frame > timing.frame)
+            {
+                timing.frame = slot.frame;
+                timing.gpu_ms = gpu_ms;
+                timing.cpu_ms = slot.cpu_ms;
+                found = true;
+            }
         }
-
-        // The timestamps were issued before the disjoint query ended, so they are done too.
-        u64 begin = 0;
-        u64 end = 0;
-        if (ctx->GetData(slot.begin.Get(), &begin, sizeof(begin), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
-            ctx->GetData(slot.end.Get(), &end, sizeof(end), D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK)
-        {
-            break;
-        }
-
-        slot.pending = false;
-
-        // Disjoint means the GPU clock changed (e.g. power state) during the frame, so the timestamps can't be compared
-        if (disjoint.Disjoint || disjoint.Frequency == 0 || end < begin)
-        {
-            continue;
-        }
-
-        timing.frame = frame;
-        timing.gpu_ms = static_cast<f64>(end - begin) / static_cast<f64>(disjoint.Frequency) * 1000.0;
-        timing.cpu_ms = slot.cpu_ms;
-        found = true;
     }
 
     return found;
@@ -217,21 +201,24 @@ s64 get_frame_count()
 
 s64 get_dropped_frame_count()
 {
-    return s_dropped;
+    return s_dropped_frames;
 }
 
-ScopedGPUEvent::ScopedGPUEvent(RenderContext* ctx, std::string_view name)
+ScopedGPUEvent::ScopedGPUEvent(Graphics::RenderContext* ctx, std::string_view name)
   : m_name(name)
   , m_ctx(ctx)
 {
-    m_ctx->begin_debug_event(name.data());
+    if (m_ctx)
+    {
+        m_ctx->cmd.push_debug_label(m_name);
+    }
 }
 
 ScopedGPUEvent::~ScopedGPUEvent()
 {
     if (m_ctx)
     {
-        m_ctx->end_debug_event();
+        m_ctx->cmd.pop_debug_label();
     }
 }
 

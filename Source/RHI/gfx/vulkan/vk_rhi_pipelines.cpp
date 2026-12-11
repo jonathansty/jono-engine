@@ -319,10 +319,17 @@ void VulkanPipelineRHI::create_layouts(PipelineDesc const& create_info)
 
     // Push descriptor pipelines take their set 0 layout from the shaders instead of bind_groups.
     static const std::vector<PipelineBindGroup> no_bind_groups;
+    m_push_binding_mask = 0;
     if (create_info.use_push_descriptors)
     {
         bindings = reflect_push_bindings(create_info);
         flags.assign(bindings.size(), vk::DescriptorBindingFlags{});
+
+        for (vk::DescriptorSetLayoutBinding const& binding : bindings)
+        {
+            assert(binding.binding < 64 && "push descriptor binding index must fit in the 64-bit mask");
+            m_push_binding_mask |= uint64_t(1) << binding.binding;
+        }
     }
     for (auto const& bind_group : create_info.use_push_descriptors ? no_bind_groups : create_info.bind_groups)
     {
@@ -414,8 +421,8 @@ vk::Pipeline VulkanGraphicsPipelineRHI::build_pipeline(PipelineDesc const& creat
     };
 
     auto vs_module = load_shadermodule(create_info.vs_shader);
-    auto ps_module = load_shadermodule(create_info.ps_shader);
-    if (!vs_module || !ps_module)
+    vk::ShaderModule ps_module = create_info.ps_shader.is_valid() ? load_shadermodule(create_info.ps_shader) : nullptr;
+    if (!vs_module || (create_info.ps_shader.is_valid() && !ps_module))
     {
         // Destroying a null module is allowed, so no need to check which one failed.
         device.destroyShaderModule(vs_module);
@@ -429,7 +436,7 @@ vk::Pipeline VulkanGraphicsPipelineRHI::build_pipeline(PipelineDesc const& creat
     Stopwatch setup_timer;
 
     Log::info(LogCategory::RHI, "Shader pipeline shaders loaded.");
-    Log::info(LogCategory::RHI, "\tPS: {}", ShaderCache::get().describe(create_info.ps_shader));
+    Log::info(LogCategory::RHI, "\tPS: {}", create_info.ps_shader.is_valid() ? ShaderCache::get().describe(create_info.ps_shader) : "none");
     Log::info(LogCategory::RHI, "\tVS: {}", ShaderCache::get().describe(create_info.vs_shader));
 
     // Default layout is gfx::Vertex in binding 0; a pipeline can pass its own in vertex_layout / vertex_bindings.
@@ -497,12 +504,15 @@ vk::Pipeline VulkanGraphicsPipelineRHI::build_pipeline(PipelineDesc const& creat
             .module = vs_module,
             .pName = "main"
         },
-        {
+    };
+    if (ps_module)
+    {
+        shader_stages.push_back({
             .stage = vk::ShaderStageFlagBits::eFragment,
             .module = ps_module,
             .pName = "main"
-        },
-    };
+        });
+    }
 
     vk::PipelineViewportStateCreateInfo viewport_state_ci{
         .viewportCount = 1,
@@ -562,12 +572,13 @@ vk::Pipeline VulkanGraphicsPipelineRHI::build_pipeline(PipelineDesc const& creat
         case BlendPreset::Opaque:
             break;
         case BlendPreset::Alpha:
-            // colour = src * src_alpha + dst * (1 - src_alpha); alpha = src_alpha + dst_alpha * (1 - src_alpha)
+            // colour = src * src_alpha + dst * (1 - src_alpha); alpha = src_alpha * 1 + dst_alpha * 0 (ONE / ZERO).
+            // Matches the D3D11 AlphaBlend state: the destination alpha is overwritten, not blended.
             blend.blendEnable = VK_TRUE;
             blend.srcColorBlendFactor = vk::BlendFactor::eSrcAlpha;
             blend.dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha;
             blend.srcAlphaBlendFactor = vk::BlendFactor::eOne;
-            blend.dstAlphaBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha;
+            blend.dstAlphaBlendFactor = vk::BlendFactor::eZero;
             break;
         case BlendPreset::Additive:
             blend.blendEnable = VK_TRUE;

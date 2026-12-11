@@ -1,147 +1,145 @@
 #include "engine.pch.h"
 #include "StructuredBuffer.h"
 
-#include "Graphics.h"
+#include "Graphics/FrameResources.h"
+#include "Graphics/GpuDevice.h"
+#include "core/GlobalContext.h"
+#include "core/Logging.h"
 
-std::unique_ptr<GPUByteBuffer> GPUByteBuffer::create(RenderInterface* device, size_t buffer_size_bytes, bool cpu_write, BufferUsage buffer_usage)
+#include <algorithm>
+#include <cstring>
+#include <vector>
+
+namespace
 {
-    // #TODO: Expose bind flags as an API to create srv or uav
-    u32 bind_flags = D3D11_BIND_SHADER_RESOURCE;
-    if (!cpu_write)
+
+// Creates a storage buffer of `size` bytes. Returns nullptr if the RHI could not create it.
+gfx::BufferHandle create_storage_buffer(u64 size, bool cpu_write, void const* initial_data, std::string_view debug_name)
+{
+    gfx::BufferDesc desc{
+        .debug_name = debug_name,
+        .size = std::max<u64>(size, 1),
+        .usage_flags = gfx::BufferUsageBits::StorageBuffer | gfx::BufferUsageBits::TransferDst,
+        .allocation_flags = cpu_write ? gfx::BufferAllocationBits::HostAccessSequentialWrite | gfx::BufferAllocationBits::CreateMapped
+                                      : gfx::BufferAllocationBits::None,
+    };
+
+    gfx::BufferHandle buffer = gfx::RHI::get()->create_buffer(desc);
+    if (!buffer)
     {
-        bind_flags |= D3D11_BIND_UNORDERED_ACCESS;
+        LOG_ERROR(Graphics, "Failed to create a storage buffer '{}' ({} bytes)", debug_name, size);
+        return nullptr;
     }
 
-    D3D11_USAGE usage = D3D11_USAGE_DEFAULT;
-    switch (buffer_usage)
+    if (initial_data)
     {
-        case BufferUsage::Dynamic:
-            usage = D3D11_USAGE_DYNAMIC;
-            break;
-        case BufferUsage::Staging:
-            usage = D3D11_USAGE_STAGING;
-            break;
-        case BufferUsage::Immutable:
-            usage = D3D11_USAGE_IMMUTABLE;
-            break;
+        if (cpu_write)
+        {
+            // Host-visible: copy straight into the mapped memory.
+            std::memcpy(gfx::RHI::get()->get_mapped_ptr(buffer), initial_data, size);
+            gfx::RHI::get()->flush_mapped_memory(buffer, 0, size);
+        }
+        else
+        {
+            // Device-local: the closure owns a copy and uploads it on the graphics thread at the start of the next frame.
+            std::vector<u8> copy(size);
+            std::memcpy(copy.data(), initial_data, size);
+            Graphics::GpuDevice* device = get_gpu_device();
+            ASSERT(device);
+            device->frame().enqueue_upload([buffer, copy = std::move(copy)](Graphics::UploadContext& upload) {
+                upload.upload_buffer(buffer, 0, copy.data(), copy.size());
+            });
+        }
     }
 
-    u32 write_flags = 0;
-    if (cpu_write)
-    {
-        write_flags |= D3D11_CPU_ACCESS_WRITE;
-    }
+    return buffer;
+}
 
-    CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(static_cast<UINT>(buffer_size_bytes), bind_flags, usage, write_flags, 0);
+// Hands the handle to FrameResources so the GPU finishes using it before it is destroyed.
+void release_buffer(gfx::BufferHandle& buffer)
+{
+    if (!buffer)
+    {
+        return;
+    }
+    if (Graphics::GpuDevice* device = get_gpu_device())
+    {
+        device->frame().defer_release(std::move(buffer));
+    }
+    buffer = nullptr;
+}
+
+} // namespace
+
+// GPUByteBuffer
+
+std::unique_ptr<GPUByteBuffer> GPUByteBuffer::create(size_t buffer_size_bytes, bool cpu_write, void const* initial_data, std::string_view debug_name)
+{
+    gfx::BufferHandle buffer = create_storage_buffer(buffer_size_bytes, cpu_write, initial_data, debug_name);
+    if (!buffer)
+    {
+        return nullptr;
+    }
 
     std::unique_ptr<GPUByteBuffer> result = std::make_unique<GPUByteBuffer>();
-    result->m_buffer = device->create_buffer(desc, nullptr);
-
-    if (bind_flags & D3D11_BIND_SHADER_RESOURCE)
-    {
-        CD3D11_SHADER_RESOURCE_VIEW_DESC srv_desc = {};
-        srv_desc.Format = DXGI_FORMAT_R32_UINT;
-        srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-        srv_desc.Buffer.FirstElement = 0;
-        srv_desc.Buffer.NumElements = static_cast<UINT>(buffer_size_bytes / sizeof(u32));
-        result->m_srv = device->create_shader_resource_view(result->m_buffer, srv_desc);
-    }
-
-    if (bind_flags & D3D11_BIND_UNORDERED_ACCESS)
-    {
-        // Can not support UAV with cpu write enabled
-        ASSERT(!cpu_write);
-
-        CD3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc{};
-        uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-        uav_desc.Format = DXGI_FORMAT_R32_UINT;
-        uav_desc.Buffer.FirstElement = 0;
-        uav_desc.Buffer.NumElements = static_cast<UINT>(buffer_size_bytes / sizeof(u32));
-        result->m_uav = device->create_unordered_access_view(result->m_buffer, uav_desc);
-    }
-
+    result->m_buffer = std::move(buffer);
+    result->m_size_bytes = buffer_size_bytes;
+    result->m_is_cpu_write = cpu_write;
     return result;
 }
 
-void* GPUByteBuffer::map(RenderContext& ctx)
+GPUByteBuffer::~GPUByteBuffer()
 {
-    // ctx->Map(m_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m_mapped);
-    return m_mapped.pData;
+    release_buffer(m_buffer);
 }
 
-void GPUByteBuffer::unmap(RenderContext& ctx)
+void* GPUByteBuffer::map()
 {
-    // ctx->Unmap(m_buffer.Get(), 0);
-    m_mapped = {};
+    ASSERT(m_is_cpu_write);
+    return gfx::RHI::get()->get_mapped_ptr(m_buffer);
 }
 
-std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(RenderInterface* device, size_t struct_size_bytes, size_t element_count, bool cpu_write, BufferUsage buffer_usage)
+void GPUByteBuffer::unmap()
 {
-    // #TODO: Expose bind flags as an API to create srv or uav
-    u32 bind_flags = D3D11_BIND_SHADER_RESOURCE;
-    if (!cpu_write)
+    if (m_is_cpu_write)
     {
-        bind_flags |= D3D11_BIND_UNORDERED_ACCESS;
+        gfx::RHI::get()->flush_mapped_memory(m_buffer, 0, m_size_bytes);
     }
+}
 
-    D3D11_USAGE usage = D3D11_USAGE_DEFAULT;
-    switch (buffer_usage)
+// GPUStructuredBuffer
+
+std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(size_t struct_size_bytes, size_t element_count, bool cpu_write, void const* initial_data, std::string_view debug_name)
+{
+    size_t const size_bytes = struct_size_bytes * element_count;
+    gfx::BufferHandle buffer = create_storage_buffer(size_bytes, cpu_write, initial_data, debug_name);
+    if (!buffer)
     {
-        case BufferUsage::Dynamic:
-            usage = D3D11_USAGE_DYNAMIC;
-            break;
-        case BufferUsage::Staging:
-            usage = D3D11_USAGE_STAGING;
-            break;
-        case BufferUsage::Immutable:
-            usage = D3D11_USAGE_IMMUTABLE;
-            break;
+        return nullptr;
     }
-
-    u32 write_flags = 0;
-    if (cpu_write)
-    {
-        write_flags |= D3D11_CPU_ACCESS_WRITE;
-    }
-
-    CD3D11_BUFFER_DESC desc = CD3D11_BUFFER_DESC(static_cast<UINT>(struct_size_bytes * element_count), bind_flags, usage, write_flags, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, static_cast<UINT>(struct_size_bytes));
 
     std::unique_ptr<GPUStructuredBuffer> result = std::make_unique<GPUStructuredBuffer>();
-    result->m_buffer = device->create_buffer(desc, nullptr);
-
-    if (bind_flags & D3D11_BIND_SHADER_RESOURCE)
-    {
-        CD3D11_SHADER_RESOURCE_VIEW_DESC srv_desc = {};
-        srv_desc.Format = DXGI_FORMAT_UNKNOWN;
-        srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-        srv_desc.Buffer.FirstElement = 0;
-        srv_desc.Buffer.NumElements = static_cast<UINT>(element_count);
-        result->m_srv = device->create_shader_resource_view(result->m_buffer, srv_desc);
-    }
-
-    if (bind_flags & D3D11_BIND_UNORDERED_ACCESS)
-    {
-        // Can not support UAV with cpu write enabled
-        ASSERT(!cpu_write);
-
-        CD3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc{};
-        uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-        uav_desc.Buffer.FirstElement = 0;
-        uav_desc.Buffer.NumElements = static_cast<UINT>(element_count);
-        result->m_uav = device->create_unordered_access_view(result->m_buffer, uav_desc);
-    }
-
+    result->m_buffer = std::move(buffer);
+    result->m_size_bytes = size_bytes;
+    result->m_is_cpu_write = cpu_write;
     return result;
 }
 
-void* GPUStructuredBuffer::map(RenderContext& ctx)
+GPUStructuredBuffer::~GPUStructuredBuffer()
 {
-    // ctx->Map(m_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m_mapped);
-    return m_mapped.pData;
+    release_buffer(m_buffer);
 }
 
-void GPUStructuredBuffer::unmap(RenderContext& ctx)
+void* GPUStructuredBuffer::map()
 {
-    // ctx->Unmap(m_buffer.Get(), 0);
-    m_mapped = {};
+    ASSERT(m_is_cpu_write);
+    return gfx::RHI::get()->get_mapped_ptr(m_buffer);
+}
+
+void GPUStructuredBuffer::unmap()
+{
+    if (m_is_cpu_write)
+    {
+        gfx::RHI::get()->flush_mapped_memory(m_buffer, 0, m_size_bytes);
+    }
 }

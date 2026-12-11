@@ -52,6 +52,7 @@ public:
     vk::Pipeline const& get_pipeline() const { return m_pipeline; }
 
     bool is_valid() const override { return bool(m_pipeline); }
+    uint64_t get_push_descriptor_binding_mask() const override { return m_push_binding_mask; }
 
     virtual vk::PipelineBindPoint get_bind_point() const = 0;
 
@@ -76,6 +77,9 @@ protected:
 
 private:
     void create_layouts(PipelineDesc const& create_info);
+
+    // Set in create_layouts from the push-descriptor reflection; see get_push_descriptor_binding_mask().
+    uint64_t m_push_binding_mask = 0;
 };
 
 class VulkanGraphicsPipelineRHI final : public VulkanPipelineRHI
@@ -391,10 +395,11 @@ inline uint64_t vk_handle_value(T const& handle)
 template<typename T>
 void VulkanRHI::set_debug_name(T const& handle, std::string_view name) const
 {
+    std::string const name_str(name);
     vk::DebugUtilsObjectNameInfoEXT name_info{
         .objectType = VulkanRHIObjectTraits<T>::object_type,
         .objectHandle = vk_handle_value(handle),
-        .pObjectName = name.data(),
+        .pObjectName = name_str.c_str(),
     };
     chk(m_device.setDebugUtilsObjectNameEXT(name_info));
 }

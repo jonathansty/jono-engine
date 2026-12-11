@@ -47,6 +47,12 @@ Not a priority (research engine). Only add tests for obvious math or very small 
 - Build all configs (Debug + Release): `Tools/BuildAll.cmd`
 - Format check (opt-in, report-only by default, changed lines only): `Tools/Format.cmd [-Fix] [-Scope Lines|Files|All] [-Base <rev>] [-Paths a,b]`. Never run `-Fix` on owner-zone files unless asked; never mass-reformat.
 
+### Building without the Developer Command Prompt
+
+No setup needed — the `Tools/*.cmd` scripts locate their toolchain themselves via the bundled
+`Tools/vswhere.exe`, so they work from any plain shell. See `Documentation/building.md` for
+build and run details.
+
 ## Conventions
 **Before writing or renaming code, read `Documentation/CONVENTIONS.md`** (naming table, renaming checklist, legacy hotspots).
 - Coding:

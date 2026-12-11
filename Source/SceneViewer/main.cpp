@@ -1,7 +1,6 @@
 #include "sceneviewer.pch.h"
 
 // Different Games
-#include "GameTest2D.h"
 #include "SceneViewer.h"
 #include "Memory.h"
 
@@ -34,13 +33,6 @@ int main(int argcs, char** argvs)
     {
         std::string game;
         Cli::get_string(cmd, "game", game);
-
-#if FEATURE_D2D
-        if (game.compare("2DTest"))
-        {
-            game_ptr = std::make_unique<GameTest2D>();
-        }
-#endif
     }
 
     // If no game was specified fallback to the sceneviewer.

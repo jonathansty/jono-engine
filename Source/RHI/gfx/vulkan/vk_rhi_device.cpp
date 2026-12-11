@@ -448,9 +448,11 @@ void VulkanRHI::setup_device()
         .shaderDrawParameters = true,
     };
     // PhysicalDeviceFeatures2
+    vk::PhysicalDeviceFeatures const supported_features = m_physical_device.getFeatures();
     vk::PhysicalDeviceFeatures2 features_2{
         .features =
         {
+            .depthBiasClamp = supported_features.depthBiasClamp,
             .samplerAnisotropy = VK_TRUE,
         }
     };

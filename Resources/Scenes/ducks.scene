@@ -50,3 +50,12 @@ entities:
       - type: /Types/Components/ModelComponent
         active: true
         mesh: "res:/gltf-samples/Models/Duck/glTF/Duck.gltf"
+  - id: 0x80f1c07275cae130
+    name: "FlightHelmet"
+    position: [0,0,4.431032]
+    rotation: [0,-0.71068835,0,0.703507]
+    scale: [5.81,5.81,5.81]
+    components:
+      - type: /Types/Components/ModelComponent
+        active: true
+        mesh: "res:/gltf-samples/Models/FlightHelmet/glTF/FlightHelmet.gltf"

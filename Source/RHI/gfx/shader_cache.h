@@ -6,7 +6,11 @@
 #include <unordered_map>
 #include <vector>
 
-// gfx_types.h needs the flag types first.
+#include <slang/slang.h>
+#include <slang/slang-com-ptr.h>
+
+// gfx_types.h needs the flag types first, and both need vk:: and glm.
+#include "gfx_prelude.h"
 #include "gfx_flags.h"
 #include "gfx_types.h"
 #include "spirv_disk_cache.h"

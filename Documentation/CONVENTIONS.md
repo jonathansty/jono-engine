@@ -21,7 +21,7 @@ Derived from the codebase and owner guidelines. **New/edited code follows this f
 | File | PascalCase = main type | `EngineWindow.h/.cpp` |
 | PCH | `<module>.pch.h/.cpp` (all lowercase) | `engine.pch.h`, `sceneviewer.pch.h` |
 | Tests | `<Area>.tests.cpp`, Area = type/module name as cased | `SceneManager.tests.cpp` |
-| HLSL | `Name.px.hlsl` / `Name.vx.hlsl`; cbuffer fields `g_Pascal` | `DefaultGGX.px.hlsl` |
+| Shader (Slang) | `Name.px.slang` / `Name.vx.slang` / `Name.cs.slang` (stage suffix); shared shader-only code is a suffixless module (`Lighting.slang`, `import Lighting;`); cbuffer fields `g_Pascal` | `DefaultGGX.px.slang` |
 
 No Hungarian notation: no type/kind prefixes or suffixes (`m_p_device`, `m_b_ghost`, `p_wfx`, `body_ptr`, `world_ref`). Bools read as predicates instead (`m_is_ghost`).
 
@@ -55,9 +55,9 @@ Layout is written by hand for readability; `.clang-format` describes the house s
 - No MSVC-only extensions in new code (`__super`, `sprintf_s`, `sscanf_s`).
 
 ## Renaming checklist (legacy → convention)
-1. Grep the old name across `Source/` first; generic names (`update`, `get`, `clear`) collide with std/rttr — scope by receiver type, not global replace.
+1. Grep the old name across `Source/` first; generic names (`update`, `get`, `clear`) collide with std library names — scope by receiver type, not global replace.
 2. Renaming a virtual: every override must carry `override`, or it silently stops overriding.
-3. Leave rttr property strings unchanged; update the `&Class::Method` pointers.
+3. Renaming a reflected type or field: update its registration too (`TypeManager::add_type` path string and field metadata in `Source/core/Types/`), not just the class declaration.
 4. Line endings come from `.gitattributes` (LF in the repo, native on checkout); don't mix endings within a file.
 5. Build (`Tools/Build.cmd …`) and confirm zero `error C####` before/after.
 

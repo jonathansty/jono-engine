@@ -8,7 +8,7 @@ struct IOverlay;
 struct ImDrawData;
 class ModelHandle;
 
-// Shadow bias tweakables (RendererDebug window). See the comment above compute_shadow in Shadows.hlsl for what they do.
+// Shadow bias tweakables (RendererDebug window). See the comment above compute_shadow in Shadows.slang for what they do.
 struct ShadowBiasSettings
 {
     enum class CullMode : s32
@@ -112,7 +112,6 @@ struct RenderFrame
     uint2 window_size{};
 
     bool use_d3d = true;
-    bool use_d2d = false;
     bool vsync_enabled = false;
     // The window was resized: the graphics thread resizes the swapchain to window_size before rendering this frame
     // (GraphicsThread::do_frame). The main thread never resizes it itself.

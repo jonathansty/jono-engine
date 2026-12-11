@@ -1,8 +1,9 @@
 #pragma once
 #include "ResourceLoader.h"
 
-#include "Graphics/GraphicsResourceHandle.h"
-#include <d3d11.h>
+#include "gfx/rhi.h"
+
+#include <memory>
 
 enum class TextureType
 {
@@ -11,36 +12,45 @@ enum class TextureType
     Tex3D
 };
 
+// A GPU image plus the CPU-side bookkeeping to create it. Threading:
+//   - load() and load_from_memory() may run on any thread (enkiTS loaders). They decode/copy the pixels there and
+//     enqueue the image creation and copy with FrameResources::enqueue_upload. The image itself is created on the
+//     graphics thread, inside the upload closure.
+//   - create() creates the image synchronously on the calling thread. Only use it on the graphics thread (or before
+//     it starts), e.g. for render targets.
+//   - is_ready() turns true once the image exists and holds its pixels. Until then get_image() is invalid, so
+//     renderers should use a default texture.
+//   - get_image() is for the graphics thread only.
+//   - get_width/get_height/get_format are set by the loader before the upload is queued; read them after is_ready().
+//   - The destructor hands the image to FrameResources::defer_release. Copying is not allowed (the image is owned).
 class Texture final
 {
 public:
     Texture() = default;
     ~Texture();
 
+    Texture(Texture const&) = delete;
+    Texture& operator=(Texture const&) = delete;
+
     bool load(std::string const& path, bool srgb = true);
-    void load_from_memory(u32 width, u32 height, DXGI_FORMAT format, TextureType type, void* data, char const* debug_name = nullptr);
-    void load_from_raw(GraphicsResourceHandle resource, bool create_srv = true, bool create_rtv = true, bool create_uav = true, std::string_view debug_name = "");
+    void load_from_memory(u32 width, u32 height, gfx::ColorFormat format, TextureType type, void* data, char const* debug_name = nullptr);
 
-    void create(D3D11_TEXTURE2D_DESC desc, bool create_srv = true, bool create_rtv = true, bool create_uav = true, std::string_view debug_name = "");
+    void create(gfx::ImageDesc const& desc);
 
-    u32 get_width() const { return m_desc.Width; }
-    u32 get_height() const { return m_desc.Height; }
+    u32 get_width() const { return m_width; }
+    u32 get_height() const { return m_height; }
+    gfx::ColorFormat get_format() const { return m_format; }
 
-    // #TODO: Abstract texture descriptors to be cross platform
-    D3D11_TEXTURE2D_DESC get_desc() const { return m_desc; }
-
-    GraphicsResourceHandle const& get_rtv() const { return m_rtv; }
-    GraphicsResourceHandle const& get_srv() const { return m_srv; }
-    GraphicsResourceHandle const& get_uav() const { return m_uav; }
-    GraphicsResourceHandle const& get_resource() const { return m_resource; }
+    bool is_ready() const;
+    gfx::ImageHandle const& get_image() const;
 
 private:
-    GraphicsResourceHandle m_resource;
-    GraphicsResourceHandle m_rtv;
-    GraphicsResourceHandle m_srv;
-    GraphicsResourceHandle m_uav;
+    struct State;
 
-    D3D11_TEXTURE2D_DESC m_desc{};
+    std::shared_ptr<State> m_state;
+    u32 m_width = 0;
+    u32 m_height = 0;
+    gfx::ColorFormat m_format = gfx::ColorFormat::Undefined;
 };
 
 struct TextureInitParameters
@@ -97,7 +107,7 @@ public:
 
     bool load(enki::ITaskSet* parent) override;
 
-    void create_from_memory(u32 width, u32 height, DXGI_FORMAT format, TextureType type, void* data);
+    void create_from_memory(u32 width, u32 height, gfx::ColorFormat format, TextureType type, void* data);
 
 private:
     enum class DefaultTexture : u32

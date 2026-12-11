@@ -100,13 +100,6 @@ void SceneViewer::on_shutdown()
     m_free_camera = nullptr;
 }
 
-#if FEATURE_D2D
-void SceneViewer::on_paint_2d(Graphics::D2DRenderContext& ctx)
-{
-    AbstractGame::on_paint_2d(ctx);
-}
-#endif
-
 static int* s_data = nullptr;
 
 void SceneViewer::on_update(f64 delta_time)

@@ -66,7 +66,11 @@ void ImGuiRenderer::deinitialize()
     auto rhi = RHI::get();
 
     // The registered images are owned by the caller; only the font atlas is ours.
-    m_textures.clear();
+    {
+        std::lock_guard lock(m_textures_mutex);
+        m_textures.clear();
+        m_free_texture_indices.clear();
+    }
 
     for (FrameBuffers& frame : m_frame_buffers)
     {
@@ -99,8 +103,32 @@ void ImGuiRenderer::deinitialize()
 
 void* ImGuiRenderer::register_texture(ImageHandle const& image, ImageLayout layout)
 {
-    m_textures.push_back({ image, layout });
-    return (ImTextureID)(uintptr_t)m_textures.size();
+    std::lock_guard lock(m_textures_mutex);
+    uint32_t index = 0;
+    if (!m_free_texture_indices.empty())
+    {
+        index = m_free_texture_indices.back();
+        m_free_texture_indices.pop_back();
+        m_textures[index] = { image, layout };
+    }
+    else
+    {
+        index = static_cast<uint32_t>(m_textures.size());
+        m_textures.push_back({ image, layout });
+    }
+    return (void*)(uintptr_t)(index + 1);
+}
+
+void ImGuiRenderer::unregister_texture(void* texture_id)
+{
+    std::lock_guard lock(m_textures_mutex);
+    uintptr_t idx = (uintptr_t)texture_id;
+    if (idx == 0 || idx > m_textures.size())
+    {
+        return;
+    }
+    m_textures[idx - 1] = {};
+    m_free_texture_indices.push_back(static_cast<uint32_t>(idx - 1));
 }
 
 void ImGuiRenderer::create_font_texture()
@@ -239,14 +267,22 @@ void ImGuiRenderer::render(ICommandBuffer& cb, ImDrawData const* draw_data, uint
 
             ImTextureID texture = cmd.GetTexID();
             uintptr_t const texture_index = (uintptr_t)texture;
-            if (texture_index == 0 || texture_index > m_textures.size())
+            Texture entry;
             {
-                Log::warning(LogCategory::Renderer, "ImGui draw uses unknown texture id {}, skipping.", (uint64_t)texture_index);
+                std::lock_guard lock(m_textures_mutex);
+                if (texture_index == 0 || texture_index > m_textures.size())
+                {
+                    Log::warning(LogCategory::Renderer, "ImGui draw uses unknown texture id {}, skipping.", (uint64_t)texture_index);
+                    continue;
+                }
+                entry = m_textures[texture_index - 1];
+            }
+            if (!entry.image)
+            {
                 continue;
             }
             if (texture != bound_texture)
             {
-                Texture const& entry = m_textures[texture_index - 1];
                 cb.push_descriptors(m_pipeline, PushDescriptorWrite{
                     .binding = 0,
                     .type = BindGroupType::CombinedImageSampler,

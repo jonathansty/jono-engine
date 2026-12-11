@@ -9,6 +9,26 @@
 // not for Win7
 #if FEATURE_XAUDIO
 
+// Both Sound::create and Sound::play need the IXAudio2 engine to create source voices,
+// but GameEngine only exposes the audio system through the IAudioSystem interface.
+static IXAudio2* get_xaudio_engine()
+{
+    auto ge = GameEngine::instance();
+    if (!ge)
+    {
+        return nullptr;
+    }
+
+    auto const& audio_system = ge->get_audio_system();
+    if (!audio_system)
+    {
+        return nullptr;
+    }
+
+    // Under FEATURE_XAUDIO, GameEngine only ever creates an XAudioSystem (see GameEngine.cpp).
+    return static_cast<XAudioSystem*>(audio_system.get())->get_xaudio();
+}
+
 //-----------------------------------------------------------------
 // Sound methods
 //-----------------------------------------------------------------
@@ -73,9 +93,8 @@ void Sound::create(std::string const& filename)
     AudioDecoder decoder = AudioDecoder(wide_filename, m_buffer, &m_wfx);
 
     // 3. Create a source voice by calling the IXAudio2::CreateSourceVoice method on an instance of the XAudio2 engine.
-    auto ge = GameEngine::instance();
-    auto xaudio = ge->get_audio_system()->get_xaudio();
-    if (FAILED(hr = xaudio->CreateSourceVoice(&m_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
+    auto xaudio = get_xaudio_engine();
+    if (!xaudio || FAILED(hr = xaudio->CreateSourceVoice(&m_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
     {
         MessageBoxA(NULL, "Error Creating the Sound", "GameEngine says NO", MB_OK);
         exit(-1);
@@ -126,9 +145,8 @@ bool Sound::play(PlayMode mode)
         }
         if (p_source_voice == nullptr)
         {
-            auto ge = GameEngine::instance();
-            auto xaudio = ge->get_audio_system()->get_xaudio();
-            if (FAILED(hr = xaudio->CreateSourceVoice(&p_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
+            auto xaudio = get_xaudio_engine();
+            if (!xaudio || FAILED(hr = xaudio->CreateSourceVoice(&p_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
             {
                 MessageBoxA(NULL, "Error Creating the Sound", "GameEngine says NO", MB_OK);
                 exit(-1);

@@ -30,6 +30,7 @@
 #include "FrameResources.h"
 
 #include <array>
+#include <unordered_set>
 
 namespace Graphics
 {
@@ -46,6 +47,11 @@ constexpr u32 Count = 28;
 class DescriptorBindings final
 {
 public:
+    // Outside any frame, after the RHI is up / after the GPU is idle and before the RHI shuts down (GpuDevice).
+    // init creates the default resources with a blocking upload, which must not happen while a frame is recording.
+    void init();
+    void deinit();
+
     // `slot` is the D3D register number (b/t/u/s). Passing nullptr / an empty allocation clears the slot.
     void cb(u32 slot, ConstantAllocation const& alloc);
     void srv(u32 slot, gfx::ImageHandle const& image);                                       // Sampled image
@@ -62,8 +68,16 @@ public:
     void flush(gfx::ICommandBuffer& cmd, gfx::PipelineHandle const& pipeline);
 
 private:
+    void report_missing(gfx::IRHIPipeline const* pipeline, u64 missing_mask);
+
     std::array<gfx::PushDescriptorWrite, BindingOffset::Count> m_writes{};
     u32 m_set_mask = 0; // bit per binding
+
+    // Bound in place of bindings a pipeline uses but nobody set. Created in init, destroyed in deinit.
+    gfx::ImageHandle m_default_image;   // 1x1 black texture
+    gfx::BufferHandle m_default_buffer; // zeroed constants
+    gfx::SamplerHandle m_default_sampler;
+    std::unordered_set<gfx::IRHIPipeline const*> m_reported; // pipelines already logged for missing bindings
 };
 
 } // namespace Graphics

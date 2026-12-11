@@ -3,8 +3,6 @@
 #include "Engine/GameEngine.h"
 #include "InputManager.h"
 
-#include <DirectXTK/Effects.h>
-
 FreeCam::FreeCam(std::shared_ptr<RenderWorld> const& world)
   : m_world(world)
   , m_position(0.0f, 0.0f, 0.0f)

@@ -548,6 +548,8 @@ vk::RenderingAttachmentInfo make_attachment_info(RenderingAttachment const& a, b
 
 	if (is_depth)
 		info.clearValue = vk::ClearValue().setDepthStencil(vk::ClearDepthStencilValue(a.clear.depth, a.clear.stencil));
+	else if (is_integer_format(a.image->get_format()))
+		info.clearValue = vk::ClearValue().setColor(vk::ClearColorValue(std::array<uint32_t, 4>{ a.clear.color_u32[0], a.clear.color_u32[1], a.clear.color_u32[2], a.clear.color_u32[3] }));
 	else
 		info.clearValue = vk::ClearValue().setColor(vk::ClearColorValue(a.clear.color[0], a.clear.color[1], a.clear.color[2], a.clear.color[3]));
 
@@ -651,6 +653,7 @@ void VulkanCommandBuffer::begin_command_buffer()
 	vk::CommandBuffer cb = get_vk_buffer();
 
 	m_pipeline_bound = false;
+	m_debug_label_depth = 0;
 
 	chk(cb.reset());
 	chk(cb.begin(vk::CommandBufferBeginInfo{
@@ -660,6 +663,9 @@ void VulkanCommandBuffer::begin_command_buffer()
 
 void VulkanCommandBuffer::end_command_buffer()
 {
+#if GFX_ENABLE_DEBUG_LABELS
+	assert(m_debug_label_depth == 0);
+#endif
 	vk::CommandBuffer cb = get_vk_buffer();
 	chk(cb.end());
 	const_cast<VulkanRHI::CommandBufferInfo*>(m_info)->is_recording = false;
@@ -669,18 +675,38 @@ void VulkanCommandBuffer::push_debug_label(std::string_view label_name)
 {
 #if GFX_ENABLE_DEBUG_LABELS
 	vk::CommandBuffer cb = get_vk_buffer();
+	std::string const label_str(label_name);
 
 	cb.beginDebugUtilsLabelEXT(vk::DebugUtilsLabelEXT{
-		.pLabelName = label_name.data()
+		.pLabelName = label_str.c_str()
 		});
+	++m_debug_label_depth;
+#else
+	(void)label_name;
 #endif
 }
 
 void VulkanCommandBuffer::pop_debug_label()
 {
-	vk::CommandBuffer cb = get_vk_buffer();
 #if GFX_ENABLE_DEBUG_LABELS
+	assert(m_debug_label_depth > 0);
+	--m_debug_label_depth;
+	vk::CommandBuffer cb = get_vk_buffer();
 	cb.endDebugUtilsLabelEXT();
+#endif
+}
+
+void VulkanCommandBuffer::insert_debug_label(std::string_view label_name)
+{
+#if GFX_ENABLE_DEBUG_LABELS
+	vk::CommandBuffer cb = get_vk_buffer();
+	std::string const label_str(label_name);
+
+	cb.insertDebugUtilsLabelEXT(vk::DebugUtilsLabelEXT{
+		.pLabelName = label_str.c_str()
+		});
+#else
+	(void)label_name;
 #endif
 }
 

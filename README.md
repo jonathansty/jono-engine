@@ -9,7 +9,6 @@ Originally this engine was a 2D only engine developed by Kevin Hoefman as part o
 Some notable changes to the engine are:
 * D2D backend migrated to D3D11 + "D2D on D3D11"
 * Added ImGui debug tooling and framework to the engine to allow games to populate and create new debug windows
-* Implemented `rttr` library to allow runtime type reflection for the engine. (Initially I implemented a similar version myself but ended up using an off the shelf engine to free up time)
 * Graphics:
 	* Forward rendering pass with PBR lighting
 	* Cascade Shadow mapping
@@ -31,6 +30,8 @@ The engine depends on the following libraries:
 * Windows 10
 * [CMake](https://cmake.org/download/)
 * [VS2022](https://visualstudio.microsoft.com/downloads/)
+
+> **Note:** the engine and its build setup currently target Windows only (MSVC + D3D11). Cross-platform support was in place at one point but is no longer tested or maintained.
 
 ## Compiling
 After cloning the repo the following steps must be executed in order:

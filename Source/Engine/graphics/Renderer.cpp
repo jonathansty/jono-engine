@@ -2,8 +2,8 @@
 #include "Renderer.h"
 
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_syswm.h>
-#include <backends/imgui_impl_dx11.h>
+
+#include "imgui/imgui_renderer.h"
 
 #include "CommandLine.h"
 #include "core/Material.h"
@@ -22,22 +22,36 @@
 
 #include "Memory.h"
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
 
 #include "shaders/CommonShared.h"
 #include "graphics/StructuredBuffer.h"
 
 namespace Graphics
 {
-using Helpers::safe_release;
 
-static f32 s_box_size = 15.0f;
+namespace
+{
+struct alignas(16) FPlusCB
+{
+    float4x4 projection_inv;
+    float4x4 view;
+    s32 num_tiles_x;
+    s32 num_tiles_y;
+    s32 number_of_lights;
+    s32 pad0;
+};
+static_assert(sizeof(FPlusCB) == 144);
+} // namespace
 
-void Renderer::init(RenderInterface* render_interface, EngineCfg const& settings, GameCfg const& game_settings, Cli::CommandLine const& cmdline)
+void Renderer::init(GpuDevice& device, EngineCfg const& settings, GameCfg const& game_settings, Cli::CommandLine const& cmdline)
 {
     UNREFERENCED_PARAMETER(cmdline);
     MEMORY_TAG(MemoryCategory::Graphics);
 
+    m_device = &device;
     m_visibility = std::make_unique<class VisibilityManager>();
 
     m_frame_stats = {};
@@ -46,410 +60,301 @@ void Renderer::init(RenderInterface* render_interface, EngineCfg const& settings
     m_engine_settings = settings;
     m_game_settings = game_settings;
 
-    m_ri = render_interface;
-    ASSERT(m_ri);
-    m_device = m_ri->get_dx11_device();
+    switch (m_msaa)
+    {
+        case MSAAMode::Msaa2x:
+            m_sample_count = 2;
+            break;
+        case MSAAMode::Msaa4x:
+            m_sample_count = 4;
+            break;
+        case MSAAMode::Off:
+        default:
+            m_sample_count = 1;
+            break;
+    }
+
+    m_depth_format = gfx::RHI::get()->get_supported_depth_format({ gfx::ColorFormat::D32Sfloat, gfx::ColorFormat::D16Unorm });
 
     m_debug_tool = std::make_unique<RendererDebugTool>(this);
     GameEngine::instance()->get_overlay_manager()->register_overlay(m_debug_tool.get());
 
-    m_cb_global = ConstantBuffer::create(m_ri, sizeof(GlobalCB), true, BufferUsage::Dynamic, nullptr);
-    m_cb_model = ConstantBuffer::create(m_ri, sizeof(ModelCB), true, BufferUsage::Dynamic, nullptr);
-    m_cb_debug = ConstantBuffer::create(m_ri, sizeof(DebugCB), true, BufferUsage::Dynamic, nullptr);
-    m_cb_post = ConstantBuffer::create(m_ri, sizeof(PostCB), true, BufferUsage::Dynamic, nullptr);
-    m_cb_outline = ConstantBuffer::create(m_ri, sizeof(OutlineCB), true, BufferUsage::Dynamic, nullptr);
+    m_cb_global = ConstantBuffer::create(sizeof(GlobalCB));
+    m_cb_model = ConstantBuffer::create(sizeof(ModelCB));
+    m_cb_debug = ConstantBuffer::create(sizeof(DebugCB));
+    m_cb_post = ConstantBuffer::create(sizeof(PostCB));
+    m_cb_outline = ConstantBuffer::create(sizeof(OutlineCB));
 
-    // 1x1 staging textures used to read back the object id under the cursor without stalling.
+    // 1x1 staging buffers used to read back the object id under the cursor without stalling.
     // Independent of the window size, so they live as long as the renderer.
+    for (u32 i = 0; i < c_pick_readback_count; ++i)
     {
-        auto staging_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_UINT, 1, 1, 1, 1, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
-        for (u32 i = 0; i < c_pick_readback_count; ++i)
-        {
-            m_pick_readbacks[i] = {};
-            m_pick_readbacks[i].staging = m_ri->create_texture(staging_desc, nullptr, fmt::format("ObjectId Readback {}", i));
-        }
+        std::string const name = fmt::format("ObjectId Readback {}", i);
+        m_pick_readbacks[i] = {};
+        m_pick_readbacks[i].staging = gfx::RHI::get()->create_buffer({
+            .debug_name = name,
+            .size = sizeof(u32),
+            .usage_flags = gfx::BufferUsageBits::TransferDst,
+            .allocation_flags = gfx::BufferAllocationBits::HostAccessRandom | gfx::BufferAllocationBits::CreateMapped,
+        });
     }
 
-    // Setup Light buffer
+    // One light buffer per frame slot to prevent CPU/GPU write races across frames in flight.
+    static_assert(sizeof(ProcessedLight) == 64);
+    for (u32 i = 0; i < g_maxFramesInFlight; ++i)
     {
-        m_light_buffer = GPUStructuredBuffer::create(m_ri, sizeof(ProcessedLight), c_max_lights, true, BufferUsage::Dynamic);
+        m_light_buffers[i] = GPUStructuredBuffer::create(sizeof(ProcessedLight), c_max_lights, true, nullptr, "LightBuffer");
+    }
+    m_fplus_cb = ConstantBuffer::create(sizeof(FPlusCB));
+
+    // Zero-filled fallback storage buffer for Forward+ SRVs (t9/t10) before M4 allocates the per-tile buffers.
+    {
+        std::vector<u32> zeros(131072, 0);
+        m_dummy_zero_buffer = GPUStructuredBuffer::create(sizeof(u32), zeros.size(), true, zeros.data(), "DummyZeroBuffer");
     }
 
-    // Create our cubemap
-
-    // #TODO: Enable after re-creating the cubemap files
-#if 0
-	std::array<std::string_view, 6> faces = {
-		"Resources/skybox/right.jpg",
-		"Resources/skybox/left.jpg",
-		"Resources/skybox/top.jpg",
-		"Resources/skybox/bottom.jpg",
-		"Resources/skybox/back.jpg",
-		"Resources/skybox/front.jpg"
-	};
-
-	std::array<ComPtr<ID3D11Texture2D>, 6> intermediate{};
-
-	int width = 0, height = 0;
-	int mip_levels = 1;
-	for (size_t i = 0; i < faces.size(); ++i)
-	{
-		int nr_channels;
-		stbi_uc* data = stbi_load(faces[i].data(), &width, &height, &nr_channels, 4);
-
-		CD3D11_TEXTURE2D_DESC desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R8G8B8A8_UNORM, width, height, 1,0);
-		desc.ArraySize = 1;
-		desc.MipLevels = 1;
-		D3D11_SUBRESOURCE_DATA subresource{};
-		subresource.pSysMem = data; 
-		subresource.SysMemPitch = width * sizeof(stbi_uc) * 4;
-		ComPtr<ID3D11Texture2D> tex{};
-		ENSURE_HR(m_device->CreateTexture2D(&desc, &subresource, tex.GetAddressOf()));
-
-
-		intermediate[i] = tex;
-
-		stbi_image_free(data);
-	}
-	int tmp = width;
-	while (tmp > 4)
-	{
-		tmp = tmp >> 1;
-		++mip_levels;
-	}
-
-	ComPtr<ID3D11Texture2D> cubemap{};
-	CD3D11_TEXTURE2D_DESC cubemap_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R8G8B8A8_UNORM, width, height, 6, mip_levels);
-	cubemap_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-	cubemap_desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE | D3D11_RESOURCE_MISC_GENERATE_MIPS;
-	ENSURE_HR(m_device->CreateTexture2D(&cubemap_desc, nullptr, &cubemap));
-
-	for (size_t i = 0; i < faces.size(); ++i)
-	{
-		_device_ctx->CopySubresourceRegion(cubemap.Get(), D3D11CalcSubresource(0, (UINT)i, mip_levels), 0, 0, 0, intermediate[i].Get(), D3D11CalcSubresource(0, 0, mip_levels), nullptr);
-	}
-	m_cubemap = cubemap;
-	D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc{};
-	srv_desc.TextureCube.MipLevels = mip_levels;
-	srv_desc.TextureCube.MostDetailedMip = 0;
-	srv_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-	srv_desc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-	ENSURE_HR(m_device->CreateShaderResourceView(m_cubemap.Get(), &srv_desc, m_cubemap_srv.GetAddressOf()));
-	_device_ctx->GenerateMips(m_cubemap_srv.Get());
-#endif
+    prepare_shadow_pass();
 }
 
 void Renderer::init_for_window(SDL_Window* window)
 {
     MEMORY_TAG(MemoryCategory::Graphics);
 
-    assert(!m_window);
+    ASSERT(!m_window);
+    ASSERT(m_device);
     m_window = window;
-    int window_width = 0;
-    int window_height = 0;
-    SDL_GetWindowSize(window, &window_width, &window_height);
-    m_drawable_area_width = static_cast<u32>(window_width);
-    m_drawable_area_height = static_cast<u32>(window_height);
 
-    {
-        // Initially start out with the window as our viewport. This will most likely get
-        // resized when ImGui creates our viewport control
-        m_viewport_pos = { 0, 0 };
-        m_viewport_width = m_drawable_area_width;
-        m_viewport_height = m_drawable_area_height;
+    u32 const w = std::max(1u, m_device->get_swapchain_width());
+    u32 const h = std::max(1u, m_device->get_swapchain_height());
 
-        resize_swapchain(m_viewport_width, m_viewport_height);
-    }
+    m_drawable_area_width = w;
+    m_drawable_area_height = h;
 
-    if (m_d2d_rt)
-    {
-        // set alias mode
-        m_d2d_rt->SetAntialiasMode(m_d2d_aa_mode);
+    // Initially start out with the window as our viewport. This will most likely get
+    // resized when ImGui creates our viewport control.
+    m_viewport_pos = { 0.0f, 0.0f };
+    m_viewport_width = w;
+    m_viewport_height = h;
 
-        // Create a brush.
-        m_d2d_rt->CreateSolidColorBrush(static_cast<D2D1::ColorF>(D2D1::ColorF::Black), &m_color_brush);
-    }
+    create_window_targets(w, h);
 }
 
 void Renderer::deinit()
 {
     MEMORY_TAG(MemoryCategory::Graphics);
 
-    GameEngine::instance()->get_overlay_manager()->unregister_overlay(m_debug_tool.get());
-
-    get_ri()->flush();
+    if (m_debug_tool)
+    {
+        if (m_device)
+        {
+            m_debug_tool->release(m_device->frame());
+        }
+        GameEngine::instance()->get_overlay_manager()->unregister_overlay(m_debug_tool.get());
+        m_debug_tool.reset();
+    }
 
     release_frame_resources();
-    release_device_resources();
 
-    m_ri->release_resource(m_shadow_rs);
-    m_ri->release_resource(m_shadow_rs_double_sided);
-    m_shadow_rs_settings.reset();
-
+    if (m_device)
+    {
+        m_device->frame().defer_release(std::move(m_shadow_map));
+        for (PickReadback& readback : m_pick_readbacks)
+        {
+            m_device->frame().defer_release(std::move(readback.staging));
+            readback = {};
+        }
+    }
+    m_shadow_map.reset();
     for (PickReadback& readback : m_pick_readbacks)
     {
-        m_ri->release_resource(readback.staging);
         readback = {};
     }
+
+    for (std::unique_ptr<GPUStructuredBuffer>& light_buffer : m_light_buffers)
+    {
+        light_buffer.reset();
+    }
+    m_tile_light_index_buffer.reset();
+    m_per_tile_info_buffer.reset();
+    m_tile_buffer_capacity = 0;
+    m_dummy_zero_buffer.reset();
+    m_fplus_cb.reset();
+
+    m_cb_global.reset();
+    m_cb_model.reset();
+    m_cb_debug.reset();
+    m_cb_post.reset();
+    m_cb_outline.reset();
+
+    m_fplus_cull_shader.reset();
+    m_object_id_ps.reset();
+    m_outline_mask_ps.reset();
+    m_outline_jfa_init_ps.reset();
+    m_outline_jfa_step_ps.reset();
+    m_outline_composite_ps.reset();
+    m_fullscreen_vs.reset();
+    m_post_vx_shader.reset();
+    m_post_px_shader.reset();
+
+    m_frame_instance_states.clear();
+    m_instance_states.clear();
+    m_draw_calls.clear();
+    m_visibility.reset();
+
+    m_device = nullptr;
 }
 
-void Renderer::release_device_resources()
+void Renderer::create_window_targets(u32 w, u32 h)
 {
-    safe_release(m_color_brush);
-    safe_release(m_dwrite_factory);
-    safe_release(m_d2d_factory);
+    ASSERT(m_device);
+
+    release_frame_resources();
+
+    gfx::RHI* rhi = gfx::RHI::get();
+
+    m_hdr_target = rhi->create_image({
+        .debug_name = "HDR Target",
+        .width = w,
+        .height = h,
+        .format = gfx::ColorFormat::R16G16B16A16Sfloat,
+        .usage = gfx::ImageUsageFlagBits::ColorAttachment | gfx::ImageUsageFlagBits::Sampled | gfx::ImageUsageFlagBits::TransferSrc,
+        .sample_count = m_sample_count,
+    });
+
+    m_hdr_resolved = rhi->create_image({
+        .debug_name = "HDR Resolved",
+        .width = w,
+        .height = h,
+        .format = gfx::ColorFormat::R16G16B16A16Sfloat,
+        .usage = gfx::ImageUsageFlagBits::ColorAttachment | gfx::ImageUsageFlagBits::Sampled | gfx::ImageUsageFlagBits::TransferDst,
+        .sample_count = 1,
+    });
+
+    m_sdr_target = rhi->create_image({
+        .debug_name = "SDR Target",
+        .width = w,
+        .height = h,
+        .format = gfx::ColorFormat::R8G8B8A8Srgb,
+        .usage = gfx::ImageUsageFlagBits::ColorAttachment | gfx::ImageUsageFlagBits::Sampled,
+        .sample_count = 1,
+    });
+
+    m_depth_target = rhi->create_image({
+        .debug_name = "Main Depth",
+        .width = w,
+        .height = h,
+        .format = m_depth_format,
+        .usage = gfx::ImageUsageFlagBits::DepthStencilAttachment | gfx::ImageUsageFlagBits::Sampled | gfx::ImageUsageFlagBits::TransferSrc,
+        .sample_count = m_sample_count,
+    });
+
+    m_depth_copy = rhi->create_image({
+        .debug_name = "Main Depth Copy",
+        .width = w,
+        .height = h,
+        .format = m_depth_format,
+        .usage = gfx::ImageUsageFlagBits::DepthStencilAttachment | gfx::ImageUsageFlagBits::Sampled | gfx::ImageUsageFlagBits::TransferDst,
+        .sample_count = 1,
+    });
+
+    create_object_id_targets(w, h);
+    create_outline_targets(w, h);
+
+    m_hdr_targets = {};
+    m_hdr_targets.colors[0] = gfx::ColorFormat::R16G16B16A16Sfloat;
+    m_hdr_targets.color_count = 1;
+    m_hdr_targets.depth = m_depth_format;
+    m_hdr_targets.sample_count = static_cast<u8>(m_sample_count);
+
+    m_depth_only_targets = {};
+    m_depth_only_targets.color_count = 0;
+    m_depth_only_targets.depth = m_depth_format;
+    m_depth_only_targets.sample_count = static_cast<u8>(m_sample_count);
+
+    m_sdr_targets = {};
+    m_sdr_targets.colors[0] = gfx::ColorFormat::R8G8B8A8Srgb;
+    m_sdr_targets.color_count = 1;
+    m_sdr_targets.depth = gfx::ColorFormat::Undefined;
+    m_sdr_targets.sample_count = 1;
+
+    m_object_id_targets = {};
+    m_object_id_targets.colors[0] = gfx::ColorFormat::R32Uint;
+    m_object_id_targets.color_count = 1;
+    m_object_id_targets.depth = m_depth_format;
+    m_object_id_targets.sample_count = 1;
+
+    m_outline_mask_targets = {};
+    m_outline_mask_targets.colors[0] = gfx::ColorFormat::R8G8Unorm;
+    m_outline_mask_targets.color_count = 1;
+    m_outline_mask_targets.depth = m_depth_format;
+    m_outline_mask_targets.sample_count = static_cast<u8>(m_sample_count);
+
+    m_outline_jfa_targets = {};
+    m_outline_jfa_targets.colors[0] = gfx::ColorFormat::R16G16Uint;
+    m_outline_jfa_targets.color_count = 1;
+    m_outline_jfa_targets.depth = gfx::ColorFormat::Undefined;
+    m_outline_jfa_targets.sample_count = 1;
+
+    // Publish the new viewport texture for the main thread's UI. The generation bump comes last (release), so a main thread
+    // that reads the new generation (acquire) also sees the new texture. A UI built against an older generation is not
+    // rendered (see GraphicsThread::do_frame): its draw data may still point at the texture released above.
+    m_viewport_imgui_tex_id = m_device->imgui().register_texture(m_sdr_target, gfx::ImageLayout::ShaderReadOnlyOptimal);
+    m_published_output_tex_id.store(m_viewport_imgui_tex_id, std::memory_order_relaxed);
+    m_target_generation.fetch_add(1, std::memory_order_release);
 }
 
 void Renderer::release_frame_resources()
 {
-    // Release all the MSAA copies
-    // #TODO: Release all resources created in renderer using RI
-    m_ri->release_resource(m_non_msaa_output_tex);
-    m_ri->release_resource(m_non_msaa_output_tex_copy);
-    m_ri->release_resource(m_non_msaa_output_srv);
-    m_ri->release_resource(m_non_msaa_output_srv_copy);
-    m_ri->release_resource(m_non_msaa_output_rtv);
-
-    safe_release(m_d2d_rt);
-
-    if (m_frame_latency_waitable)
+    if (m_viewport_imgui_tex_id && m_device)
     {
-        ::CloseHandle(m_frame_latency_waitable);
-        m_frame_latency_waitable = nullptr;
+        m_device->imgui().unregister_texture(m_viewport_imgui_tex_id);
+        m_viewport_imgui_tex_id = nullptr;
+        m_published_output_tex_id.store(nullptr, std::memory_order_relaxed);
     }
-    m_ri->release_resource(m_swapchain);
-    m_ri->release_resource(m_swapchain_rtv);
-    m_ri->release_resource(m_swapchain_srv);
 
-    m_output_texture = {};
+    if (m_device)
+    {
+        m_device->frame().defer_release(std::move(m_hdr_target));
+        m_device->frame().defer_release(std::move(m_hdr_resolved));
+        m_device->frame().defer_release(std::move(m_sdr_target));
+        m_device->frame().defer_release(std::move(m_depth_target));
+        m_device->frame().defer_release(std::move(m_depth_copy));
+    }
 
-    m_ri->release_resource(m_output_depth);
-    m_ri->release_resource(m_output_depth_copy);
-    m_ri->release_resource(m_output_depth_srv);
-    m_ri->release_resource(m_output_depth_srv_copy);
-
-    m_ri->release_resource(m_output_dsv);
+    m_hdr_target.reset();
+    m_hdr_resolved.reset();
+    m_sdr_target.reset();
+    m_depth_target.reset();
+    m_depth_copy.reset();
 
     release_object_id_targets();
     release_outline_targets();
 }
 
-void Renderer::set_max_frame_latency(u32 latency)
-{
-    m_max_frame_latency = std::clamp<u32>(latency, 1, 16);
-    if (m_frame_latency_waitable && !get_ri()->set_maximum_frame_latency(m_swapchain, m_max_frame_latency))
-    {
-        LOG_WARNING(Graphics, "SetMaximumFrameLatency({}) failed", m_max_frame_latency);
-    }
-}
-
-void Renderer::wait_for_frame_latency()
-{
-    if (m_frame_latency_waitable)
-    {
-        JONO_EVENT("WaitFrameLatency");
-        // 1 s timeout: never hang the main thread if the swapchain stops signalling (device removed, minimised window
-        // edge cases). Alertable, as DXGI's own samples do.
-        ::WaitForSingleObjectEx(m_frame_latency_waitable, 1000, TRUE);
-    }
-}
-
 void Renderer::resize_swapchain(u32 w, u32 h)
 {
-    assert(m_window);
-
-    m_drawable_area_width = w;
-    m_drawable_area_height = h;
+    ASSERT(m_window);
+    ASSERT(m_device);
 
     LOG_VERBOSE(Graphics, "Resizing swapchain to {}x{}", w, h);
-    DXGI_FORMAT swapchain_format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    m_swapchain_format = swapchain_format;
 
-    // Create MSAA render target that resolves to non-msaa swapchain
-    DXGI_SAMPLE_DESC aa_desc{};
-    switch (m_msaa)
-    {
-        case MSAAMode::Off:
-            aa_desc.Count = 1;
-            break;
-        case MSAAMode::Msaa2x:
-            aa_desc.Count = 2;
-            break;
-        case MSAAMode::Msaa4x:
-            aa_desc.Count = 4;
-            break;
-        default:
-            break;
-    }
+    m_device->resize(w, h);
 
-    UINT quality_levels = 0;
-    constexpr DXGI_FORMAT c_hdr_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    u32 const actual_w = std::max(1u, m_device->get_swapchain_width());
+    u32 const actual_h = std::max(1u, m_device->get_swapchain_height());
+    m_drawable_area_width = actual_w;
+    m_drawable_area_height = actual_h;
 
-    m_device->CheckMultisampleQualityLevels(c_hdr_format, aa_desc.Count, &quality_levels);
-    aa_desc.Quality = (m_msaa != MSAAMode::Off) ? quality_levels - 1 : 0;
-    m_aa_desc = aa_desc;
-
-    // Release the textures before re-creating the swapchain
-    if (m_swapchain)
-    {
-        release_frame_resources();
-    }
-
-    // Create the 3D HDR output target and non-MSAA resolved/display targets
-    {
-        auto hdr_desc = CD3D11_TEXTURE2D_DESC(
-            c_hdr_format,
-            w,
-            h,
-            1,
-            1,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
-            D3D11_USAGE_DEFAULT, 0, aa_desc.Count, aa_desc.Quality);
-
-        m_output_texture.create(hdr_desc, true, true, false);
-
-        // Non-MSAA resolved HDR copy sampled by the post-processing pass
-        hdr_desc.SampleDesc.Count = 1;
-        hdr_desc.SampleDesc.Quality = 0;
-
-        std::string debug_name = "non msaa output copy";
-        m_non_msaa_output_tex_copy = m_ri->create_texture(hdr_desc, nullptr, debug_name);
-        m_non_msaa_output_srv_copy = m_ri->create_shader_resource_view(m_non_msaa_output_tex_copy, debug_name);
-
-        // Final tone-mapped sRGB-encoded SDR texture displayed by ImGui (UNORM so ImGui samples sRGB bytes as-is)
-        auto sdr_desc = CD3D11_TEXTURE2D_DESC(
-            DXGI_FORMAT_R8G8B8A8_UNORM,
-            w,
-            h,
-            1,
-            1,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
-            D3D11_USAGE_DEFAULT, 0, 1, 0);
-
-        debug_name = "non msaa output";
-        m_non_msaa_output_tex = m_ri->create_texture(sdr_desc, nullptr, debug_name);
-        m_non_msaa_output_srv = m_ri->create_shader_resource_view(m_non_msaa_output_tex, debug_name);
-        m_non_msaa_output_rtv = m_ri->create_render_target_view(m_non_msaa_output_tex, debug_name);
-    }
-
-    // Create the 3D depth target
-    auto depth_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R16_TYPELESS, w, h, 1, 1, D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, aa_desc.Count, aa_desc.Quality);
-    m_output_depth = m_ri->create_texture(depth_desc, nullptr, "Main Depth");
-    m_output_depth_copy = m_ri->create_texture(depth_desc, nullptr, "Main Depth (COPY)");
-
-    auto view_dim = D3D11_DSV_DIMENSION_TEXTURE2D;
-    auto srv_view_dim = D3D11_SRV_DIMENSION_TEXTURE2D;
-    if (m_msaa != MSAAMode::Off)
-    {
-        view_dim = D3D11_DSV_DIMENSION_TEXTURE2DMS;
-        srv_view_dim = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-    }
-
-    ID3D11Texture2D* depth = m_ri->get_raw_texture_2d(m_output_depth);
-    auto dsv_desc = CD3D11_DEPTH_STENCIL_VIEW_DESC(depth, view_dim, DXGI_FORMAT_D16_UNORM);
-    m_output_dsv = m_ri->create_depth_stencil_view(m_output_depth, dsv_desc, "Renderer::Output Depth");
-
-    auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(depth, srv_view_dim, DXGI_FORMAT_R16_UNORM);
-    m_output_depth_srv = m_ri->create_shader_resource_view(m_output_depth, srv_desc, "Renderer::Output Depth");
-    m_output_depth_srv_copy = m_ri->create_shader_resource_view(m_output_depth_copy, srv_desc, "Renderer::Output Depth(COPY)");
-
-    create_object_id_targets(w, h);
-    create_outline_targets(w, h);
-
-    // Either create the swapchain or retrieve the existing description
-    DXGI_SWAP_CHAIN_DESC desc{};
-    if (m_swapchain)
-    {
-        // Release swapchain resources before trying to resize
-        get_ri()->release_resource(m_swapchain_rtv);
-        get_ri()->release_resource(m_swapchain_srv);
-
-        get_ri()->resize_swapchain(m_swapchain, w, h);
-    }
-    else
-    {
-        desc.BufferDesc.Width = w;
-        desc.BufferDesc.Height = h;
-        desc.BufferDesc.Format = swapchain_format;
-        desc.BufferDesc.RefreshRate.Numerator = 60;
-        desc.BufferDesc.RefreshRate.Denominator = 1;
-        desc.SampleDesc.Count = 1;
-        desc.SampleDesc.Quality = 0;
-        desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
-
-        SDL_SysWMinfo info;
-        SDL_VERSION(&info.version);
-        if (SDL_GetWindowWMInfo(m_window, &info))
-        {
-            desc.OutputWindow = info.info.win.window;
-        }
-
-        if (m_game_settings.fullscreen_mode == GameCfg::FullScreenMode::Windowed || m_game_settings.fullscreen_mode == GameCfg::FullScreenMode::BorderlessWindowed)
-        {
-            desc.Windowed = TRUE;
-        }
-        else
-        {
-            desc.Windowed = FALSE;
-        }
-        desc.BufferCount = 2;
-        desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        // FRAME_LATENCY_WAITABLE_OBJECT: frame latency is now set on the swapchain (not IDXGIDevice1), and the CPU throttles
-        // by waiting on m_frame_latency_waitable. ResizeBuffers must keep passing this flag (resize_swapchain reuses desc.Flags).
-        desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
-        m_swapchain = get_ri()->create_swapchain(desc, "Swapchain");
-
-        // The swapchain lives until deinit (resizes keep it), so the waitable handle is fetched once here.
-        m_frame_latency_waitable = get_ri()->get_frame_latency_waitable_object(m_swapchain);
-        if (!m_frame_latency_waitable)
-        {
-            LOG_WARNING(Graphics, "IDXGISwapChain2 unavailable: no frame latency waitable, the CPU will not wait for the swapchain");
-        }
-        set_max_frame_latency(m_engine_settings.max_frame_latency);
-    }
-
-    // Recreate the views
-    GraphicsResourceHandle back_buffer = get_ri()->get_swapchain_buffer(m_swapchain, 0);
-    assert(back_buffer);
-    m_swapchain_rtv = get_ri()->create_render_target_view(back_buffer, "Swapchain RTV");
-    m_swapchain_srv = get_ri()->create_shader_resource_view(back_buffer, "Swapchain SRV");
-    get_ri()->release_resource(back_buffer);
-
-    // Create the D2D target for 2D rendering
-    int display = SDL_GetWindowDisplayIndex(m_window);
-
-    f32 dpi = 0.0f;
-    f32 hdpi = 0.0f;
-    f32 vdpi = 0.0f;
-    SDL_GetDisplayDPI(display, &dpi, &hdpi, &vdpi);
-
-    D2D1_RENDER_TARGET_PROPERTIES rtp = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_UNKNOWN, D2D1_ALPHA_MODE_PREMULTIPLIED), static_cast<FLOAT>(hdpi), static_cast<FLOAT>(vdpi));
-
-    ComPtr<IDXGISurface> surface;
-    m_ri->get_raw_resource(m_output_texture.get_resource())->QueryInterface(surface.GetAddressOf());
-
-    if (m_d2d_factory)
-    {
-        SUCCEEDED(m_d2d_factory->CreateDxgiSurfaceRenderTarget(surface.Get(), rtp, &m_d2d_rt));
-        set_debug_name(surface.Get(), "[D2D] Output");
-
-        m_d2d_rt->SetAntialiasMode(m_d2d_aa_mode);
-    }
-
-    // Publish the new viewport texture for the main thread's UI. The generation bump comes last (release), so a main thread
-    // that reads the new generation (acquire) also sees the new texture. A UI built against an older generation is not
-    // rendered (see GraphicsThread::render): its draw data may still point at the texture released above.
-    m_published_output_srv.store(m_ri->get_raw_srv(m_non_msaa_output_srv), std::memory_order_relaxed);
-    m_target_generation.fetch_add(1, std::memory_order_release);
+    create_window_targets(actual_w, actual_h);
 }
 
-MaterialInstance const* Renderer::InstanceState::get_material(Model const* model, u32 idx) const
+MaterialInstance const* Renderer::InstanceState::get_material(Model const* in_model, u32 idx) const
 {
     if (idx < material_overrides.size() && material_overrides[idx])
     {
         return material_overrides[idx].get();
     }
-    return model->get_material(idx);
+    return in_model->get_material(idx);
 }
 
 void Renderer::update_instance_states(RenderFrame const& frame)
@@ -479,6 +384,11 @@ void Renderer::update_instance_states(RenderFrame const& frame)
         }
 
         Model const* model = model_handle->get();
+        if (!model || !model->is_ready())
+        {
+            continue;
+        }
+
         if (!state.is_finalised)
         {
             // Once per instance, after its model finished loading
@@ -550,9 +460,9 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
 
     // Update the debug buffers
     {
-        DebugCB* debug_data = static_cast<DebugCB*>(m_cb_debug->map(ctx));
-        debug_data->visualize_mode = frame.debug.debug_mode;
-        m_cb_debug->unmap(ctx);
+        DebugCB debug_data{};
+        debug_data.visualize_mode = static_cast<u32>(frame.debug.debug_mode);
+        m_cb_debug->write(debug_data);
     }
 
     // Update the cameras
@@ -567,9 +477,10 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
     update_instance_states(frame);
 
     // Skip if no cameras are present yet.
-    bool has_cameras = frame.cameras.size() > 0;
-    if (!has_cameras)
+    if (frame.cameras.empty())
+    {
         return;
+    }
 
     // Update directional light frustums, NEEDS to happen before visibility
     RenderWorldLight* directional_light = nullptr;
@@ -584,8 +495,8 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
 
         if (directional_light && directional_light->get_casts_shadow())
         {
-            float4x4 light_space = directional_light->get_view();
-            float3 direction = hlslpp::normalize(directional_light->get_view_direction().xyz);
+            float4x4 const light_space = directional_light->get_view();
+            float3 const direction = hlslpp::normalize(directional_light->get_view_direction().xyz);
 
             std::array<CascadeInfo, MAX_CASCADES> matrices{};
             for (u32 i = 0; i < MAX_CASCADES; ++i)
@@ -595,37 +506,30 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
                 // Transform to light view space
                 box_light.transform(light_space);
 
-                // Calculate the extents(in light space)
+                // Calculate the extents (in light space)
                 float4 min_extents = box_light.m_corners[0];
                 float4 max_extents = box_light.m_corners[0];
 
                 for (u32 j = 1; j < box_light.m_corners.size(); ++j)
                 {
-                    float4 pos_light = box_light.m_corners[j];
+                    float4 const pos_light = box_light.m_corners[j];
                     min_extents = hlslpp::min(pos_light, min_extents);
                     max_extents = hlslpp::max(pos_light, max_extents);
                 }
 
-                float3 center = ((min_extents + max_extents) / 2.0f).xyz;
-                float3 extents = ((max_extents - min_extents) / 2.0f).xyz;
+                float3 center = ((min_extents + max_extents) * 0.5f).xyz;
+                float3 const extents = ((max_extents - min_extents) * 0.5f).xyz;
 
-                using namespace DirectX;
-                XMFLOAT3 xm_center;
-                XMFLOAT3 xm_extents;
-                hlslpp::store(center, reinterpret_cast<f32*>(&xm_center));
-                hlslpp::store(extents, reinterpret_cast<f32*>(&xm_extents));
-                auto box = DirectX::BoundingBox(xm_center, xm_extents);
-
-                f32 z_range = max_extents.z - min_extents.z;
-                f32 z_pullback = std::max(z_range * 5.0f, 100.0f);
+                f32 const z_range = max_extents.z - min_extents.z;
+                f32 const z_pullback = std::max(z_range * 5.0f, 100.0f);
 
                 center = hlslpp::mul(float4(center, 1.0f), hlslpp::inverse(light_space)).xyz;
-                float3 new_center = center - direction * z_pullback;
-                float4x4 new_projection = float4x4::orthographic(hlslpp::projection(hlslpp::frustum(-box.Extents.x, box.Extents.x, -box.Extents.y, box.Extents.y, 0.0f, z_pullback + z_range * 0.5f), hlslpp::zclip::zero));
-                float4x4 new_view = float4x4::look_at(new_center, center, float3{ 0.0f, 1.0f, 0.0f });
+                float3 const new_center = center - direction * z_pullback;
+                float4x4 const new_projection = float4x4::orthographic(hlslpp::projection(hlslpp::frustum(-extents.x, extents.x, -extents.y, extents.y, 0.0f, z_pullback + z_range * 0.5f), hlslpp::zclip::zero));
+                float4x4 const new_view = float4x4::look_at(new_center, center, float3{ 0.0f, 1.0f, 0.0f });
 
                 // The ortho projection maps 2 * extents onto c_shadow_map_size texels
-                f32 texel_world_size = 2.0f * std::max(box.Extents.x, box.Extents.y) / static_cast<f32>(c_shadow_map_size);
+                f32 const texel_world_size = 2.0f * std::max<f32>(extents.x, extents.y) / static_cast<f32>(c_shadow_map_size);
 
                 matrices[i] = { center, new_view, new_projection, hlslpp::mul(new_view, new_projection), texel_world_size };
             }
@@ -634,7 +538,7 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
         }
     }
 
-    // Register our visible instances and calculate visibilities for main view?
+    // Register our visible instances and calculate visibilities
     {
         JONO_EVENT("Visibility");
         m_visibility->reset();
@@ -662,13 +566,9 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
     }
 
     // Light culling step is scheduled here.
-    // 1. CPU frustum culling
-    // 2. F+ tiled culling
-
-    // 1. CPU Frustum culling
+    // 1. CPU frustum culling (fill this frame slot's light buffer)
     {
-        // Collect all local lights and update our light buffer
-        ScopedBufferAccess access{ ctx, m_light_buffer.get() };
+        ScopedBufferAccess access{ m_light_buffers[ctx.frame_slot].get() };
         ProcessedLight* light_data = static_cast<ProcessedLight*>(access.get_ptr());
         u32 n_lights = 0;
         u32 n_directional_lights = 0;
@@ -676,28 +576,31 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
         {
             if (!light.is_directional())
             {
-                ProcessedLight& data = *light_data;
-                data = {};
-                data.position = light.get_position();
-                data.direction = Shaders::float3(hlslpp::normalize(light.get_view_direction().xyz));
-                data.range = light.get_range();
-                data.color = light.get_colour();
-                data.cone = hlslpp::cos(float1(light.get_cone_angle()));
-                data.outer_cone = hlslpp::cos(float1(light.get_outer_cone_angle()));
-
-                using LightType = RenderWorldLight::LightType;
-                switch (light.get_type())
+                if (n_lights < c_max_lights)
                 {
-                    case LightType::Point:
-                        data.flags |= LIGHT_TYPE_POINT;
-                        break;
-                    case LightType::Spot:
-                        data.flags |= LIGHT_TYPE_SPOT;
-                        break;
-                }
+                    ProcessedLight& data = *light_data;
+                    data = {};
+                    data.position = light.get_position();
+                    data.direction = Shaders::float3(hlslpp::normalize(light.get_view_direction().xyz));
+                    data.range = light.get_range();
+                    data.color = light.get_colour();
+                    data.cone = hlslpp::cos(float1(light.get_cone_angle()));
+                    data.outer_cone = hlslpp::cos(float1(light.get_outer_cone_angle()));
 
-                ++n_lights;
-                ++light_data;
+                    using LightType = RenderWorldLight::LightType;
+                    switch (light.get_type())
+                    {
+                        case LightType::Point:
+                            data.flags |= LIGHT_TYPE_POINT;
+                            break;
+                        case LightType::Spot:
+                            data.flags |= LIGHT_TYPE_SPOT;
+                            break;
+                    }
+
+                    ++n_lights;
+                    ++light_data;
+                }
             }
             else
             {
@@ -708,80 +611,13 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
         m_num_directional_lights = n_directional_lights;
     }
 
-    // 2. F+ GPU Tiled culling
-    {
-        constexpr u32 c_tile_res = FPLUS_TILE_RES;
-        f32 width = static_cast<f32>(frame.window_size.x);
-        f32 height = static_cast<f32>(frame.window_size.y);
-
-        u32 tiles_x = static_cast<u32>(ceilf(width / c_tile_res));
-        u32 tiles_y = static_cast<u32>(ceilf(height / c_tile_res));
-
-        m_num_tiles_x = tiles_x;
-
-        struct FPlusCB
-        {
-            Shaders::float4x4 proj_inv;
-            Shaders::float4x4 view;
-
-            int num_tiles_x;
-            int num_tiles_y;
-            int number_of_lights;
-        };
-
-        // #TODO: Resize buffers to match screen size
-        if (!m_per_tile_info_buffer)
-        {
-            m_per_tile_info_buffer = GPUStructuredBuffer::create(m_ri, sizeof(u32), tiles_x * tiles_y, false, BufferUsage::Default);
-            m_tile_light_index_buffer = GPUStructuredBuffer::create(m_ri, sizeof(u32), tiles_x * tiles_y * FPLUS_MAX_NUM_LIGHTS_PER_TILE, false, BufferUsage::Default);
-
-            ShaderCreateParams cs_params = ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlus_Cull.hlsl");
-            cs_params.params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
-            m_fplus_cull_shader = ShaderCache::instance()->find_or_create(cs_params);
-
-            m_fplus_cb = ConstantBuffer::create(get_ri(), sizeof(FPlusCB), true, BufferUsage::Dynamic);
-        }
-
-        RenderWorldCamera const* camera = &frame.cameras[0];
-
-        // Update CB
-        {
-            ScopedBufferAccess fplus_cb_lock = ScopedBufferAccess(ctx, m_fplus_cb.get());
-            FPlusCB& cb = *static_cast<FPlusCB*>(fplus_cb_lock.get_ptr());
-            cb.num_tiles_x = tiles_x;
-            cb.num_tiles_y = tiles_y;
-            cb.number_of_lights = m_num_lights;
-
-            cb.view = camera->get_view();
-            cb.proj_inv = hlslpp::inverse(camera->get_proj());
-        }
-
-        ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
-
-        ComputeItem item{};
-        item.srvs = {
-            m_light_buffer->get_srv(),
-            m_output_depth_srv
-        };
-        item.uavs = {
-            m_tile_light_index_buffer->get_uav(),
-            m_per_tile_info_buffer->get_uav()
-        };
-        item.cbs = {
-            m_fplus_cb->get_buffer()
-        };
-        item.shader = m_fplus_cull_shader->as<ID3D11ComputeShader>().Get();
-        item.dispatch_x = tiles_x;
-        item.dispatch_y = tiles_y;
-        ctx.execute_compute_item(item);
-    }
+    // 2. Forward+ GPU Tiled culling runs after Z-prepass in draw_opaque_pass (using m_depth_copy).
 }
 
 void Renderer::draw_view(RenderContext& ctx, RenderFrame const& frame, RenderPass pass)
 {
     GPU_SCOPED_EVENT(&ctx, "Renderer::render_view");
 
-    // Setup global constant buffer
     RenderWorldCamera const* camera = frame.get_view_camera();
     if (!camera)
     {
@@ -793,126 +629,115 @@ void Renderer::draw_view(RenderContext& ctx, RenderFrame const& frame, RenderPas
     params.proj = camera->get_proj();
     params.view = camera->get_view();
     params.view_position = camera->get_position();
-
     params.view_direction = camera->get_view_direction().xyz;
+    params.reverse_z = false;
     params.pass = pass;
 
-    // For the world we always render from the top left corner
     params.viewport.x = 0.0f;
     params.viewport.y = 0.0f;
     params.viewport.width = static_cast<f32>(m_viewport_width);
     params.viewport.height = static_cast<f32>(m_viewport_height);
-    params.viewport.min_z = 0.0f;
-    params.viewport.max_z = 1.0f;
+    params.viewport.minDepth = 0.0f;
+    params.viewport.maxDepth = 1.0f;
+
+    ctx.set_viewport(0.0f, 0.0f, static_cast<f32>(m_viewport_width), static_cast<f32>(m_viewport_height));
 
     draw_world(ctx, frame, params);
 }
 
 void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewParams const& params)
 {
-    std::string pass_name = render_pass_to_string(params.pass);
+    std::string const pass_name = render_pass_to_string(params.pass);
     GPU_SCOPED_EVENT(&ctx, pass_name.c_str());
 
-    // Setup some defaults. At the moment these are applied for each pass. However
-    // ideally we would be able to have more detailed logic here to decided based on pass and mesh/material
-    {
-        DepthStencilState depth_stencil_state = DepthStencilState::Equal;
-        BlendState blend_state = BlendState::Default;
-        // The object id pass has its own depth buffer (no z-prepass), so it depth tests like the z-prepass does.
-        if (params.pass == RenderPass::ZPrePass || params.pass == RenderPass::ObjectId || is_shadow_pass(params.pass))
-        {
-            depth_stencil_state = DepthStencilState::LessEqual;
-        }
-        else if (params.pass == RenderPass::OutlineCoverage)
-        {
-            // Everything the selected object covers, even behind other geometry -> mask.r
-            depth_stencil_state = DepthStencilState::NoDepth;
-            blend_state = BlendState::WriteRed;
-        }
-        else if (params.pass == RenderPass::OutlineVisible)
-        {
-            // Only the unoccluded part, tested against the scene depth without changing it -> mask.g
-            depth_stencil_state = DepthStencilState::LessEqualReadOnly;
-            blend_state = BlendState::WriteGreen;
-        }
+    ctx.bindings.clear();
 
-        std::array<GraphicsResourceHandle, 4> samplers = {
-            Graphics::get_sampler_state(SamplerState::MinMagMipLinear),
-            Graphics::get_sampler_state(SamplerState::MinMagMipPoint),
-            Graphics::get_sampler_state(SamplerState::MinMagMipLinearClamp),
-            Graphics::get_sampler_state(SamplerState::MinMagMipPointClamp)
-        };
-        ctx.set_samplers(ShaderStage::Pixel, 0, samplers);
+    ctx.bindings.sampler(Sampler_Linear, m_device->get_sampler(GpuDevice::Sampler::MinMagMipLinear));
+    ctx.bindings.sampler(Sampler_Point, m_device->get_sampler(GpuDevice::Sampler::MinMagMipPoint));
+    ctx.bindings.sampler(Sampler_ClampLinear, m_device->get_sampler(GpuDevice::Sampler::MinMagMipLinearClamp));
+    ctx.bindings.sampler(Sampler_ClampPoint, m_device->get_sampler(GpuDevice::Sampler::MinMagMipPointClamp));
 
-        ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(depth_stencil_state), 0);
-        // Shadow passes re-bind their biased state per draw call, after the material (see the draw loop below)
-        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullBack));
-        ctx.set_blend_state(Graphics::get_blend_state(blend_state), {}, 0xffffffff);
-        ctx.set_viewports({ params.viewport });
-    }
+    GlobalCB global_cb{};
+    global_cb.ambient.ambient = float4(0.02f, 0.02f, 0.02f, 1.0f);
 
-    GlobalCB* global = static_cast<GlobalCB*>(m_cb_global->map(ctx));
-    global->ambient.ambient = float4(0.02f, 0.02f, 0.02f, 1.0f);
+    global_cb.proj = params.proj;
+    global_cb.view = params.view;
+    global_cb.inv_view = hlslpp::inverse(params.view);
+    global_cb.inv_proj = hlslpp::inverse(params.proj);
+    global_cb.inv_view_projection = hlslpp::inverse(hlslpp::mul(params.view, params.proj));
+    global_cb.view_direction = float4(params.view_direction, 0.0f);
+    global_cb.view_pos = float4(params.view_position, 1.0f);
 
-    global->proj = params.proj;
-    global->view = params.view;
-    global->inv_view = hlslpp::inverse(params.view);
-    global->inv_proj = hlslpp::inverse(params.proj);
-    global->inv_view_projection = hlslpp::inverse(hlslpp::mul(params.view, params.proj));
-    global->view_direction = float4(params.view_direction.xyz, 0.0f);
+    global_cb.vp.vp_top_x = params.viewport.x;
+    global_cb.vp.vp_top_y = params.viewport.y;
+    global_cb.vp.vp_half_width = params.viewport.width * 0.5f;
+    global_cb.vp.vp_half_height = params.viewport.height * 0.5f;
+    global_cb.vp.vp_min_depth = params.viewport.minDepth;
+    global_cb.vp.vp_max_depth = params.viewport.maxDepth;
 
-    global->view_pos = float4(params.view_position, 1.0f);
-    global->vp.vp_top_x = params.viewport.x;
-    global->vp.vp_top_y = params.viewport.y;
-    global->vp.vp_half_width = params.viewport.width / 2.0f;
-    global->vp.vp_half_height = params.viewport.height / 2.0f;
+    global_cb.num_directional_lights = std::min<u32>(m_num_directional_lights, MAX_DIRECTIONAL_LIGHTS);
+    global_cb.num_lights = m_num_lights;
+    global_cb.num_tiles_x = m_num_tiles_x;
 
-    global->num_directional_lights = std::min<u32>(u32(m_num_directional_lights), MAX_DIRECTIONAL_LIGHTS);
-    global->num_lights = m_num_lights;
-    global->num_tiles_x = m_num_tiles_x;
-
-    // Process all the lights
     u32 dir_light_idx = 0;
     for (RenderWorldLight const& light : frame.lights)
     {
         if (light.is_directional() && dir_light_idx < MAX_DIRECTIONAL_LIGHTS)
         {
-            DirectionalLightInfo* info = global->lights + dir_light_idx++;
-            info->direction = float4(light.get_view_direction().xyz, 0.0f);
-            info->colour = float4(light.get_colour(), 1.0f);
-
-            // Each directional light could have N cascades so we need to store orthographic projects for each light
-            info->light_space = float4x4::identity();
-
-            if (m_shadows_enabled)
+            DirectionalLightInfo& info = global_cb.lights[dir_light_idx++];
+            info.direction = float4(light.get_view_direction().xyz, 0.0f);
+            info.colour = float4(light.get_colour(), 1.0f);
+            info.light_space = float4x4::identity();
+            if (m_shadows_enabled && light.get_casts_shadow() && !frame.cameras.empty())
             {
-                info->num_cascades = MAX_CASCADES;
-                info->shadow_normal_offset = m_shadow_bias.normal_offset;
-                for (int j = 0; j < MAX_CASCADES; ++j)
+                f32 const n = frame.cameras[0].get_near();
+                f32 const f = frame.cameras[0].get_far();
+                info.num_cascades = MAX_CASCADES;
+                info.shadow_normal_offset = m_shadow_bias.normal_offset;
+                for (u32 j = 0; j < MAX_CASCADES; ++j)
                 {
-                    f32 n = frame.cameras[0].get_near();
-                    f32 f = frame.cameras[0].get_far();
-
-                    f32 z1 = n * pow(f / n, static_cast<f32>(j + 1) / static_cast<f32>(MAX_CASCADES));
-                    info->cascade_distance[j] = float4(z1, light.get_cascade(j).texel_world_size, 0.0f, 0.0f);
-                    info->cascade[j] = light.get_cascade(j).vp;
+                    f32 const z1 = n * pow(f / n, static_cast<f32>(j + 1) / static_cast<f32>(MAX_CASCADES));
+                    CascadeInfo const& cascade = light.get_cascade(j);
+                    info.cascade_distance[j] = float4(z1, cascade.texel_world_size, 0.0f, 0.0f);
+                    info.cascade[j] = cascade.vp;
                 }
             }
             else
             {
-                info->num_cascades = 0;
-                info->shadow_normal_offset = 0.0f;
-                for (int j = 0; j < MAX_CASCADES; ++j)
+                info.num_cascades = 0;
+                info.shadow_normal_offset = 0.0f;
+                for (u32 j = 0; j < MAX_CASCADES; ++j)
                 {
-                    info->cascade_distance[j] = {};
-                    info->cascade[j] = {};
+                    info.cascade_distance[j] = float4(0.0f);
+                    info.cascade[j] = float4x4::identity();
                 }
             }
         }
     }
-    m_cb_global->unmap(ctx);
 
-    float4x4 vp = hlslpp::mul(params.view, params.proj);
+    m_cb_global->write(global_cb);
+    m_cb_global->bind(ctx.bindings, Buffer_Global);
+    m_cb_debug->bind(ctx.bindings, Buffer_Debug);
+
+    if (params.pass == RenderPass::Opaque)
+    {
+        ctx.bindings.srv(Texture_CSM, m_shadow_map);
+        ctx.bindings.srv(Texture_Depth, m_depth_copy);
+        if (m_light_buffers[ctx.frame_slot])
+        {
+            ctx.bindings.srv(Texture_Lights, m_light_buffers[ctx.frame_slot]->get_buffer());
+        }
+        gfx::BufferHandle const tile_index_buf = m_tile_light_index_buffer
+            ? m_tile_light_index_buffer->get_buffer()
+            : (m_dummy_zero_buffer ? m_dummy_zero_buffer->get_buffer() : gfx::BufferHandle{});
+        gfx::BufferHandle const tile_info_buf = m_per_tile_info_buffer
+            ? m_per_tile_info_buffer->get_buffer()
+            : (m_dummy_zero_buffer ? m_dummy_zero_buffer->get_buffer() : gfx::BufferHandle{});
+        ctx.bindings.srv(Texture_ForwardPlusPerTileLightIndex, tile_index_buf);
+        ctx.bindings.srv(Texture_ForwardPlusTileInfo, tile_info_buf);
+    }
+
+    float4x4 const vp = hlslpp::mul(params.view, params.proj);
 
     {
         JONO_EVENT("GenerateDrawCalls");
@@ -920,129 +745,159 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
         VisibilityFrustum frustum = VisibilityFrustum::Main;
         if (is_shadow_pass(params.pass))
         {
-            u32 cascade_idx = static_cast<u32>(params.pass) - static_cast<u32>(RenderPass::ShadowCSM0);
-            frustum = static_cast<VisibilityFrustum>(*VisibilityFrustum::CSM0 + cascade_idx);
+            u32 const cascade_idx = static_cast<u32>(params.pass) - static_cast<u32>(RenderPass::ShadowCSM0);
+            frustum = static_cast<VisibilityFrustum>(static_cast<u32>(VisibilityFrustum::CSM0) + cascade_idx);
         }
-
         std::vector<u32> const& instances = m_visibility->get_visible_instances(frustum);
         m_draw_calls.reserve(instances.size());
         m_draw_calls.clear();
 
-        // #TODO: Pull this information from visible lists
-        for (u32 idx : instances)
+        for (u32 inst_idx : instances)
         {
-            u32 const object_id = frame.instances.object_ids[idx];
-
-            // Outline passes only draw the selected object
-            if (is_outline_pass(params.pass) && object_id != m_outline_draw_object_id)
+            if (inst_idx >= m_frame_instance_states.size())
             {
                 continue;
             }
 
-            // If the instance is ready we can consider adding it to the draw list
-            if (InstanceState const* state = m_frame_instance_states[idx])
+            InstanceState const* state = m_frame_instance_states[inst_idx];
+            if (!state)
             {
-                Model const* model = frame.instances.models[idx]->get();
-                for (Mesh const& mesh : model->get_meshes())
-                {
-                    DrawCall dc{};
-                    dc.transform = frame.instances.transforms[idx];
-                    dc.index_buffer = model->get_index_buffer();
-                    dc.vertex_buffer = model->get_vertex_buffer();
-                    dc.input_layout_flags = model->get_element_usages(mesh.material_index);
-                    dc.input_layout = model->get_vertex_layout(mesh.material_index);
-                    dc.material = state->get_material(model, mesh.material_index);
-                    dc.first_index = mesh.first_index;
-                    dc.first_vertex = mesh.first_vertex;
-                    dc.index_count = mesh.index_count;
-                    dc.object_id = object_id;
+                continue;
+            }
+
+            ModelHandle const* model_handle = frame.instances.models[inst_idx];
+            if (!model_handle || !model_handle->is_loaded())
+            {
+                continue;
+            }
+
+            Model const* model = model_handle->get();
+            if (!model || !model->is_ready() || !model->get_vertex_buffer() || !model->get_index_buffer())
+            {
+                continue;
+            }
+
+            u32 const object_id = frame.instances.object_ids[inst_idx];
+            if (is_outline_pass(params.pass) && object_id != m_outline_draw_object_id)
+            {
+                continue;
+            }
+            std::vector<Mesh> const& meshes = model->get_meshes();
+            for (u32 mesh_idx = 0; mesh_idx < static_cast<u32>(meshes.size()); ++mesh_idx)
+            {
+                Mesh const& mesh = meshes[mesh_idx];
+                DrawCall dc{};
+                dc.transform = frame.instances.transforms[inst_idx];
+                dc.index_buffer = model->get_index_buffer();
+                dc.vertex_buffer = model->get_vertex_buffer();
+                dc.input_layout_flags = model->get_element_usages(mesh_idx);
+                dc.material = state->get_material(model, mesh.material_index);
+                dc.first_index = mesh.first_index;
+                dc.first_vertex = mesh.first_vertex;
+                dc.index_count = mesh.index_count;
+                dc.object_id = object_id;
 #ifdef _DEBUG
-                    dc.model = model;
+                dc.model = model;
 #endif
-                    m_draw_calls.push_back(dc);
-                }
+                m_draw_calls.push_back(dc);
             }
         }
     }
 
     JONO_EVENT("Submit");
 
-    ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
-
-    // #TODO: Remove debug handling into a debug lighting system
-    if (params.debug_mode != 0)
-    {
-        GraphicsResourceHandle buffers[2] = {
-            m_cb_global->get_buffer(),
-            m_cb_debug->get_buffer()
-        };
-        ctx.set_constant_buffers(ShaderStage::Vertex | ShaderStage::Pixel, 0, buffers);
-    }
-    else
-    {
-        GraphicsResourceHandle buffers[1] = {
-            m_cb_global->get_buffer(),
-        };
-        ShaderStage s = ShaderStage::Vertex | ShaderStage::Pixel;
-        ctx.set_constant_buffers(s, 0, buffers);
-    }
-
-    GraphicsResourceHandle prev_index = GraphicsResourceHandle::invalid();
-    GraphicsResourceHandle prev_vertex = GraphicsResourceHandle::invalid();
-
     for (DrawCall const& dc : m_draw_calls)
     {
-        ConstantBufferRef const& model_cb = m_cb_model;
-        ModelCB* data = static_cast<ModelCB*>(model_cb->map(ctx));
-        data->world = dc.transform;
-        data->wv = hlslpp::mul(data->world, params.view);
-        data->wvp = hlslpp::mul(data->world, vp);
-        data->object_id = dc.object_id;
-        model_cb->unmap(ctx);
-
-        if (prev_index != dc.index_buffer)
+        if (!dc.material)
         {
-            ctx.set_index_buffer(dc.index_buffer, DXGI_FORMAT_R32_UINT, 0);
-            prev_index = dc.index_buffer;
+            continue;
         }
 
-        if (prev_vertex != dc.vertex_buffer)
+        ModelCB model_cb{};
+        model_cb.world = dc.transform;
+        model_cb.wv = hlslpp::mul(model_cb.world, params.view);
+        model_cb.wvp = hlslpp::mul(model_cb.world, vp);
+        model_cb.object_id = dc.object_id;
+        m_cb_model->write(model_cb);
+        m_cb_model->bind(ctx.bindings, Buffer_Model);
+
+        bool const shadow_pass = is_shadow_pass(params.pass);
+
+        PipelineKey key{};
+        if (shadow_pass)
         {
-            ctx.set_vertex_buffers(0, { dc.vertex_buffer }, { sizeof(Model::VertexType) }, { 0 });
-            prev_vertex = dc.vertex_buffer;
+            key.targets = m_shadow_targets;
+            key.depth = DepthPreset::LessEqual;
+        }
+        else
+        {
+            key.targets = (params.pass == RenderPass::ZPrePass) ? m_depth_only_targets : m_hdr_targets;
+            key.depth = (params.pass == RenderPass::ZPrePass)
+                ? (params.reverse_z ? DepthPreset::GreaterEqual : DepthPreset::LessEqual)
+                : DepthPreset::Equal;
+        }
+        key.blend = BlendPreset::Default;
+
+        dc.material->apply(ctx, key, dc.input_layout_flags, params);
+
+        if (params.pass == RenderPass::ObjectId)
+        {
+            key.targets = m_object_id_targets;
+            key.depth = params.reverse_z ? DepthPreset::GreaterEqual : DepthPreset::LessEqual;
+            key.blend = BlendPreset::Default;
+            key.ps = m_object_id_ps ? m_object_id_ps->get_handle() : gfx::ShaderHandle{};
+        }
+        else if (params.pass == RenderPass::OutlineCoverage)
+        {
+            key.targets = m_outline_mask_targets;
+            key.depth = DepthPreset::NoDepth;
+            key.blend = BlendPreset::WriteRed;
+            key.ps = m_outline_mask_ps ? m_outline_mask_ps->get_handle() : gfx::ShaderHandle{};
+        }
+        else if (params.pass == RenderPass::OutlineVisible)
+        {
+            key.targets = m_outline_mask_targets;
+            key.depth = DepthPreset::LessEqualReadOnly;
+            key.blend = BlendPreset::WriteGreen;
+            key.ps = m_outline_mask_ps ? m_outline_mask_ps->get_handle() : gfx::ShaderHandle{};
         }
 
-        ctx.set_constant_buffers(ShaderStage::Vertex | ShaderStage::Pixel, 2, { model_cb->get_buffer() });
-
-        // Setup the material render state
+        if (shadow_pass)
         {
-            setup_renderstate(ctx, dc.input_layout, dc.input_layout_flags, dc.material, params);
-
-            // The material only binds a pixel shader for the opaque pass; swap in the id shader here.
-            if (params.pass == RenderPass::ObjectId)
+            if (!dc.material->is_double_sided())
             {
-                ctx.set_pixel_shader(m_object_id_ps->as<ID3D11PixelShader>().Get());
-            }
-            else if (is_outline_pass(params.pass))
-            {
-                ctx.set_pixel_shader(m_outline_mask_ps->as<ID3D11PixelShader>().Get());
-            }
-
-            // Material apply binds its own cull state, which carries no depth bias. Shadow casters re-bind the biased
-            // variant per draw (see update_shadow_rasterizer_state), keeping double-sided materials unculled.
-            if (is_shadow_pass(params.pass))
-            {
-                GraphicsResourceHandle shadow_rs = dc.material->is_double_sided() ? m_shadow_rs_double_sided : m_shadow_rs;
-                if (shadow_rs.is_valid())
+                switch (m_shadow_bias.cull_mode)
                 {
-                    ctx.set_rasterizer_state(shadow_rs);
+                    case ShadowBiasSettings::CullMode::Back:
+                        key.raster = RasterPreset::CullBack;
+                        break;
+                    case ShadowBiasSettings::CullMode::Front:
+                        key.raster = RasterPreset::CullFront;
+                        break;
+                    case ShadowBiasSettings::CullMode::None:
+                        key.raster = RasterPreset::CullNone;
+                        break;
                 }
             }
-
-            ++m_frame_stats.n_draws;
-            m_frame_stats.n_primitives += static_cast<u32>(dc.index_count / 3);
-            ctx.draw_indexed(static_cast<u32>(dc.index_count), static_cast<u32>(dc.first_index), static_cast<u32>(dc.first_vertex));
+            key.depth_bias_constant = static_cast<f32>(m_shadow_bias.depth_bias);
+            key.depth_bias_slope = m_shadow_bias.slope_scaled_depth_bias;
+            key.depth_bias_clamp = m_shadow_bias.depth_bias_clamp;
         }
+
+        gfx::PipelineHandle pipeline = ctx.pipelines.get(key);
+        if (!pipeline || !pipeline->is_valid())
+        {
+            continue;
+        }
+
+        ctx.cmd.bind(pipeline, {});
+        ctx.bindings.flush(ctx.cmd, pipeline);
+        ctx.cmd.bind_vertex_buffers(0, { dc.vertex_buffer }, { 0ull });
+        ctx.cmd.bind_index_buffer(dc.index_buffer, 0, gfx::IndexType::U32);
+        ctx.cmd.draw_indexed(dc.index_count, 1, dc.first_index, dc.first_vertex, 0);
+
+        ++m_frame_stats.n_draws;
+        m_frame_stats.n_primitives += static_cast<u32>(dc.index_count / 3);
     }
 }
 
@@ -1050,44 +905,27 @@ void Renderer::prepare_shadow_pass()
 {
     if (!m_shadow_map)
     {
-        u32 num_cascades = MAX_CASCADES;
-        auto res_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_TYPELESS, c_shadow_map_size, c_shadow_map_size, num_cascades);
-        res_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
-        res_desc.MipLevels = 1;
-        m_shadow_map = get_ri()->create_texture(res_desc, nullptr, "ShadowMap");
-        if (!m_shadow_map)
-        {
-            ASSERTMSG(false, "Failed to create the shadowmap texture");
-        }
+        gfx::ColorFormat const shadow_format = gfx::RHI::get()->get_supported_depth_format({ gfx::ColorFormat::D32Sfloat, m_depth_format });
+        m_shadow_map = gfx::RHI::get()->create_image({
+            .debug_name = "ShadowMap",
+            .width = c_shadow_map_size,
+            .height = c_shadow_map_size,
+            .format = shadow_format,
+            .usage = gfx::ImageUsageFlagBits::DepthStencilAttachment | gfx::ImageUsageFlagBits::Sampled,
+            .array_layers = MAX_CASCADES,
+        });
+        ASSERTMSG(m_shadow_map, "Failed to create the shadowmap texture");
 
-        for (u32 i = 0; i < num_cascades; ++i)
-        {
-            auto view_desc = CD3D11_DEPTH_STENCIL_VIEW_DESC(get_ri()->get_raw_texture_2d(m_shadow_map), D3D11_DSV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_D32_FLOAT, 0, i);
-            m_shadow_map_dsv[i] = get_ri()->create_depth_stencil_view(m_shadow_map, view_desc);
-            if (!m_shadow_map_dsv[i])
-            {
-                ASSERTMSG(false, "Failed to create the shadowmap DSV");
-            }
-
-            auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(get_ri()->get_raw_texture_2d(m_shadow_map), D3D11_SRV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_R32_FLOAT, 0, UINT(-1), i, 1);
-            m_debug_shadow_map_srv[i] = get_ri()->create_shader_resource_view(m_shadow_map, srv_desc);
-            if (!m_debug_shadow_map_srv[i])
-            {
-                ASSERTMSG(false, "Failed to create the shadowmap SRV");
-            }
-        }
-
-        auto srv_desc = CD3D11_SHADER_RESOURCE_VIEW_DESC(get_ri()->get_raw_texture_2d(m_shadow_map), D3D11_SRV_DIMENSION_TEXTURE2DARRAY, DXGI_FORMAT_R32_FLOAT);
-        m_shadow_map_srv = get_ri()->create_shader_resource_view(m_shadow_map, srv_desc, "ShadowMap SRV");
-        if (!m_shadow_map_srv)
-        {
-            ASSERTMSG(false, "Failed to create the shadowmap SRV");
-        }
+        m_shadow_targets = {};
+        m_shadow_targets.color_count = 0;
+        m_shadow_targets.depth = m_shadow_map->get_format();
+        m_shadow_targets.sample_count = 1;
     }
 }
 
 void Renderer::begin_frame(RenderContext& ctx, RenderFrame const& frame)
 {
+    UNREFERENCED_PARAMETER(ctx);
     JONO_EVENT();
 
     m_frame_stats = {};
@@ -1102,12 +940,6 @@ void Renderer::begin_frame(RenderContext& ctx, RenderFrame const& frame)
     m_cascades_enabled = frame.debug.enable_cascade;
     m_shadow_bias = frame.debug.shadow_bias;
     m_outline_draw_width = frame.outline_width;
-
-    Viewport vp = Viewport{ 0.0f, 0.0f, static_cast<f32>(m_viewport_width), static_cast<f32>(m_viewport_height) };
-
-    ctx.begin_frame();
-    ctx.set_viewport(vp);
-    ctx.clear_targets(m_output_texture.get_rtv(), m_output_dsv, float4(0.05f, 0.05f, 0.05f, 1.0f), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 }
 
 void Renderer::end_frame(RenderContext& ctx)
@@ -1130,169 +962,95 @@ Math::Frustum Renderer::get_frustum_world(RenderFrame const& frame, u32 cam) con
 
 Math::Frustum Renderer::get_cascade_frustum(RenderWorldCamera const& camera, u32 cascade, u32 num_cascades) const
 {
-    f32 n = camera.get_near();
-    f32 f = camera.get_far();
+    f32 const n = camera.get_near();
+    f32 const f = camera.get_far();
 
-    f32 z0 = n * pow(f / n, static_cast<f32>(cascade) / static_cast<f32>(num_cascades));
-    f32 z1 = n * pow(f / n, static_cast<f32>(cascade + 1) / static_cast<f32>(num_cascades));
+    f32 const z0 = n * pow(f / n, static_cast<f32>(cascade) / static_cast<f32>(num_cascades));
+    f32 const z1 = n * pow(f / n, static_cast<f32>(cascade + 1) / static_cast<f32>(num_cascades));
 
     Math::Frustum frustum = Math::Frustum::from_fov(z0, z1, camera.get_horizontal_fov(), camera.get_vertical_fov());
 
-    float4x4 view = camera.get_view();
+    float4x4 const view = camera.get_view();
     frustum.transform(hlslpp::inverse(view));
     return frustum;
-}
-
-void Renderer::setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, MaterialInstance const* mat_instance, ViewParams const& params)
-{
-    // Bind anything coming from the material
-    mat_instance->apply(ctx, vertex_layout, flags, params);
-
-    // Bind the global textures coming from rendering systems
-    if (params.pass == RenderPass::Opaque)
-    {
-        GraphicsResourceHandle views[] = {
-            m_shadows_enabled ? m_shadow_map_srv : GraphicsResourceHandle::invalid(),
-            m_output_depth_srv_copy,
-            m_cubemap_srv,
-            m_light_buffer->get_srv(),
-            m_tile_light_index_buffer->get_srv(),
-            m_per_tile_info_buffer->get_srv()
-        };
-        ctx.set_shader_resources(ShaderStage::Pixel, Texture_CSM, views);
-    }
-}
-
-void Renderer::render_post_predebug(RenderContext& ctx)
-{
-    GPU_SCOPED_EVENT(&ctx, "Post:PreDebug");
-
-    ShaderCreateParams params = ShaderCreateParams::pixel_shader("Source/Engine/shaders/DefaultPost.px.hlsl");
-    ShaderRef post_shader = ShaderCache::instance()->find_or_create(params);
-
-    params = ShaderCreateParams::vertex_shader("Source/Engine/shaders/DefaultPost.vx.hlsl");
-    ShaderRef post_vs_shader = ShaderCache::instance()->find_or_create(params);
-
-    ctx.set_index_buffer(GraphicsResourceHandle::invalid(), DXGI_FORMAT_UNKNOWN, 0);
-    ctx.set_input_layout(post_vs_shader->get_input_layout());
-    ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
-
-    ctx.set_vertex_shader(post_vs_shader->as<ID3D11VertexShader>().Get());
-    ctx.set_pixel_shader(post_shader->as<ID3D11PixelShader>().Get());
-
-    ctx.set_shader_resources(ShaderStage::Pixel, 0, { m_non_msaa_output_srv_copy });
-
-    GraphicsResourceHandle buffer[] = { m_cb_post->get_buffer() };
-    ctx.set_constant_buffers(ShaderStage::Pixel, 0, buffer);
-
-    GraphicsResourceHandle sampler_states[] = {
-        Graphics::get_sampler_state(SamplerState::MinMagMipLinear),
-        Graphics::get_sampler_state(SamplerState::MinMagMipPoint)
-    };
-    ctx.set_samplers(ShaderStage::Pixel, 0, sampler_states);
-    ctx.draw(3, 0);
-}
-
-void Renderer::render_post_postdebug(RenderContext& ctx)
-{
-    GPU_SCOPED_EVENT(&ctx, "Post:PostDebug");
-}
-
-void Renderer::update_shadow_rasterizer_state()
-{
-    if (m_shadow_rs.is_valid() && m_shadow_rs_settings == m_shadow_bias)
-    {
-        return;
-    }
-
-    // Hardware depth bias, applied to the caster depth written into the shadow map:
-    //   bias = DepthBias * r + SlopeScaledDepthBias * max(|dz/dx|, |dz/dy|)   (clamped to DepthBiasClamp)
-    // dz/dx is the caster's depth change per shadow texel, so the slope term is "N texels worth of depth along this
-    // surface": exactly the error that causes acne, so it fixes steep surfaces without biasing flat ones.
-    // r is the smallest depth step: for D32_FLOAT that is 2^(exponent(max z of the triangle) - 23).
-    CD3D11_RASTERIZER_DESC desc{ CD3D11_DEFAULT() };
-    switch (m_shadow_bias.cull_mode)
-    {
-        case ShadowBiasSettings::CullMode::Front:
-            desc.CullMode = D3D11_CULL_FRONT;
-            break;
-        case ShadowBiasSettings::CullMode::None:
-            desc.CullMode = D3D11_CULL_NONE;
-            break;
-        case ShadowBiasSettings::CullMode::Back:
-        default:
-            desc.CullMode = D3D11_CULL_BACK;
-            break;
-    }
-    desc.DepthBias = m_shadow_bias.depth_bias;
-    desc.SlopeScaledDepthBias = m_shadow_bias.slope_scaled_depth_bias;
-    desc.DepthBiasClamp = m_shadow_bias.depth_bias_clamp;
-
-    // Safe to release while the old state is still bound: the D3D11 context holds its own reference to it
-    get_ri()->release_resource(m_shadow_rs);
-    m_shadow_rs = get_ri()->create_rasterizer_state(desc, "ShadowCaster");
-
-    // Double-sided materials render both faces in the shadow pass too, with the same bias
-    desc.CullMode = D3D11_CULL_NONE;
-    get_ri()->release_resource(m_shadow_rs_double_sided);
-    m_shadow_rs_double_sided = get_ri()->create_rasterizer_state(desc, "ShadowCasterDoubleSided");
-
-    m_shadow_rs_settings = m_shadow_bias;
 }
 
 void Renderer::draw_shadow_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "Shadows");
 
-    prepare_shadow_pass();
-    update_shadow_rasterizer_state();
-
-    RenderWorldLight const* light = nullptr;
-
-    // Retrieve the first directional light in the render world
-    auto it = std::find_if(frame.lights.begin(), frame.lights.end(), [](RenderWorldLight const& l)
-        { return l.is_directional() && l.get_casts_shadow(); });
-    if (it != frame.lights.end())
-    {
-        light = &*it;
-    }
-
-    // Cascades are fitted to camera 0 in pre_render, which skips them without cameras
-    if (!light || frame.cameras.empty())
+    if (!m_shadows_enabled || frame.cameras.empty())
     {
         return;
     }
 
-    if (light->get_casts_shadow())
+    if (!m_shadow_map)
     {
-        float3 direction = light->get_view_direction().xyz;
-        float3 position = light->get_position().xyz;
-
-        // Render out the cascades shadow map for the directional light
-        std::array<bool, MAX_CASCADES> const& render_cascade = m_cascades_enabled;
-        for (u32 i = 0; i < MAX_CASCADES; ++i)
+        prepare_shadow_pass();
+        if (!m_shadow_map)
         {
-            GPU_SCOPED_EVENT(&ctx, fmt::format("Cascade {}", i).c_str());
-            CascadeInfo const& info = light->get_cascade(i);
+            return;
+        }
+    }
 
-            ctx.set_target(GraphicsResourceHandle::invalid(), m_shadow_map_dsv[i]);
-            ctx.clear_depth_stencil(m_shadow_map_dsv[i], D3D11_CLEAR_DEPTH, 1.0f, 0);
+    RenderWorldLight const* shadow_light = nullptr;
+    for (RenderWorldLight const& light : frame.lights)
+    {
+        if (light.is_directional() && light.get_casts_shadow())
+        {
+            shadow_light = &light;
+            break;
+        }
+    }
 
-            if (!render_cascade[i])
-            {
-                continue;
-            }
+    if (!shadow_light)
+    {
+        return;
+    }
 
+    ctx.images.require(ctx.cmd, m_shadow_map, gfx::ImageLayout::DepthAttachmentOptimal);
+
+    for (u32 i = 0; i < MAX_CASCADES; ++i)
+    {
+        gfx::RenderingBeginInfo pass_info{};
+        pass_info.width = c_shadow_map_size;
+        pass_info.height = c_shadow_map_size;
+        pass_info.depth_attachment = gfx::RenderingAttachment{
+            .image = m_shadow_map,
+            .mip_level = 0,
+            .base_layer = i,
+            .layer_count = 1,
+            .load_op = gfx::LoadOp::Clear,
+            .store_op = gfx::StoreOp::Store,
+            .clear = { .depth = 1.0f, .stencil = 0 },
+        };
+
+        ctx.cmd.begin_render_pass(pass_info);
+
+        if (m_cascades_enabled[i])
+        {
+            ctx.set_viewport(c_shadow_map_size, c_shadow_map_size);
+
+            CascadeInfo const& cascade = shadow_light->get_cascade(i);
             ViewParams params{};
-            params.view = info.view;
-            params.proj = info.proj;
-            params.view_position = position;
-            params.view_direction = direction;
+            params.view = cascade.view;
+            params.proj = cascade.proj;
+            params.view_position = shadow_light->get_position();
+            params.view_direction = shadow_light->get_view_direction().xyz;
+            params.reverse_z = false;
             params.pass = static_cast<RenderPass>(static_cast<u32>(RenderPass::ShadowCSM0) + i);
-            params.viewport = Viewport(0.0f, 0.0f, static_cast<f32>(c_shadow_map_size), static_cast<f32>(c_shadow_map_size));
+            params.viewport.x = 0.0f;
+            params.viewport.y = 0.0f;
+            params.viewport.width = static_cast<f32>(c_shadow_map_size);
+            params.viewport.height = static_cast<f32>(c_shadow_map_size);
+            params.viewport.minDepth = 0.0f;
+            params.viewport.maxDepth = 1.0f;
             params.debug_mode = m_debug_mode;
+
             draw_world(ctx, frame, params);
         }
+
+        ctx.cmd.end_render_pass();
     }
 }
 
@@ -1300,146 +1058,276 @@ void Renderer::draw_z_pre_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "zprepass");
 
-    ctx.set_target(GraphicsResourceHandle::invalid(), m_output_dsv);
+    if (frame.cameras.empty() || !m_depth_target)
+    {
+        return;
+    }
 
+    bool const reverse_z = false;
+    bool const resolve_depth = (m_sample_count > 1 && m_depth_copy);
+
+    ctx.images.require(ctx.cmd, m_depth_target, gfx::ImageLayout::DepthAttachmentOptimal);
+    if (resolve_depth)
+    {
+        ctx.images.require(ctx.cmd, m_depth_copy, gfx::ImageLayout::DepthAttachmentOptimal);
+    }
+
+    gfx::RenderingBeginInfo pass_info{};
+    pass_info.width = m_depth_target->get_width();
+    pass_info.height = m_depth_target->get_height();
+    pass_info.depth_attachment = gfx::RenderingAttachment{
+        .image = m_depth_target,
+        .load_op = gfx::LoadOp::Clear,
+        .store_op = gfx::StoreOp::Store,
+        .clear = { .depth = reverse_z ? 0.0f : 1.0f, .stencil = 0 },
+        .resolve_image = resolve_depth ? m_depth_copy : gfx::ImageHandle{},
+    };
+
+    ctx.cmd.begin_render_pass(pass_info);
     draw_view(ctx, frame, RenderPass::ZPrePass);
+    ctx.cmd.end_render_pass();
 }
 
 void Renderer::draw_opaque_pass(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "opaque");
 
-    // Do a copy to our dsv tex for sampling during the opaque pass
-    copy_depth(ctx);
+    if (frame.cameras.empty() || !m_hdr_target || !m_depth_target)
+    {
+        return;
+    }
 
-    ctx.set_target(m_output_texture.get_rtv(), m_output_dsv);
+    copy_depth(ctx);
+    dispatch_forward_plus_cull(ctx, frame);
+
+    bool const resolve_msaa = (m_sample_count > 1 && m_hdr_resolved);
+
+    ctx.images.require(ctx.cmd, {
+        { &m_hdr_target, gfx::ImageLayout::ColorAttachmentOptimal },
+        { &m_depth_target, gfx::ImageLayout::DepthAttachmentOptimal },
+    });
+    if (m_shadow_map)
+    {
+        ctx.images.require(ctx.cmd, m_shadow_map, gfx::ImageLayout::ShaderReadOnlyOptimal);
+    }
+    if (resolve_msaa)
+    {
+        ctx.images.require(ctx.cmd, m_hdr_resolved, gfx::ImageLayout::ColorAttachmentOptimal);
+    }
+
+    gfx::RenderingBeginInfo pass_info{};
+    pass_info.width = m_hdr_target->get_width();
+    pass_info.height = m_hdr_target->get_height();
+    pass_info.color_attachments = {
+        gfx::RenderingAttachment{
+            .image = m_hdr_target,
+            .load_op = gfx::LoadOp::Clear,
+            .store_op = gfx::StoreOp::Store,
+            .clear = { .color = { 0.05f, 0.05f, 0.05f, 1.0f } },
+            .resolve_image = resolve_msaa ? m_hdr_resolved : gfx::ImageHandle{},
+        }
+    };
+    pass_info.depth_attachment = gfx::RenderingAttachment{
+        .image = m_depth_target,
+        .load_op = gfx::LoadOp::Load,
+        .store_op = gfx::StoreOp::Store,
+    };
+
+    ctx.cmd.begin_render_pass(pass_info);
     draw_view(ctx, frame, RenderPass::Opaque);
+    ctx.cmd.end_render_pass();
+}
+
+void Renderer::draw_debug_pass(RenderContext& ctx, RenderFrame const& frame)
+{
+    GPU_SCOPED_EVENT(&ctx, "DebugDraw");
+
+    if (frame.cameras.empty() || frame.overlays.empty() || !m_hdr_target || !m_depth_target)
+    {
+        return;
+    }
+
+    bool const resolve_msaa = (m_sample_count > 1 && m_hdr_resolved);
+
+    ctx.images.require(ctx.cmd, {
+        { &m_hdr_target, gfx::ImageLayout::ColorAttachmentOptimal },
+        { &m_depth_target, gfx::ImageLayout::DepthAttachmentOptimal },
+    });
+    if (resolve_msaa)
+    {
+        ctx.images.require(ctx.cmd, m_hdr_resolved, gfx::ImageLayout::ColorAttachmentOptimal);
+    }
+
+    gfx::RenderingBeginInfo pass_info{};
+    pass_info.width = m_hdr_target->get_width();
+    pass_info.height = m_hdr_target->get_height();
+    pass_info.color_attachments = {
+        gfx::RenderingAttachment{
+            .image = m_hdr_target,
+            .load_op = gfx::LoadOp::Load,
+            .store_op = gfx::StoreOp::Store,
+            .resolve_image = resolve_msaa ? m_hdr_resolved : gfx::ImageHandle{},
+        }
+    };
+    pass_info.depth_attachment = gfx::RenderingAttachment{
+        .image = m_depth_target,
+        .load_op = gfx::LoadOp::Load,
+        .store_op = gfx::StoreOp::Store,
+    };
+
+    ctx.cmd.begin_render_pass(pass_info);
+    ctx.set_viewport(0.0f, 0.0f, static_cast<f32>(m_viewport_width), static_cast<f32>(m_viewport_height));
+    for (IOverlay* overlay : frame.overlays)
+    {
+        if (overlay)
+        {
+            overlay->render_3d(ctx);
+        }
+    }
+    ctx.cmd.end_render_pass();
 }
 
 void Renderer::draw_post(RenderContext& ctx, RenderFrame const& frame)
 {
     GPU_SCOPED_EVENT(&ctx, "Post");
 
-    PostCB* data = static_cast<PostCB*>(m_cb_post->map(ctx));
-    data->viewport_width = static_cast<f32>(m_drawable_area_width);
-    data->viewport_height = static_cast<f32>(m_drawable_area_height);
-    m_cb_post->unmap(ctx);
-
-    if (!m_states)
+    if (!m_sdr_target)
     {
-        m_states = std::make_unique<DirectX::CommonStates>(m_device);
-        m_common_effect = std::make_unique<DirectX::BasicEffect>(m_device);
-        m_common_effect->SetVertexColorEnabled(true);
-
-        void const* shader_byte_code = nullptr;
-        size_t byte_code_length = 0;
-        m_common_effect->GetVertexShaderBytecode(&shader_byte_code, &byte_code_length);
-        ENSURE_HR(m_device->CreateInputLayout(DirectX::DX11::VertexPositionColor::InputElements, DirectX::DX11::VertexPositionColor::InputElementCount, shader_byte_code, byte_code_length, m_layout.ReleaseAndGetAddressOf()));
+        return;
     }
 
-    // #TODO: Remove DirectXTK common states
-    auto device_ctx = get_ri()->get_dx11_device_context();
-    device_ctx->OMSetBlendState(m_states->Opaque(), nullptr, 0xFFFFFFFF);
-    device_ctx->OMSetDepthStencilState(m_states->DepthRead(), 0);
-    device_ctx->RSSetState(m_states->CullNone());
-
-    device_ctx->IASetInputLayout(m_layout.Get());
-
-    float4x4 view = float4x4::identity();
-    float4x4 proj = float4x4::identity();
-    if (RenderWorldCamera const* camera = frame.get_view_camera())
+    if (!m_post_vx_shader)
     {
-        view = camera->get_view();
-        proj = camera->get_proj();
+        m_post_vx_shader = ShaderCache::instance()->find_or_create(ShaderCreateParams::vertex_shader("Source/Engine/shaders/DefaultPost.vx.slang"));
+        m_fullscreen_vs = m_post_vx_shader;
+    }
+    if (!m_post_px_shader)
+    {
+        m_post_px_shader = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/DefaultPost.px.slang"));
     }
 
-    using namespace DirectX;
-    Shaders::float4x4 view4x4 = Shaders::float4x4(view);
-    Shaders::float4x4 proj4x4 = Shaders::float4x4(proj);
-    XMMATRIX xm_view = view4x4;
-    XMMATRIX xm_proj = proj4x4;
-    m_common_effect->SetView(xm_view);
-    m_common_effect->SetProjection(xm_proj);
-    m_common_effect->Apply(device_ctx);
+    bool const can_tonemap = !frame.cameras.empty()
+        && m_hdr_target
+        && m_post_vx_shader
+        && m_post_px_shader
+        && m_post_vx_shader->is_valid()
+        && m_post_px_shader->is_valid();
 
-    if (!frame.overlays.empty())
+    if (!can_tonemap)
     {
-        GPU_SCOPED_EVENT(&ctx, "Post:RenderOverlays");
-        for (IOverlay* overlay : frame.overlays)
-        {
-            overlay->render_3d(ctx);
+        // Fallback when no camera is active or post shaders are not ready: clear SDR target for ImGui.
+        ctx.images.require(ctx.cmd, m_sdr_target, gfx::ImageLayout::ColorAttachmentOptimal);
+
+        gfx::RenderingBeginInfo pass_info{};
+        pass_info.width = m_sdr_target->get_width();
+        pass_info.height = m_sdr_target->get_height();
+        pass_info.color_attachments = {
+            gfx::RenderingAttachment{
+                .image = m_sdr_target,
+                .load_op = gfx::LoadOp::Clear,
+                .store_op = gfx::StoreOp::Store,
+                .clear = { .color = { 0.08f, 0.12f, 0.18f, 1.0f } },
+            }
+        };
+        ctx.cmd.begin_render_pass(pass_info);
+        ctx.cmd.end_render_pass();
+
+        ctx.images.require(ctx.cmd, m_sdr_target, gfx::ImageLayout::ShaderReadOnlyOptimal);
+        return;
+    }
+
+    gfx::ImageHandle const& hdr_src = (m_sample_count > 1 && m_hdr_resolved) ? m_hdr_resolved : m_hdr_target;
+    ctx.images.require(ctx.cmd, {
+        { &hdr_src, gfx::ImageLayout::ShaderReadOnlyOptimal },
+        { &m_sdr_target, gfx::ImageLayout::ColorAttachmentOptimal },
+    });
+
+    PostCB post_cb{};
+    post_cb.viewport_width = static_cast<f32>(m_sdr_target->get_width());
+    post_cb.viewport_height = static_cast<f32>(m_sdr_target->get_height());
+    m_cb_post->write(post_cb);
+
+    gfx::RenderingBeginInfo pass_info{};
+    pass_info.width = m_sdr_target->get_width();
+    pass_info.height = m_sdr_target->get_height();
+    pass_info.color_attachments = {
+        gfx::RenderingAttachment{
+            .image = m_sdr_target,
+            .load_op = gfx::LoadOp::Clear,
+            .store_op = gfx::StoreOp::Store,
+            .clear = { .color = { 0.08f, 0.12f, 0.18f, 1.0f } },
         }
-    }
+    };
+    ctx.cmd.begin_render_pass(pass_info);
 
-    // The DirectXTK effect above bound its shaders, input layout and rasterizer state directly on the
-    // device context, so the RenderContext cache no longer matches the device.
-    ctx.invalidate_state_cache();
+    ctx.set_viewport(m_sdr_target->get_width(), m_sdr_target->get_height());
+    ctx.bindings.clear();
+    m_cb_post->bind(ctx.bindings, 0);
+    ctx.bindings.srv(0, hdr_src);
+    ctx.bindings.sampler(0, m_device->get_sampler(GpuDevice::Sampler::MinMagMipLinear));
+    ctx.bindings.sampler(1, m_device->get_sampler(GpuDevice::Sampler::MinMagMipPoint));
 
-    Viewport vp{};
-    vp.width = static_cast<f32>(m_viewport_width);
-    vp.height = static_cast<f32>(m_viewport_height);
-    vp.x = 0.0f;
-    vp.y = 0.0f;
-    vp.min_z = 0.0f;
-    vp.max_z = 1.0f;
-    ctx.set_viewport(vp);
+    PipelineKey key{};
+    key.vs = m_post_vx_shader->get_handle();
+    key.ps = m_post_px_shader->get_handle();
+    key.vertex_layout = {};
+    key.raster = RasterPreset::CullNone;
+    key.depth = DepthPreset::NoDepth;
+    key.blend = BlendPreset::Default;
+    key.targets = m_sdr_targets;
 
-    // Resolve MSAA HDR scene target to non-MSAA HDR copy for post-processing
-    if (m_msaa != MSAAMode::Off)
+    gfx::PipelineHandle pipeline = ctx.pipelines.get(key);
+    if (pipeline && pipeline->is_valid())
     {
-        device_ctx->ResolveSubresource(get_ri()->get_raw_resource(m_non_msaa_output_tex_copy), 0, get_ri()->get_raw_resource(m_output_texture.get_resource()), 0, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        ctx.cmd.bind(pipeline, {});
+        ctx.bindings.flush(ctx.cmd, pipeline);
+        ctx.cmd.draw(3, 1, 0, 0);
     }
-    else
+
+    if (m_outline_ready)
     {
-        device_ctx->CopyResource(get_ri()->get_raw_resource(m_non_msaa_output_tex_copy), get_ri()->get_raw_resource(m_output_texture.get_resource()));
+        draw_outline_composite(ctx);
     }
 
-    ctx.set_target(m_non_msaa_output_rtv, GraphicsResourceHandle::invalid());
-    render_post_predebug(ctx);
+    ctx.cmd.end_render_pass();
 
-    // Selection outline on top of the tone-mapped image, so its colour is not affected by tone mapping
-    draw_outline_composite(ctx);
-
-    render_post_postdebug(ctx);
-
-    vp.width = static_cast<f32>(m_drawable_area_width);
-    vp.height = static_cast<f32>(m_drawable_area_height);
-    vp.x = 0.0f;
-    vp.y = 0.0f;
-    vp.min_z = 0.0f;
-    vp.max_z = 1.0f;
-    ctx.set_viewport(vp);
-
-    // Render main viewport ImGui
-    if (frame.imgui_draw_data)
-    {
-        GPU_SCOPED_EVENT(&ctx, "ImGui");
-
-        ctx.set_target(m_swapchain_rtv, GraphicsResourceHandle::invalid());
-        ImGui_ImplDX11_RenderDrawData(frame.imgui_draw_data);
-    }
+    ctx.images.require(ctx.cmd, m_sdr_target, gfx::ImageLayout::ShaderReadOnlyOptimal);
 }
 
 void Renderer::create_object_id_targets(u32 w, u32 h)
 {
+    gfx::RHI* rhi = gfx::RHI::get();
+
     // Always non-MSAA: integer targets cannot be resolved, and we only ever read single texels.
-    auto id_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R32_UINT, w, h, 1, 1, D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0, 1, 0);
-    m_object_id_tex = m_ri->create_texture(id_desc, nullptr, "ObjectId");
-    m_object_id_rtv = m_ri->create_render_target_view(m_object_id_tex, "ObjectId RTV");
+    m_object_id_tex = rhi->create_image({
+        .debug_name = "ObjectId",
+        .width = w,
+        .height = h,
+        .format = gfx::ColorFormat::R32Uint,
+        .usage = gfx::ImageUsageFlagBits::ColorAttachment | gfx::ImageUsageFlagBits::TransferSrc,
+        .sample_count = 1,
+    });
 
     // Separate depth buffer: the main depth buffer may be MSAA, which cannot be bound together with a non-MSAA target.
-    auto depth_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_D32_FLOAT, w, h, 1, 1, D3D11_BIND_DEPTH_STENCIL, D3D11_USAGE_DEFAULT, 0, 1, 0);
-    m_object_id_depth = m_ri->create_texture(depth_desc, nullptr, "ObjectId Depth");
-    auto dsv_desc = CD3D11_DEPTH_STENCIL_VIEW_DESC(D3D11_DSV_DIMENSION_TEXTURE2D, DXGI_FORMAT_D32_FLOAT);
-    m_object_id_dsv = m_ri->create_depth_stencil_view(m_object_id_depth, dsv_desc, "ObjectId DSV");
+    m_object_id_depth = rhi->create_image({
+        .debug_name = "ObjectId Depth",
+        .width = w,
+        .height = h,
+        .format = m_depth_format,
+        .usage = gfx::ImageUsageFlagBits::DepthStencilAttachment,
+        .sample_count = 1,
+    });
 }
 
 void Renderer::release_object_id_targets()
 {
-    m_ri->release_resource(m_object_id_rtv);
-    m_ri->release_resource(m_object_id_tex);
-    m_ri->release_resource(m_object_id_dsv);
-    m_ri->release_resource(m_object_id_depth);
+    if (m_device)
+    {
+        m_device->frame().defer_release(std::move(m_object_id_tex));
+        m_device->frame().defer_release(std::move(m_object_id_depth));
+    }
+    m_object_id_tex.reset();
+    m_object_id_depth.reset();
 }
 
 void Renderer::request_pick(PickRequest const& request)
@@ -1458,43 +1346,40 @@ std::optional<PickResult> Renderer::consume_pick_result()
 
 void Renderer::poll_pick_readbacks(RenderContext& ctx)
 {
-    // Walk the ring oldest first (the write slot is the oldest once the ring has wrapped).
+    u64 const current_frame = ctx.frame.get_frame_number();
+    gfx::RHI* rhi = gfx::RHI::get();
+
     for (u32 i = 0; i < c_pick_readback_count; ++i)
     {
-        PickReadback& readback = m_pick_readbacks[(m_pick_write_slot + i) % c_pick_readback_count];
-        if (!readback.in_flight)
+        PickReadback& rb = m_pick_readbacks[(m_pick_write_slot + i) % c_pick_readback_count];
+        if (!rb.in_flight)
         {
             continue;
         }
-
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        HRESULT hr = ctx.m_context->Map(m_ri->get_raw_resource(readback.staging), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
-        if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+        if (current_frame < rb.submit_frame + g_maxFramesInFlight)
         {
-            // Copies complete in order, so anything newer is not ready either.
             break;
         }
 
-        readback.in_flight = false;
-        if (FAILED(hr))
+        rhi->invalidate_mapped_memory(rb.staging, 0, sizeof(u32));
+        void const* mapped = rhi->get_mapped_ptr(rb.staging);
+        u32 const picked_id = mapped ? *static_cast<u32 const*>(mapped) : RenderWorldInstance::c_invalid_object_id;
+
         {
-            LOG_WARNING(Graphics, "Failed to map object id readback (hr = {:#x})", static_cast<u32>(hr));
-            continue;
+            std::lock_guard lock{ m_pick_cs };
+            m_pick_result = PickResult{ rb.request_id, picked_id };
         }
 
-        u32 const object_id = *static_cast<u32 const*>(mapped.pData);
-        ctx.m_context->Unmap(m_ri->get_raw_resource(readback.staging), 0);
-
-        std::lock_guard lock{ m_pick_cs };
-        m_pick_result = PickResult{ readback.request_id, object_id };
+        rb.in_flight = false;
+        rb.request_id = 0;
+        rb.submit_frame = 0;
     }
 }
 
 void Renderer::draw_object_id_pass(RenderContext& ctx, RenderFrame const& frame)
 {
-    JONO_EVENT();
+    GPU_SCOPED_EVENT(&ctx, "ObjectId");
 
-    // Collect results from earlier frames first, even if nothing new was requested.
     poll_pick_readbacks(ctx);
 
     std::optional<PickRequest> request;
@@ -1509,18 +1394,18 @@ void Renderer::draw_object_id_pass(RenderContext& ctx, RenderFrame const& frame)
         return;
     }
 
-    // Outside the rendered area or nothing to render with: answer "nothing" so the editor is not left waiting.
-    if (!frame.get_view_camera() || request->x >= m_viewport_width || request->y >= m_viewport_height || request->x >= m_drawable_area_width || request->y >= m_drawable_area_height)
+    if (frame.cameras.empty() || !m_object_id_tex || !m_object_id_depth
+        || request->x >= m_viewport_width || request->y >= m_viewport_height
+        || request->x >= m_object_id_tex->get_width() || request->y >= m_object_id_tex->get_height())
     {
         std::lock_guard lock{ m_pick_cs };
         m_pick_result = PickResult{ request->request_id, RenderWorldInstance::c_invalid_object_id };
         return;
     }
 
-    PickReadback& readback = m_pick_readbacks[m_pick_write_slot];
-    if (readback.in_flight)
+    PickReadback& rb = m_pick_readbacks[m_pick_write_slot];
+    if (rb.in_flight)
     {
-        // The GPU is more than c_pick_readback_count frames behind. Retry next frame unless a newer request arrived.
         std::lock_guard lock{ m_pick_cs };
         if (!m_pending_pick)
         {
@@ -1531,70 +1416,102 @@ void Renderer::draw_object_id_pass(RenderContext& ctx, RenderFrame const& frame)
 
     if (!m_object_id_ps)
     {
-        ShaderCreateParams ps_params = ShaderCreateParams::pixel_shader("Source/Engine/shaders/ObjectId.px.hlsl");
-        m_object_id_ps = ShaderCache::instance()->find_or_create(ps_params);
+        m_object_id_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/ObjectId.px.slang"));
+    }
+    if (!m_object_id_ps || !m_object_id_ps->is_valid())
+    {
+        std::lock_guard lock{ m_pick_cs };
+        m_pick_result = PickResult{ request->request_id, RenderWorldInstance::c_invalid_object_id };
+        return;
     }
 
-    GPU_SCOPED_EVENT(&ctx, "ObjectId");
+    ctx.images.require(ctx.cmd, {
+        { &m_object_id_tex, gfx::ImageLayout::ColorAttachmentOptimal },
+        { &m_object_id_depth, gfx::ImageLayout::DepthAttachmentOptimal },
+    });
 
-    // v2 of the design: only render when a pick is pending. The whole target is still rendered;
-    // a scissor rect around the cursor would be a cheap follow-up.
-    ctx.set_target(m_object_id_rtv, m_object_id_dsv);
-    ctx.clear_targets(m_object_id_rtv, m_object_id_dsv, float4(0.0f, 0.0f, 0.0f, 0.0f), D3D11_CLEAR_DEPTH, 1.0f, 0);
+    gfx::RenderingBeginInfo pass_info{};
+    pass_info.width = m_object_id_tex->get_width();
+    pass_info.height = m_object_id_tex->get_height();
+    pass_info.color_attachments = {
+        gfx::RenderingAttachment{
+            .image = m_object_id_tex,
+            .load_op = gfx::LoadOp::Clear,
+            .store_op = gfx::StoreOp::Store,
+            .clear = { .color_u32 = { 0, 0, 0, 0 } },
+        }
+    };
+    pass_info.depth_attachment = gfx::RenderingAttachment{
+        .image = m_object_id_depth,
+        .load_op = gfx::LoadOp::Clear,
+        .store_op = gfx::StoreOp::Store,
+        .clear = { .depth = 1.0f, .stencil = 0 },
+    };
+
+    ctx.cmd.begin_render_pass(pass_info);
     draw_view(ctx, frame, RenderPass::ObjectId);
-    ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
+    ctx.cmd.end_render_pass();
 
-    // Copy only the texel under the cursor; 4 bytes cross to the CPU.
-    D3D11_BOX box{};
-    box.left = request->x;
-    box.top = request->y;
-    box.front = 0;
-    box.right = request->x + 1;
-    box.bottom = request->y + 1;
-    box.back = 1;
-    ctx.m_context->CopySubresourceRegion(m_ri->get_raw_resource(readback.staging), 0, 0, 0, 0, m_ri->get_raw_resource(m_object_id_tex), 0, &box);
+    ctx.images.require(ctx.cmd, m_object_id_tex, gfx::ImageLayout::TransferSrcOptimal);
+    ctx.cmd.copy_image_to_buffer(
+        m_object_id_tex,
+        0,
+        0,
+        gfx::Offset3D{ static_cast<s32>(request->x), static_cast<s32>(request->y), 0 },
+        gfx::Extent3D{ 1, 1, 1 },
+        rb.staging,
+        0);
+    ctx.cmd.buffer_barrier(
+        rb.staging,
+        gfx::PipelineStageBits::AllTransfer,
+        gfx::AccessBits::TransferWrite,
+        gfx::PipelineStageBits::Host,
+        gfx::AccessBits::HostRead);
 
-    readback.request_id = request->request_id;
-    readback.in_flight = true;
+    rb.request_id = request->request_id;
+    rb.submit_frame = ctx.frame.get_frame_number();
+    rb.in_flight = true;
     m_pick_write_slot = (m_pick_write_slot + 1) % c_pick_readback_count;
 }
 
 void Renderer::create_outline_targets(u32 w, u32 h)
 {
-    // The mask shares m_output_dsv, so it needs the same sample count and quality as the main target.
-    UINT quality_levels = 0;
-    m_device->CheckMultisampleQualityLevels(DXGI_FORMAT_R8G8_UNORM, m_aa_desc.Count, &quality_levels);
-    if (m_aa_desc.Quality >= quality_levels)
+    gfx::RHI* rhi = gfx::RHI::get();
+
+    // The mask shares m_depth_target, so it needs the same sample count as the main target.
+    m_outline_mask = rhi->create_image({
+        .debug_name = "Outline Mask",
+        .width = w,
+        .height = h,
+        .format = gfx::ColorFormat::R8G8Unorm,
+        .usage = gfx::ImageUsageFlagBits::ColorAttachment | gfx::ImageUsageFlagBits::Sampled,
+        .sample_count = m_sample_count,
+    });
+
+    if (m_sample_count > 1)
     {
-        LOG_WARNING(Graphics, "R8G8_UNORM does not support MSAA {}x quality {}; selection outline disabled", m_aa_desc.Count, m_aa_desc.Quality);
-        return;
+        // The full-screen passes read single texels, so resolve the MSAA mask into a plain texture first.
+        m_outline_mask_resolved = rhi->create_image({
+            .debug_name = "Outline Mask Resolved",
+            .width = w,
+            .height = h,
+            .format = gfx::ColorFormat::R8G8Unorm,
+            .usage = gfx::ImageUsageFlagBits::ColorAttachment | gfx::ImageUsageFlagBits::Sampled,
+            .sample_count = 1,
+        });
     }
 
-    auto mask_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R8G8_UNORM, w, h, 1, 1, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, m_aa_desc.Count, m_aa_desc.Quality);
-    m_outline_mask = m_ri->create_texture(mask_desc, nullptr, "Outline Mask");
-    m_outline_mask_rtv = m_ri->create_render_target_view(m_outline_mask, "Outline Mask RTV");
-
-    if (m_msaa != MSAAMode::Off)
-    {
-        // The full-screen passes read single texels, so resolve the MSAA mask into a plain texture first
-        mask_desc.SampleDesc.Count = 1;
-        mask_desc.SampleDesc.Quality = 0;
-        mask_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        m_outline_mask_resolved = m_ri->create_texture(mask_desc, nullptr, "Outline Mask (Resolved)");
-        m_outline_mask_srv = m_ri->create_shader_resource_view(m_outline_mask_resolved, "Outline Mask (Resolved) SRV");
-    }
-    else
-    {
-        m_outline_mask_srv = m_ri->create_shader_resource_view(m_outline_mask, "Outline Mask SRV");
-    }
-
-    auto jfa_desc = CD3D11_TEXTURE2D_DESC(DXGI_FORMAT_R16G16_UINT, w, h, 1, 1, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0, 1, 0);
     for (u32 i = 0; i < m_outline_jfa_tex.size(); ++i)
     {
         std::string const name = fmt::format("Outline JFA {}", i);
-        m_outline_jfa_tex[i] = m_ri->create_texture(jfa_desc, nullptr, name);
-        m_outline_jfa_rtv[i] = m_ri->create_render_target_view(m_outline_jfa_tex[i], name);
-        m_outline_jfa_srv[i] = m_ri->create_shader_resource_view(m_outline_jfa_tex[i], name);
+        m_outline_jfa_tex[i] = rhi->create_image({
+            .debug_name = name,
+            .width = w,
+            .height = h,
+            .format = gfx::ColorFormat::R16G16Uint,
+            .usage = gfx::ImageUsageFlagBits::ColorAttachment | gfx::ImageUsageFlagBits::Sampled,
+            .sample_count = 1,
+        });
     }
 }
 
@@ -1602,143 +1519,392 @@ void Renderer::release_outline_targets()
 {
     m_outline_ready = false;
 
-    m_ri->release_resource(m_outline_mask_srv);
-    m_ri->release_resource(m_outline_mask_rtv);
-    m_ri->release_resource(m_outline_mask_resolved);
-    m_ri->release_resource(m_outline_mask);
-
-    for (u32 i = 0; i < m_outline_jfa_tex.size(); ++i)
+    if (m_device)
     {
-        m_ri->release_resource(m_outline_jfa_srv[i]);
-        m_ri->release_resource(m_outline_jfa_rtv[i]);
-        m_ri->release_resource(m_outline_jfa_tex[i]);
+        m_device->frame().defer_release(std::move(m_outline_mask_resolved));
+        m_device->frame().defer_release(std::move(m_outline_mask));
+        for (gfx::ImageHandle& tex : m_outline_jfa_tex)
+        {
+            m_device->frame().defer_release(std::move(tex));
+        }
     }
-}
-
-void Renderer::update_outline_cb(RenderContext& ctx, u32 jump_step)
-{
-    OutlineCB* cb = static_cast<OutlineCB*>(m_cb_outline->map(ctx));
-    // The targets are drawable-sized; only the viewport part of them is rendered
-    cb->viewport_width = std::min(m_viewport_width, get_drawable_width());
-    cb->viewport_height = std::min(m_viewport_height, get_drawable_height());
-    cb->jump_step = jump_step;
-    cb->width = m_outline_draw_width;
-    cb->visible_colour = m_outline_visible_colour;
-    cb->occluded_colour = m_outline_occluded_colour;
-    m_cb_outline->unmap(ctx);
-
-    ctx.set_constant_buffers(ShaderStage::Pixel, 0, { m_cb_outline->get_buffer() });
-}
-
-void Renderer::draw_fullscreen_pass(RenderContext& ctx, std::shared_ptr<Shader> const& ps, GraphicsResourceHandle rtv, Span<GraphicsResourceHandle> srvs)
-{
-    // Unbind the inputs first: with ping-pong targets the previous pass's input is this pass's output
-    ctx.set_shader_resources(ShaderStage::Pixel, 0, { GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid() });
-    ctx.set_target(rtv, GraphicsResourceHandle::invalid());
-    ctx.set_shader_resources(ShaderStage::Pixel, 0, srvs);
-
-    ctx.set_index_buffer(GraphicsResourceHandle::invalid(), DXGI_FORMAT_UNKNOWN, 0);
-    ctx.set_input_layout(m_fullscreen_vs->get_input_layout());
-    ctx.set_primitive_topology(PrimitiveTopology::TriangleList);
-    ctx.set_vertex_shader(m_fullscreen_vs->as<ID3D11VertexShader>().Get());
-    ctx.set_pixel_shader(ps->as<ID3D11PixelShader>().Get());
-    ctx.draw(3, 0);
+    m_outline_mask_resolved.reset();
+    m_outline_mask.reset();
+    for (gfx::ImageHandle& tex : m_outline_jfa_tex)
+    {
+        tex.reset();
+    }
 }
 
 void Renderer::draw_outline_mask_pass(RenderContext& ctx, RenderFrame const& frame)
 {
-    JONO_EVENT();
+    GPU_SCOPED_EVENT(&ctx, "OutlineMask");
 
     m_outline_ready = false;
     m_outline_draw_object_id = frame.selected_object_id;
-    if (m_outline_draw_object_id == RenderWorldInstance::c_invalid_object_id || !m_outline_mask_rtv || !frame.get_view_camera())
+
+    if (m_outline_draw_object_id == RenderWorldInstance::c_invalid_object_id
+        || frame.cameras.empty()
+        || !m_outline_mask
+        || !m_depth_target
+        || !m_outline_jfa_tex[0]
+        || !m_outline_jfa_tex[1])
     {
         return;
     }
 
     if (!m_outline_mask_ps)
     {
-        m_outline_mask_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineMask.px.hlsl"));
-        m_outline_jfa_init_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineJfaInit.px.hlsl"));
-        m_outline_jfa_step_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineJfaStep.px.hlsl"));
-        m_outline_composite_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineComposite.px.hlsl"));
-        m_fullscreen_vs = ShaderCache::instance()->find_or_create(ShaderCreateParams::vertex_shader("Source/Engine/shaders/DefaultPost.vx.hlsl"));
+        m_outline_mask_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineMask.px.slang"));
     }
-
-    GPU_SCOPED_EVENT(&ctx, "SelectionOutline");
-
-    // 1. Mask: r = coverage (no depth test), g = visible (depth tested against the scene, read-only)
+    if (!m_outline_jfa_init_ps)
     {
-        GPU_SCOPED_EVENT(&ctx, "Mask");
-        ctx.set_target(m_outline_mask_rtv, m_output_dsv);
-        ctx.clear_render_target(m_outline_mask_rtv, float4(0.0f, 0.0f, 0.0f, 0.0f));
-        draw_view(ctx, frame, RenderPass::OutlineCoverage);
-        draw_view(ctx, frame, RenderPass::OutlineVisible);
-        ctx.set_target(GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid());
-
-        if (m_msaa != MSAAMode::Off)
-        {
-            ctx.m_context->ResolveSubresource(m_ri->get_raw_resource(m_outline_mask_resolved), 0, m_ri->get_raw_resource(m_outline_mask), 0, DXGI_FORMAT_R8G8_UNORM);
-        }
+        m_outline_jfa_init_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineJfaInit.px.slang"));
     }
-
-    // 2. Jump flood: every texel ends up holding the nearest coverage pixel ("seed").
+    if (!m_outline_jfa_step_ps)
     {
-        GPU_SCOPED_EVENT(&ctx, "JumpFlood");
-
-        ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(DepthStencilState::NoDepth), 0);
-        ctx.set_blend_state(Graphics::get_blend_state(BlendState::Default), {}, 0xffffffff);
-        ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
-
-        update_outline_cb(ctx, 0);
-        draw_fullscreen_pass(ctx, m_outline_jfa_init_ps, m_outline_jfa_rtv[0], { m_outline_mask_srv });
-
-        // Steps first, first/2, ..., 1 reach up to 2 * first - 1 pixels. The composite needs width + 1
-        // (1 pixel soft edge), so first = bit_ceil(width + 2) / 2.
-        u32 const width_px = static_cast<u32>(std::ceil(std::max(m_outline_draw_width, 0.0f)));
-        u32 src = 0;
-        for (u32 step = std::bit_ceil(width_px + 2) / 2; step > 0; step /= 2)
+        m_outline_jfa_step_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineJfaStep.px.slang"));
+    }
+    if (!m_outline_composite_ps)
+    {
+        m_outline_composite_ps = ShaderCache::instance()->find_or_create(ShaderCreateParams::pixel_shader("Source/Engine/shaders/OutlineComposite.px.slang"));
+    }
+    if (!m_fullscreen_vs)
+    {
+        if (!m_post_vx_shader)
         {
-            update_outline_cb(ctx, step);
-            draw_fullscreen_pass(ctx, m_outline_jfa_step_ps, m_outline_jfa_rtv[1 - src], { m_outline_jfa_srv[src] });
-            src = 1 - src;
+            m_post_vx_shader = ShaderCache::instance()->find_or_create(ShaderCreateParams::vertex_shader("Source/Engine/shaders/DefaultPost.vx.slang"));
         }
-        m_outline_jfa_result = src;
-
-        ctx.set_shader_resources(ShaderStage::Pixel, 0, { GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid() });
+        m_fullscreen_vs = m_post_vx_shader;
     }
 
-    m_outline_ready = true;
-
-    // draw_post's 3D overlays draw into whatever is bound, which used to be the opaque pass's target
-    ctx.set_target(m_output_texture.get_rtv(), m_output_dsv);
-}
-
-void Renderer::draw_outline_composite(RenderContext& ctx)
-{
-    if (!m_outline_ready)
+    if (!m_outline_mask_ps || !m_outline_mask_ps->is_valid()
+        || !m_outline_jfa_init_ps || !m_outline_jfa_init_ps->is_valid()
+        || !m_outline_jfa_step_ps || !m_outline_jfa_step_ps->is_valid()
+        || !m_outline_composite_ps || !m_outline_composite_ps->is_valid()
+        || !m_fullscreen_vs || !m_fullscreen_vs->is_valid())
     {
         return;
     }
 
-    GPU_SCOPED_EVENT(&ctx, "SelectionOutline:Composite");
+    bool const resolve_msaa = (m_sample_count > 1 && m_outline_mask_resolved);
+    ctx.images.require(ctx.cmd, {
+        { &m_outline_mask, gfx::ImageLayout::ColorAttachmentOptimal },
+        { &m_depth_target, gfx::ImageLayout::DepthAttachmentOptimal },
+    });
+    if (resolve_msaa)
+    {
+        ctx.images.require(ctx.cmd, m_outline_mask_resolved, gfx::ImageLayout::ColorAttachmentOptimal);
+    }
 
-    ctx.set_depth_stencil_state(Graphics::get_depth_stencil_state(DepthStencilState::NoDepth), 0);
-    ctx.set_blend_state(Graphics::get_blend_state(BlendState::AlphaBlendColourOnly), {}, 0xffffffff);
-    ctx.set_rasterizer_state(Graphics::get_rasterizer_state(RasterizerState::CullNone));
+    {
+        gfx::RenderingBeginInfo pass_info{};
+        pass_info.width = m_outline_mask->get_width();
+        pass_info.height = m_outline_mask->get_height();
+        pass_info.color_attachments = {
+            gfx::RenderingAttachment{
+                .image = m_outline_mask,
+                .load_op = gfx::LoadOp::Clear,
+                .store_op = gfx::StoreOp::Store,
+                .clear = { .color = { 0.0f, 0.0f, 0.0f, 0.0f } },
+                .resolve_image = resolve_msaa ? m_outline_mask_resolved : gfx::ImageHandle{},
+            }
+        };
+        pass_info.depth_attachment = gfx::RenderingAttachment{
+            .image = m_depth_target,
+            .load_op = gfx::LoadOp::Load,
+            .store_op = gfx::StoreOp::Store,
+        };
 
-    update_outline_cb(ctx, 0);
-    draw_fullscreen_pass(ctx, m_outline_composite_ps, m_non_msaa_output_rtv, { m_outline_jfa_srv[m_outline_jfa_result], m_outline_mask_srv });
+        ctx.cmd.begin_render_pass(pass_info);
+        draw_view(ctx, frame, RenderPass::OutlineCoverage);
+        draw_view(ctx, frame, RenderPass::OutlineVisible);
+        ctx.cmd.end_render_pass();
+    }
 
-    // Next frame renders into these, so don't leave them bound as inputs
-    ctx.set_shader_resources(ShaderStage::Pixel, 0, { GraphicsResourceHandle::invalid(), GraphicsResourceHandle::invalid() });
-    ctx.set_blend_state(Graphics::get_blend_state(BlendState::Default), {}, 0xffffffff);
+    gfx::ImageHandle const& mask_src = resolve_msaa ? m_outline_mask_resolved : m_outline_mask;
+    ctx.images.require(ctx.cmd, mask_src, gfx::ImageLayout::ShaderReadOnlyOptimal);
+
+    u32 const jfa_w = m_outline_jfa_tex[0]->get_width();
+    u32 const jfa_h = m_outline_jfa_tex[0]->get_height();
+
+    auto make_outline_cb = [&](u32 jump_step)
+    {
+        OutlineCB cb{};
+        cb.viewport_width = std::min(m_viewport_width, jfa_w);
+        cb.viewport_height = std::min(m_viewport_height, jfa_h);
+        cb.jump_step = jump_step;
+        cb.width = m_outline_draw_width;
+        cb.visible_colour = m_outline_visible_colour;
+        cb.occluded_colour = m_outline_occluded_colour;
+        return cb;
+    };
+
+    {
+        ctx.images.require(ctx.cmd, m_outline_jfa_tex[0], gfx::ImageLayout::ColorAttachmentOptimal);
+
+        gfx::RenderingBeginInfo pass_info{};
+        pass_info.width = jfa_w;
+        pass_info.height = jfa_h;
+        pass_info.color_attachments = {
+            gfx::RenderingAttachment{
+                .image = m_outline_jfa_tex[0],
+                .load_op = gfx::LoadOp::DontCare,
+                .store_op = gfx::StoreOp::Store,
+            }
+        };
+        ctx.cmd.begin_render_pass(pass_info);
+        ctx.set_viewport(jfa_w, jfa_h);
+
+        m_cb_outline->write(make_outline_cb(0));
+        ctx.bindings.clear();
+        m_cb_outline->bind(ctx.bindings, 0);
+        ctx.bindings.srv(0, mask_src);
+
+        PipelineKey key{};
+        key.vs = m_fullscreen_vs->get_handle();
+        key.ps = m_outline_jfa_init_ps->get_handle();
+        key.vertex_layout = {};
+        key.raster = RasterPreset::CullNone;
+        key.depth = DepthPreset::NoDepth;
+        key.blend = BlendPreset::Default;
+        key.targets = m_outline_jfa_targets;
+
+        gfx::PipelineHandle pipeline = ctx.pipelines.get(key);
+        if (pipeline && pipeline->is_valid())
+        {
+            ctx.cmd.bind(pipeline, {});
+            ctx.bindings.flush(ctx.cmd, pipeline);
+            ctx.cmd.draw(3, 1, 0, 0);
+        }
+        ctx.cmd.end_render_pass();
+    }
+
+    u32 const width_px = static_cast<u32>(std::ceil(std::max(m_outline_draw_width, 0.0f)));
+    u32 src = 0;
+    for (u32 step = std::bit_ceil(width_px + 2u) / 2u; step > 0; step /= 2u)
+    {
+        u32 const dst = 1u - src;
+        ctx.images.require(ctx.cmd, {
+            { &m_outline_jfa_tex[src], gfx::ImageLayout::ShaderReadOnlyOptimal },
+            { &m_outline_jfa_tex[dst], gfx::ImageLayout::ColorAttachmentOptimal },
+        });
+
+        gfx::RenderingBeginInfo pass_info{};
+        pass_info.width = jfa_w;
+        pass_info.height = jfa_h;
+        pass_info.color_attachments = {
+            gfx::RenderingAttachment{
+                .image = m_outline_jfa_tex[dst],
+                .load_op = gfx::LoadOp::DontCare,
+                .store_op = gfx::StoreOp::Store,
+            }
+        };
+        ctx.cmd.begin_render_pass(pass_info);
+        ctx.set_viewport(jfa_w, jfa_h);
+
+        m_cb_outline->write(make_outline_cb(step));
+        ctx.bindings.clear();
+        m_cb_outline->bind(ctx.bindings, 0);
+        ctx.bindings.srv(0, m_outline_jfa_tex[src]);
+
+        PipelineKey key{};
+        key.vs = m_fullscreen_vs->get_handle();
+        key.ps = m_outline_jfa_step_ps->get_handle();
+        key.vertex_layout = {};
+        key.raster = RasterPreset::CullNone;
+        key.depth = DepthPreset::NoDepth;
+        key.blend = BlendPreset::Default;
+        key.targets = m_outline_jfa_targets;
+
+        gfx::PipelineHandle pipeline = ctx.pipelines.get(key);
+        if (pipeline && pipeline->is_valid())
+        {
+            ctx.cmd.bind(pipeline, {});
+            ctx.bindings.flush(ctx.cmd, pipeline);
+            ctx.cmd.draw(3, 1, 0, 0);
+        }
+        ctx.cmd.end_render_pass();
+
+        src = dst;
+    }
+
+    m_outline_jfa_result = src;
+    ctx.images.require(ctx.cmd, m_outline_jfa_tex[m_outline_jfa_result], gfx::ImageLayout::ShaderReadOnlyOptimal);
+    m_outline_ready = true;
+}
+
+void Renderer::draw_outline_composite(RenderContext& ctx)
+{
+    if (!m_outline_ready
+        || !m_fullscreen_vs || !m_fullscreen_vs->is_valid()
+        || !m_outline_composite_ps || !m_outline_composite_ps->is_valid()
+        || !m_outline_jfa_tex[m_outline_jfa_result]
+        || !m_sdr_target)
+    {
+        return;
+    }
+
+    gfx::ImageHandle const& mask_src = (m_sample_count > 1 && m_outline_mask_resolved) ? m_outline_mask_resolved : m_outline_mask;
+    if (!mask_src)
+    {
+        return;
+    }
+
+    u32 const vp_w = std::min(m_viewport_width, m_sdr_target->get_width());
+    u32 const vp_h = std::min(m_viewport_height, m_sdr_target->get_height());
+    if (vp_w == 0 || vp_h == 0)
+    {
+        return;
+    }
+
+    ctx.set_viewport(vp_w, vp_h);
+
+    OutlineCB cb{};
+    cb.viewport_width = vp_w;
+    cb.viewport_height = vp_h;
+    cb.jump_step = 0;
+    cb.width = m_outline_draw_width;
+    cb.visible_colour = m_outline_visible_colour;
+    cb.occluded_colour = m_outline_occluded_colour;
+    m_cb_outline->write(cb);
+
+    ctx.bindings.clear();
+    m_cb_outline->bind(ctx.bindings, 0);
+    ctx.bindings.srv(0, m_outline_jfa_tex[m_outline_jfa_result]);
+    ctx.bindings.srv(1, mask_src);
+
+    PipelineKey key{};
+    key.vs = m_fullscreen_vs->get_handle();
+    key.ps = m_outline_composite_ps->get_handle();
+    key.vertex_layout = {};
+    key.raster = RasterPreset::CullNone;
+    key.depth = DepthPreset::NoDepth;
+    key.blend = BlendPreset::AlphaBlendColourOnly;
+    key.targets = m_sdr_targets;
+
+    gfx::PipelineHandle pipeline = ctx.pipelines.get(key);
+    if (pipeline && pipeline->is_valid())
+    {
+        ctx.cmd.bind(pipeline, {});
+        ctx.bindings.flush(ctx.cmd, pipeline);
+        ctx.cmd.draw(3, 1, 0, 0);
+    }
 }
 
 void Renderer::copy_depth(RenderContext& ctx)
 {
-    // #TODO: Implement copy_depth function
-    ctx.m_context->CopyResource(m_ri->get_raw_texture_2d(m_output_depth_copy), m_ri->get_raw_texture_2d(m_output_depth));
+    if (!m_depth_target || !m_depth_copy)
+    {
+        return;
+    }
+
+    if (m_sample_count > 1)
+    {
+        ctx.images.require(ctx.cmd, m_depth_copy, gfx::ImageLayout::ShaderReadOnlyOptimal);
+        return;
+    }
+
+    ctx.images.require(ctx.cmd, {
+        { &m_depth_target, gfx::ImageLayout::TransferSrcOptimal },
+        { &m_depth_copy, gfx::ImageLayout::TransferDstOptimal },
+    });
+    ctx.cmd.copy_image(m_depth_target, m_depth_copy);
+    ctx.images.require(ctx.cmd, m_depth_copy, gfx::ImageLayout::ShaderReadOnlyOptimal);
+}
+
+void Renderer::dispatch_forward_plus_cull(RenderContext& ctx, RenderFrame const& frame)
+{
+    if (frame.cameras.empty() || !m_depth_copy || !m_fplus_cb || !m_light_buffers[ctx.frame_slot])
+    {
+        return;
+    }
+
+    RenderWorldCamera const* camera = frame.get_view_camera();
+    if (!camera)
+    {
+        return;
+    }
+
+    if (!m_fplus_cull_shader)
+    {
+        m_fplus_cull_shader = ShaderCache::instance()->find_or_create(ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlus_Cull.cs.slang"));
+    }
+    if (!m_fplus_cull_shader)
+    {
+        return;
+    }
+
+    u32 const tiles_x = std::max(1u, (m_viewport_width + FPLUS_TILE_RES - 1u) / FPLUS_TILE_RES);
+    u32 const tiles_y = std::max(1u, (m_viewport_height + FPLUS_TILE_RES - 1u) / FPLUS_TILE_RES);
+    m_num_tiles_x = tiles_x;
+    u32 const total_tiles = tiles_x * tiles_y;
+
+    if (!m_tile_light_index_buffer || !m_per_tile_info_buffer || total_tiles > m_tile_buffer_capacity)
+    {
+        m_tile_light_index_buffer = GPUStructuredBuffer::create(
+            sizeof(u32),
+            static_cast<u64>(total_tiles) * FPLUS_MAX_NUM_LIGHTS_PER_TILE,
+            false,
+            nullptr,
+            "ForwardPlusTileLightIndices");
+        m_per_tile_info_buffer = GPUStructuredBuffer::create(
+            sizeof(u32),
+            total_tiles,
+            false,
+            nullptr,
+            "ForwardPlusPerTileInfo");
+        m_tile_buffer_capacity = total_tiles;
+    }
+    if (!m_tile_light_index_buffer || !m_per_tile_info_buffer)
+    {
+        return;
+    }
+
+    PipelineKey key{};
+    key.cs = m_fplus_cull_shader->get_handle();
+    gfx::PipelineHandle pipeline = ctx.pipelines.get(key);
+    if (!pipeline || !pipeline->is_valid())
+    {
+        return;
+    }
+
+    FPlusCB cb{};
+    cb.projection_inv = hlslpp::inverse(camera->get_proj());
+    cb.view = camera->get_view();
+    cb.num_tiles_x = static_cast<s32>(tiles_x);
+    cb.num_tiles_y = static_cast<s32>(tiles_y);
+    cb.number_of_lights = static_cast<s32>(m_num_lights);
+    cb.pad0 = 0;
+    m_fplus_cb->write(cb);
+
+    GPU_SCOPED_EVENT(&ctx, "ForwardPlusCull");
+
+    ctx.images.require(ctx.cmd, m_depth_copy, gfx::ImageLayout::ShaderReadOnlyOptimal);
+
+    ctx.bindings.clear();
+    m_fplus_cb->bind(ctx.bindings, 0);
+    ctx.bindings.srv(0, m_light_buffers[ctx.frame_slot]->get_buffer());
+    ctx.bindings.srv(1, m_depth_copy);
+    ctx.bindings.uav(0, m_tile_light_index_buffer->get_buffer());
+    ctx.bindings.uav(1, m_per_tile_info_buffer->get_buffer());
+
+    ctx.cmd.bind(pipeline, {});
+    ctx.bindings.flush(ctx.cmd, pipeline);
+    ctx.cmd.dispatch(tiles_x, tiles_y, 1);
+
+    ctx.cmd.buffer_barrier(
+        m_tile_light_index_buffer->get_buffer(),
+        gfx::PipelineStageBits::ComputeShader,
+        gfx::AccessBits::ShaderStorageWrite,
+        gfx::PipelineStageBits::FragmentShader,
+        gfx::AccessBits::ShaderStorageRead);
+    ctx.cmd.buffer_barrier(
+        m_per_tile_info_buffer->get_buffer(),
+        gfx::PipelineStageBits::ComputeShader,
+        gfx::AccessBits::ShaderStorageWrite,
+        gfx::PipelineStageBits::FragmentShader,
+        gfx::AccessBits::ShaderStorageRead);
 }
 
 } // namespace Graphics

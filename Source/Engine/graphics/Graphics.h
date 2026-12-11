@@ -1,27 +1,9 @@
 #pragma once
 
-#include <d3d11.h>
-#include <dxgi.h>
-
-#include "Graphics/GraphicsResourceHandle.h"
+#include "Graphics/GpuDevice.h"
 #include "PrecisionTimer.h"
 #include "ShaderCompiler.h"
 #include "core/singleton.h"
-
-namespace Helpers
-{
-
-inline void set_debug_object_name(IDXGIObject* obj, std::string_view const& name)
-{
-    ENSURE_HR(obj->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(name.size()), name.data()));
-}
-
-inline void set_debug_object_name(ID3D11DeviceChild* res, std::string_view const& name)
-{
-    ENSURE_HR(res->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(name.size()), name.data()));
-}
-
-} // namespace Helpers
 
 enum class DepthStencilState : u32
 {
@@ -88,19 +70,11 @@ void init();
 // On shutdown the application should call this to release all handles to the device, context and the common states.
 void deinit();
 
-// Public API to retrieve the currently initialized graphics data and common states
-ENGINE_API GraphicsResourceHandle get_blend_state(BlendState blend_state);
-ENGINE_API GraphicsResourceHandle get_rasterizer_state(RasterizerState rasterizer_state);
-ENGINE_API GraphicsResourceHandle get_depth_stencil_state(DepthStencilState depth_stencil_state);
-ENGINE_API GraphicsResourceHandle get_sampler_state(SamplerState sampler_state);
-
 ENGINE_API std::shared_ptr<class Shader> get_error_shader_px();
 ENGINE_API std::shared_ptr<class Shader> get_error_shader_vx();
 
-template <typename T>
-HRESULT set_debug_name(T* obj, std::string const& name)
-{
-    return obj->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(name.size()), name.data());
-}
+// Creates the GpuDevice's shared samplers (indexed by GpuDevice::Sampler). Mirrors the old D3D11 sampler states,
+// including the white border on the Clamp variants. Called from GpuDevice::init.
+ENGINE_API GpuDevice::SamplerSet create_shared_samplers(gfx::RHI& rhi);
 
 } // namespace Graphics

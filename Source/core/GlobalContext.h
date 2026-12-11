@@ -5,6 +5,11 @@ namespace IO
 class IPlatformIO;
 }
 
+namespace Graphics
+{
+class GpuDevice;
+}
+
 namespace enki
 {
 class TaskScheduler;
@@ -19,7 +24,7 @@ struct GlobalContext
     class AbstractGame* m_game = nullptr;
     class GraphicsThread* m_graphics_thread = nullptr;
     class TypeManager* m_type_manager = nullptr;
-    class IRenderInterface* m_render_interface = nullptr;
+    Graphics::GpuDevice* m_gpu_device = nullptr;
 };
 extern CORE_API GlobalContext* get_global_context();
 
@@ -30,6 +35,10 @@ inline class InputManager* get_input_manager()
 inline class GraphicsThread* get_graphics_thread()
 {
     return get_global_context()->m_graphics_thread;
+}
+inline Graphics::GpuDevice* get_gpu_device()
+{
+    return get_global_context()->m_gpu_device;
 }
 inline class GameEngine* get_game_engine()
 {

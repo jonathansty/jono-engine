@@ -56,8 +56,6 @@ LibImgui = {
         DependenciesRoot .. "imgui/imstb_truetype.h",
         DependenciesRoot .. "imgui/imconfig.h",
         DependenciesRoot .. "imgui/misc/debuggers/imgui.natvis",
-        DependenciesRoot .. "imgui/backends/imgui_impl_dx11.h",
-        DependenciesRoot .. "imgui/backends/imgui_impl_dx11.cpp",
         DependenciesRoot .. "imgui/backends/imgui_impl_sdl.h",
         DependenciesRoot .. "imgui/backends/imgui_impl_sdl.cpp",
         DependenciesRoot .. "imgui/backends/imgui_impl_win32.h",
@@ -139,13 +137,15 @@ LibTracy = {
     }
 }
 
-LibDirectXTK = {
-    Name = "DirectXTK",
-    Path = DependenciesRoot .. "DirectXTK/",
-    Includes = DependenciesRoot .. "DirectXTK/Inc",
-    DebugLibDirs = DependenciesRoot .. "DirectXTK/Bin/Desktop_2022/x64/Debug",
-    ReleaseLibDirs = DependenciesRoot .. "DirectXTK/Bin/Desktop_2022/x64/Release",
-    Library = "DirectXTK"
+-- The RHI (Source/RHI, StaticLib project in premake5.lua) plus the Vulkan SDK and Slang it links against.
+-- Executables that load the RHI also need the Slang DLLs copied next to them (CopySlangRuntime).
+local VulkanSdk = os.getenv("VULKAN_SDK") or "C:/VulkanSDK"
+LibRHI = {
+    Name = "RHI",
+    Includes = { "Source/RHI", VulkanSdk .. "/Include" },
+    Defines = { "GFX_API=GFX_API_VULKAN" },
+    LibDirs = VulkanSdk .. "/Lib",
+    Library = { "RHI", "vulkan-1", "slang" }
 }
 
 function LinkLibrary(Library)
@@ -202,10 +202,9 @@ function LibraryProject(Library)
         filter {}
 end
 
--- Windows SDK libs needed by D3D11/DXGI/D2D/Media Foundation code (mirrors Sharpmake's LibraryFiles)
+-- Windows SDK libs needed by Media Foundation, XAudio2, WIC and Win32 code (mirrors Sharpmake's LibraryFiles)
 WindowsSystemLibs = {
-    "dxgi", "d2d1", "WindowsCodecs", "dwrite", "d3d11", "d3dcompiler",
-    "Propsys", "mfplat", "mfreadwrite", "mfuuid", "XAudio2", "dxguid", "Winmm",
+    "WindowsCodecs", "Propsys", "mfplat", "mfreadwrite", "mfuuid", "XAudio2", "dxguid", "Winmm",
     "comdlg32", "shell32", "advapi32", "user32", "gdi32", "ole32"
 }
 

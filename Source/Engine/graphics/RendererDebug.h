@@ -1,10 +1,7 @@
 #pragma once
 #include "Debug/OverlayManager.h"
 #include "graphics/RenderFrame.h"
-#include <DirectXTK/PrimitiveBatch.h>
-#include <DirectXTK/VertexTypes.h>
-
-struct ID3D11DeviceContext;
+#include "graphics/Debug.h"
 
 namespace Graphics
 {
@@ -27,6 +24,8 @@ public:
     // Graphics thread: draws from the renderer's current RenderFrame, never from the live RenderWorld
     void render_3d(RenderContext& ctx) override;
 
+    void release(class FrameResources& frame);
+
     // Main thread (ImGui checkbox); copied into each RenderFrame
     bool get_show_shadow_debug() const { return m_show_shadow_debug; }
 
@@ -39,7 +38,7 @@ private:
 
     // 0: game camera | 1: debug camera. Main thread; selects RenderWorld::set_active_camera.
     u32 m_active_cam = 0;
-    std::shared_ptr<DirectX::DX11::PrimitiveBatch<DirectX::VertexPositionColor>> m_batch;
+    std::shared_ptr<Debug::LineBatch> m_batch; // No-op until M7 (LineBatch over the RHI)
 };
 
 } // namespace Graphics
