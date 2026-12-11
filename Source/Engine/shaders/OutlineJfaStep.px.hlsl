@@ -1,7 +1,8 @@
+#include "CommonShared.h"
 #include "Outline.hlsl"
 
 // One jump flood step: look at the 3x3 neighbours g_JumpStep pixels away and keep the nearest seed.
-Texture2D<uint2> g_seeds : register(t0);
+BIND_SRV(0) Texture2D<uint2> g_seeds SRV_SLOT(0);
 
 uint2 main(float4 pos : SV_Position) : SV_Target
 {

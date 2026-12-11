@@ -1,3 +1,4 @@
+#include "CommonShared.h"
 struct VS_OUT
 {
 	float4 position : SV_Position;
@@ -11,14 +12,14 @@ struct VS_OUT
 
 struct VS_IN
 {
-	float3 position : SV_Position;
-	float3 normal : NORMAL0;
+	VK_LOCATION(0) float3 position : POSITION0;
+	VK_LOCATION(1) float3 normal : NORMAL0;
 };
 
 
 #ifdef _VERTEX
 
-cbuffer ModelConstants : register(b2)
+BIND_CB(2) cbuffer ModelConstants CB_SLOT(2)
 {
 	float4x4 g_World;
 	float4x4 g_WorldView;

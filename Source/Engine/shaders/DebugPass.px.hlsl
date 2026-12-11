@@ -47,15 +47,15 @@ float4 main(VS_OUT vout) : SV_Target
 		// Transform our tangent normal into world space
 		float3 normal = normalize(GetWorldNormal(vout)).xyz;
 #ifdef _USE_TANGENTS
-		float3 tangent = normalize(GetWorldTangent(vout));
-		float3 bitangent = normalize(GetWorldBitangent(vout));
+		float3 tangent = normalize(GetWorldTangent(vout).xyz);
+		float3 bitangent = normalize(GetWorldBitangent(vout).xyz);
 		float3x3 TBN = float3x3(
 			tangent.xyz,
 			bitangent.xyz,
 			normal.xyz
 		);
 
-		normal = mul(float4(material.tangentNormal, 0.0f), TBN).xyz;
+		normal = mul(material.tangentNormal, TBN);
 #endif
 		output = (normal *0.5f) + 0.5f;
 		output = normal;
@@ -72,7 +72,7 @@ float4 main(VS_OUT vout) : SV_Target
 	{
 		material.albedo = float3(1.0f,1.0f,1.0f);
 		material.metalness = 0.0;
-		output = EvaluateLighting(material, vout);
+		output = EvaluateLighting(material, vout).rgb;
 	}
 	else if(g_VisualizeMode == VisualizeMode_ForwardPlusDebug)
 	{

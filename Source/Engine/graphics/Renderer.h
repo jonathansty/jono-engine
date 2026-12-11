@@ -490,8 +490,8 @@ private:
     GraphicsResourceHandle m_debug_shadow_map_srv[MAX_CASCADES];
 
     std::unique_ptr<GPUStructuredBuffer> m_light_buffer;
-    std::unique_ptr<GPUByteBuffer> m_tile_light_index_buffer;
-    std::unique_ptr<GPUByteBuffer> m_per_tile_info_buffer;
+    std::unique_ptr<GPUStructuredBuffer> m_tile_light_index_buffer;
+    std::unique_ptr<GPUStructuredBuffer> m_per_tile_info_buffer;
     std::unique_ptr<ConstantBuffer> m_fplus_cb;
     std::shared_ptr<Shader> m_fplus_cull_shader;
 

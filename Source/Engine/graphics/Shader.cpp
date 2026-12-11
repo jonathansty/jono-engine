@@ -66,7 +66,7 @@ Shader::Shader(ShaderStage type, u8 const* byte_code, u32 size, char const* debu
             inputs[i].InstanceDataStepRate = 0;
 
             // Determine the right vertex layout flags for this shader
-            if (strstr(param_desc.SemanticName, "SV_Position"))
+            if (strstr(param_desc.SemanticName, "SV_Position") || strstr(param_desc.SemanticName, "POSITION"))
             {
                 flags |= VertexLayoutFlags::Position;
             }

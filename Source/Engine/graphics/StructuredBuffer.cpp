@@ -128,7 +128,7 @@ std::unique_ptr<GPUStructuredBuffer> GPUStructuredBuffer::create(RenderInterface
         uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
         uav_desc.Buffer.FirstElement = 0;
         uav_desc.Buffer.NumElements = static_cast<UINT>(element_count);
-        result->m_srv = device->create_unordered_access_view(result->m_buffer, uav_desc);
+        result->m_uav = device->create_unordered_access_view(result->m_buffer, uav_desc);
     }
 
     return result;

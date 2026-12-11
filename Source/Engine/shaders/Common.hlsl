@@ -6,9 +6,6 @@
 #define LIGHTING_MODEL_PHONG 2
 #define LIGHTING_MODEL_PBR 3
 
-#define CB_SLOT(x)  register(b##x)
-#define SRV_SLOT(x) register(t##x)
-#define SAMPLER_SLOT(x) register(s##x)
 
 #if VS_COMPILE
 #define LIGHTING_MODEL LIGHTING_MODEL_PBR
@@ -20,24 +17,24 @@
 
 struct VS_IN
 {
-	float3 position : SV_Position;
-	float3 normal   : NORMAL0;
+	VK_LOCATION(0) float3 position : POSITION0;
+	VK_LOCATION(1) float3 normal   : NORMAL0;
 
 #ifdef _USE_TANGENTS
-	float3 tangent : TANGENT0;
-	float3 bitangent : TANGENT1;
+	VK_LOCATION(2) float3 tangent : TANGENT0;
+	VK_LOCATION(3) float3 bitangent : TANGENT1;
 #endif
 
 #ifdef _USE_UV0
-	float2 uv0 : TEXCOORD0;
+	VK_LOCATION(6) float2 uv0 : TEXCOORD0;
 #endif
 
 #ifdef _USE_UV1
-	float2 uv1 : TEXCOORD1;
+	VK_LOCATION(7) float2 uv1 : TEXCOORD1;
 #endif
 
 #ifdef _USE_COLOUR
-	float4 colour : COLOR0;
+	VK_LOCATION(10) float4 colour : COLOR0;
 #endif
 };
 
@@ -127,7 +124,7 @@ static float2 g_ScreenPosition;
 
 void SetupGlobals(VS_OUT vsOut)
 {
-	g_ScreenPosition = vsOut.position;
+	g_ScreenPosition = vsOut.position.xy;
 }
 
 #endif

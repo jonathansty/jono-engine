@@ -1,11 +1,11 @@
 #include "CommonScene.hlsl"
 #include "Lighting.hlsl"
 
-Texture2D<float4> g_albedo    				: register(t0);
-Texture2D<float4> g_metallic_roughness      : register(t1);
-Texture2D<float4> g_normal      			: register(t2); 
-Texture2D<float4> g_ao      				: register(t3); 
-Texture2D<float4> g_Emissive      		    : register(t4); 
+BIND_SRV(0) Texture2D<float4> g_albedo    				SRV_SLOT(0);
+BIND_SRV(1) Texture2D<float4> g_metallic_roughness      SRV_SLOT(1);
+BIND_SRV(2) Texture2D<float4> g_normal      			SRV_SLOT(2); 
+BIND_SRV(3) Texture2D<float4> g_ao      				SRV_SLOT(3); 
+BIND_SRV(4) Texture2D<float4> g_Emissive      		    SRV_SLOT(4); 
 
 struct MaterialData
 {
@@ -15,7 +15,7 @@ struct MaterialData
 };
 
 // b1 used for storing per material data
-cbuffer GlobalMaterialData : register(b3)
+BIND_CB(3) cbuffer GlobalMaterialData CB_SLOT(3)
 {
 	MaterialData g_MaterialData;
 }

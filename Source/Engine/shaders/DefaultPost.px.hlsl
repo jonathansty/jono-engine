@@ -1,13 +1,14 @@
-Texture2D<float4>      g_world : register(t0);
+#include "CommonShared.h"
+BIND_SRV(0) Texture2D<float4>      g_world SRV_SLOT(0);
 
-cbuffer ShaderConsts : register(b0) 
+BIND_CB(0) cbuffer ShaderConsts CB_SLOT(0) 
 {
 	float2 g_WindowSize;
 };
 
 // Default Samplers
-SamplerState g_all_linear_sampler : register(s0);
-SamplerState g_point_sampler : register(s1);
+BIND_SAMPLER(0) SamplerState g_all_linear_sampler SAMPLER_SLOT(0);
+BIND_SAMPLER(1) SamplerState g_point_sampler SAMPLER_SLOT(1);
 
 float Grayscale(float3 rgb)
 {

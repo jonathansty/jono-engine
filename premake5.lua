@@ -208,6 +208,34 @@ project "Graphics"
     AddLibraryIncludes(LibSDL2)
     filter {}
 
+project "RHI"
+    location (ProjectsDir)
+    kind "StaticLib"
+    language "C++"
+    cppdialect "C++latest" -- RHI headers need C++23 (std::print, std::unreachable, ...)
+    pchheader "rhi.pch.h"
+    pchsource (SourceDirectory .. "RHI/rhi.pch.cpp")
+    ConfigureFirstPartyWarnings()
+
+    local VulkanSdk = os.getenv("VULKAN_SDK") or "C:/VulkanSDK"
+    files {
+        SourceDirectory .. "RHI/**.h",
+        SourceDirectory .. "RHI/**.hpp",
+        SourceDirectory .. "RHI/**.cpp"
+    }
+    defines { "GFX_API=GFX_API_VULKAN" }
+    includedirs {
+        SourceDirectory .. "RHI",
+        VulkanSdk .. "/Include"
+    }
+    AddLibraryIncludes(LibSDL2)
+    AddLibraryIncludes(LibImgui) -- imgui/imgui_renderer.cpp
+    libdirs { VulkanSdk .. "/Lib" }
+    links { "vulkan-1", "slang" }
+    filter "files:Source/RHI/rhi_vma.cpp"
+        enablepch "Off"
+    filter {}
+
 project "Engine"
     location (ProjectsDir)
     kind "StaticLib"
@@ -348,6 +376,43 @@ project "PathFindingTest"
     removefiles { SourceDirectory .. "PathfindingTest/main.cpp" }
     includedirs { SourceDirectory .. "PathfindingTest" }
     AddEngineIncludes()
+    filter {}
+
+group "Tools"
+
+-- Smoke test for the Vulkan RHI: SDL window, swapchain, push descriptors. Run from the repo root.
+project "RhiSmoke"
+    location (ProjectsDir)
+    kind "ConsoleApp"
+    language "C++"
+    cppdialect "C++latest" -- RHI headers need C++23
+    debugdir (RepoRoot)
+    ConfigureFirstPartyWarnings()
+
+    local SmokeVulkanSdk = os.getenv("VULKAN_SDK") or "C:/VulkanSDK"
+    local SmokeOutDir = RepoRoot .. "/" .. BuildDir .. "/bin/%{prj.name}/%{cfg.buildcfg}"
+    files {
+        SourceDirectory .. "tools/RhiSmoke/**.cpp",
+        SourceDirectory .. "tools/RhiSmoke/**.h",
+        SourceDirectory .. "tools/RhiSmoke/**.slang"
+    }
+    defines { "GFX_API=GFX_API_VULKAN" }
+    includedirs {
+        SourceDirectory .. "RHI",
+        SmokeVulkanSdk .. "/Include"
+    }
+    AddLibraryIncludes(LibSDL2)
+    LinkLibrary(LibSDL2)
+    LinkLibrary(LibImgui) -- the shared imgui static lib: core + legacy SDL2 backend (imgui_impl_sdl)
+    libdirs { SmokeVulkanSdk .. "/Lib" }
+    links { "RHI", "vulkan-1", "slang", "user32", "gdi32", "shell32", "advapi32", "ole32" }
+    CopyRuntimeFiles(LibSDL2)
+    postbuildcommands {
+        -- slang.dll plus the DLLs it loads at runtime (slang-compiler, slang-glslang, slang-rt, ...)
+        "copy /Y \"$(VULKAN_SDK)\\Bin\\slang*.dll\" \"" .. path.translate(SmokeOutDir, "\\") .. "\\\"",
+        "{COPYFILE} \"" .. path.getabsolute(SourceDirectory .. "tools/RhiSmoke/smoke.slang") .. "\" \"" .. SmokeOutDir .. "\"",
+        "{COPYFILE} \"" .. path.getabsolute(SourceDirectory .. "RHI/imgui/imgui.slang") .. "\" \"" .. SmokeOutDir .. "\""
+    }
     filter {}
 
 if _ACTION ~= "ninja" and _OPTIONS["with-tests"] then

@@ -732,8 +732,8 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
         // #TODO: Resize buffers to match screen size
         if (!m_per_tile_info_buffer)
         {
-            m_per_tile_info_buffer = GPUByteBuffer::create(m_ri, tiles_x * tiles_y * sizeof(u32), false, BufferUsage::Default);
-            m_tile_light_index_buffer = GPUByteBuffer::create(m_ri, tiles_x * tiles_y * FPLUS_MAX_NUM_LIGHTS_PER_TILE * sizeof(u32), false, BufferUsage::Default);
+            m_per_tile_info_buffer = GPUStructuredBuffer::create(m_ri, sizeof(u32), tiles_x * tiles_y, false, BufferUsage::Default);
+            m_tile_light_index_buffer = GPUStructuredBuffer::create(m_ri, sizeof(u32), tiles_x * tiles_y * FPLUS_MAX_NUM_LIGHTS_PER_TILE, false, BufferUsage::Default);
 
             ShaderCreateParams cs_params = ShaderCreateParams::compute_shader("Source/Engine/shaders/ForwardPlus_Cull.hlsl");
             cs_params.params.flags = ShaderCompiler::CompilerFlags::CompileDebug;

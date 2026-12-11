@@ -165,15 +165,15 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 #endif
 
 	// View vector is different dependent on the pixel that is being processed!
-	float3 view = normalize(g_ViewPosition - vout.worldPosition);
+	float3 view = normalize((g_ViewPosition - vout.worldPosition).xyz);
 
 	float3 final_colour = float3(0.0,0.0,0.0);
 
-	unsigned int numDirectionalLights =  g_NumDirectionalLights;
-	for (unsigned int i = 0; i < numDirectionalLights; ++i) 
+	uint numDirectionalLights =  g_NumDirectionalLights;
+	for (uint i = 0; i < numDirectionalLights; ++i) 
 	{
-		float3 light = -normalize(g_Lights[i].direction);
-		float3 light_colour = g_Lights[i].colour;
+		float3 light = -normalize(g_Lights[i].direction.xyz);
+		float3 light_colour = g_Lights[i].colour.xyz;
 
 		float4 shadow = compute_shadow(vout.worldPosition, vout.viewPosition, g_Lights[i], geometric_normal);
 	#ifdef DEBUG_SHADOW
@@ -198,7 +198,7 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 		#if  LIGHTING_MODEL == LIGHTING_MODEL_BLINN_PHONG
 			lightColour += LightingModel_BlinnPhong(material, view, light,light_colour, normal);
 		#endif
-		lightColour *= 1.0 - (shadow * g_shadow_intensity); 
+		lightColour *= 1.0 - (shadow * g_shadow_intensity).xyz; 
 		final_colour += lightColour;
 
 
@@ -227,13 +227,13 @@ float4 EvaluateLighting(Material material, VS_OUT vout)
 
 	// #TODO: More optimized lighting? E.g. look up lights in tiled buffer or deferred lighting rendering models to capture range?
 	[loop]
-	for(unsigned int i = 0; i < numLights; ++i)
+	for(uint lightLoopIdx = 0; lightLoopIdx < numLights; ++lightLoopIdx)
 	{
 		// Map our light idx to the global idx
 #if USE_CULLED_RESULT==1
-		uint light_global_idx = g_PerTileLightIndexBuffer[firstLightIdx + i];
+		uint light_global_idx = g_PerTileLightIndexBuffer[firstLightIdx + lightLoopIdx];
 #else
-		uint light_global_idx = i;
+		uint light_global_idx = lightLoopIdx;
 #endif
 
 		ProcessedLight light = g_LocalLights[light_global_idx];

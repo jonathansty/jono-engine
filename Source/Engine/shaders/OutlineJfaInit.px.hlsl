@@ -1,7 +1,8 @@
+#include "CommonShared.h"
 #include "Outline.hlsl"
 
 // Jump flood init: covered pixels are their own seed, everything else starts without one.
-Texture2D<float2> g_mask : register(t0);
+BIND_SRV(0) Texture2D<float2> g_mask SRV_SLOT(0);
 
 uint2 main(float4 pos : SV_Position) : SV_Target
 {

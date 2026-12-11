@@ -1,6 +1,6 @@
 #include "Common.hlsl"
 
-cbuffer Data : register(b0)
+BIND_CB(0) cbuffer Data CB_SLOT(0)
 {
 	float4x4 g_ProjectionInv;
 	float4x4 g_View;
@@ -13,7 +13,7 @@ cbuffer Data : register(b0)
 
 groupshared uint ldsZMax;
 groupshared uint ldsZMin;
-groupshared uint ldsLightIdxCounterA = 0;
+groupshared uint ldsLightIdxCounterA; // Reset by thread 0 in CullLights
 groupshared uint ldsLightIdx[FPLUS_MAX_NUM_LIGHTS_PER_TILE];
 
 struct Frustum
@@ -22,11 +22,11 @@ struct Frustum
 };
 
 
-StructuredBuffer<ProcessedLight> g_LocalLights : register(t0);
-Texture2D<float> g_depth : register(t1);
+BIND_SRV(0) StructuredBuffer<ProcessedLight> g_LocalLights SRV_SLOT(0);
+BIND_SRV(1) Texture2D<float> g_depth SRV_SLOT(1);
 
-RWBuffer<uint> g_PerTileLightIndexBuffer : register(u0);
-RWBuffer<uint> g_PerTileInfo : register(u1);
+BIND_UAV(0) RWStructuredBuffer<uint> g_PerTileLightIndexBuffer UAV_SLOT(0);
+BIND_UAV(1) RWStructuredBuffer<uint> g_PerTileInfo UAV_SLOT(1);
 
 float4 CreatePlaneEquation(float4 b, float4 c)
 {

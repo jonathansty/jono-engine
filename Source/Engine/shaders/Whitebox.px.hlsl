@@ -9,7 +9,7 @@ struct MaterialData
 };
 
 // b1 used for storing per material data
-cbuffer GlobalMaterialData : register(b3)
+BIND_CB(3) cbuffer GlobalMaterialData CB_SLOT(3)
 {
 	MaterialData g_MaterialData;
 }

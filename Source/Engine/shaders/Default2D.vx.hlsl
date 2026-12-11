@@ -1,7 +1,8 @@
+#include "CommonShared.h"
  struct VS_IN
  {
-	float2 pos : POSITION0;
-	float2 uv : TEXCOORD0;
+	VK_LOCATION(0) float2 pos : POSITION0;
+	VK_LOCATION(1) float2 uv : TEXCOORD0;
  };
 
  struct VS_OUT
@@ -11,7 +12,7 @@
 	 float2 uv : TEXCOORD0;
  };
 
- cbuffer DrawData : register(b0)
+ BIND_CB(0) cbuffer DrawData CB_SLOT(0)
  {
 	float4x4 g_Proj;
 	float4 g_Color;

@@ -32,12 +32,57 @@
 #define FPLUS_NUM_THREADS_PER_TILE FPLUS_NUM_THREADS_X* FPLUS_NUM_THREADS_Y
 #define FPLUS_MAX_NUM_LIGHTS_PER_TILE 200
 
+// Explicit Vulkan binding helpers. Placed BEFORE a declaration. The slot is the D3D register number;
+// each resource class gets its own range of set 0 bindings. FXC and C++ ignore them.
+#define VK_BINDING_OFFSET_CB 0
+#define VK_BINDING_OFFSET_SRV 4
+#define VK_BINDING_OFFSET_UAV 20
+#define VK_BINDING_OFFSET_SAMPLER 24
+#ifdef __SLANG__
+#define BIND_CB(slot) [[vk::binding((slot) + VK_BINDING_OFFSET_CB, 0)]]
+#define BIND_SRV(slot) [[vk::binding((slot) + VK_BINDING_OFFSET_SRV, 0)]]
+#define BIND_UAV(slot) [[vk::binding((slot) + VK_BINDING_OFFSET_UAV, 0)]]
+#define BIND_SAMPLER(slot) [[vk::binding((slot) + VK_BINDING_OFFSET_SAMPLER, 0)]]
+#else
+#define BIND_CB(slot)
+#define BIND_SRV(slot)
+#define BIND_UAV(slot)
+#define BIND_SAMPLER(slot)
+#endif
+
+// Explicit Vulkan vertex input location. The location is the VertexLayoutFlags bit index
+// (Position 0, Normal 1, Tangent0-3 2-5, UV0-3 6-9, Colour0-3 10-13). FXC and C++ ignore it.
+#ifdef __SLANG__
+#define VK_LOCATION(n) [[vk::location(n)]]
+#else
+#define VK_LOCATION(n)
+#endif
+
+// D3D register suffixes (FXC only; Slang uses the BIND_* attributes above instead).
+// The macros include the leading ':' so they can expand to nothing. Use as `cbuffer Foo CB_SLOT(Buffer_Global)`.
+// Two levels so named slots (e.g. Buffer_Global) expand to their number before token pasting.
+#ifdef __SLANG__
+#define CB_SLOT(x)
+#define SRV_SLOT(x)
+#define UAV_SLOT(x)
+#define SAMPLER_SLOT(x)
+#else
+#define REGISTER_PASTE_(prefix, x) : register(prefix##x)
+#define REGISTER_(prefix, x) REGISTER_PASTE_(prefix, x)
+#define CB_SLOT(x) REGISTER_(b, x)
+#define SRV_SLOT(x) REGISTER_(t, x)
+#define UAV_SLOT(x) REGISTER_(u, x)
+#define SAMPLER_SLOT(x) REGISTER_(s, x)
+#endif
+
 // Define type overrides for both C++ and hlsl
 #ifdef __cplusplus
 #include "graphics/ShaderTypes.h"
 #define vec3 Shaders::float3
 #define vec4 Shaders::float4
 #define mat4x4 Shaders::float4x4
+// HLSL spelling of u32 so shared structs can use `uint` in both languages
+using uint = unsigned int;
 #else // __cplusplus
 #define f32 float
 #define vec3 float3
@@ -78,7 +123,7 @@ struct ViewportInfo
 struct ProcessedLight
 {
     vec3 position;
-    unsigned int flags;
+    uint flags;
 
     vec3 color;
     f32 range;

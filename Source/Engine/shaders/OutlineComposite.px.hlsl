@@ -1,8 +1,9 @@
+#include "CommonShared.h"
 #include "Outline.hlsl"
 
 // Draws the outline over the tone-mapped image (alpha blended, destination alpha untouched).
-Texture2D<uint2> g_seeds : register(t0);  // Jump flood result: nearest coverage pixel
-Texture2D<float2> g_mask : register(t1);  // r = coverage, g = visible
+BIND_SRV(0) Texture2D<uint2> g_seeds SRV_SLOT(0);  // Jump flood result: nearest coverage pixel
+BIND_SRV(1) Texture2D<float2> g_mask SRV_SLOT(1);  // r = coverage, g = visible
 
 float4 main(float4 pos : SV_Position) : SV_Target
 {
