@@ -11,6 +11,16 @@ on:
       - 'External/**'
       - 'premake5.lua'
       - 'dependencies.lua'
+  pull_request:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/**'
+      - 'Source/**'
+      - 'Tools/**'
+      - 'External/**'
+      - 'premake5.lua'
+      - 'dependencies.lua'
   workflow_dispatch:
 jobs:
   build:
