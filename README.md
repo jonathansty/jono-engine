@@ -13,7 +13,7 @@ Some notable changes to the engine are:
 	* Forward rendering pass with PBR lighting
 	* Cascade Shadow mapping
 	* Simple gpu query based profiling for main rendering passes
-* Integrated Tracy for CPU profiling (GPU zones are not wired up for Vulkan yet). See `Documentation/Profiling.md`.
+* Integrated Tracy for CPU and GPU profiling (GPU zones from RHI timestamps). See `Documentation/Profiling.md`.
 * Added thread-safe logging framework:
 	* Output log window in imgui supports colouring, filtering and 'auto scroll'.
 * ... 

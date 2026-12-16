@@ -2,7 +2,10 @@
 
 #include "PrecisionTimer.h"
 
+#include <source_location>
+
 // GPU timestamps and debug labels over the RHI (gfx::ITimestampPool + ICommandBuffer::push/pop/insert_debug_label).
+// With TRACY_ENABLE, GPU_SCOPED_EVENT also sends a GPU zone to Tracy (one Tracy GPU context fed by RHI timestamps).
 
 namespace Graphics
 {
@@ -33,7 +36,8 @@ struct FrameTiming
     f64 cpu_ms = 0.0;   // CPU time spent between begin_frame and end_frame on the graphics thread
 };
 
-// Creates the per-frame timing objects.
+// Creates the per-frame timing objects and the Tracy GPU context. Submits one command buffer and waits for it, so call
+// it while nothing else records or submits on the RHI (start-up, before the graphics thread's first frame).
 void initialize();
 
 // Frees the timing objects. Call after the graphics thread has stopped.
@@ -62,10 +66,14 @@ s64 get_dropped_frame_count();
 #define ENABLE_PROFILING
 
 #ifdef ENABLE_PROFILING
+// Debug label for RenderDoc + a Tracy GPU zone. `name` must stay alive until the scope ends (Tracy copies it at once).
+// `location` defaults to the caller, which Tracy shows as the zone's source.
 class ScopedGPUEvent final
 {
 public:
-    ScopedGPUEvent(Graphics::RenderContext* ctx, std::string_view name);
+    ScopedGPUEvent(Graphics::RenderContext* ctx,
+                   std::string_view name,
+                   std::source_location location = std::source_location::current());
     ~ScopedGPUEvent();
 
     ScopedGPUEvent(ScopedGPUEvent const&) = delete;
@@ -74,17 +82,14 @@ public:
 private:
     std::string_view m_name;
     Graphics::RenderContext* m_ctx = nullptr;
+    bool m_tracy_zone = false; // a Tracy GPU zone was opened (viewer connected, query space left)
 };
 
-// GPU zone in Tracy. Nothing until M3 (Tracy GPU context over RHI timestamps).
-#define JONO_GPU_EVENT(name)
-
-// CPU zone (+ GPU zone later), plus a debug event for RenderDoc/PIX. Graphics thread only.
+// CPU zone + Tracy GPU zone + debug label for RenderDoc. Graphics thread only, between begin_frame and end_frame.
 #define COMBINE1(X, Y) X##Y // helper macro
 #define COMBINE(X, Y) COMBINE1(X, Y)
 #define GPU_SCOPED_EVENT(ctx, name) \
     JONO_EVENT_DYNAMIC(name);       \
-    JONO_GPU_EVENT(name);           \
     Perf::ScopedGPUEvent COMBINE(perf_event, __LINE__) = Perf::ScopedGPUEvent((ctx), name)
 #define GPU_MARKER(ctx, name)                                     \
     do                                                            \

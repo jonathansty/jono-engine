@@ -24,8 +24,11 @@ Headless capture: `tracy-capture.exe -a 127.0.0.1 -o capture.tracy -s 10` record
   secondary set called `Graphics`. Building the render frame snapshot on the main thread (`GraphicsThread::sync`) is a
   third, discontinuous set called `BuildFrame`: pick it in the frame set dropdown to see its own timings and histogram.
 - **Threads**: `MainThread`, `GraphicsThread` and `TaskThread N` (enkiTS workers).
-- **GPU**: a `D3D11 Immediate` row with GPU zones from every `GPU_SCOPED_EVENT` (timestamp queries; the same scope also
-  emits a CPU zone and a RenderDoc/PIX debug event).
+- **GPU**: a GPU row called `Graphics queue` with one zone per `GPU_SCOPED_EVENT` (`graphics/Perf.cpp`). The zones come
+  from RHI timestamp pools, one per frame in flight (256 zones per frame at most), and show up a few frames late, once the
+  GPU has finished the frame. Tracy matches GPU and CPU time from one timestamp taken at start-up (`Perf::initialize`)
+  and does not recalibrate later, so in a very long capture the GPU row can drift a little against the CPU rows.
+  A frame only records GPU zones when a viewer was connected at its start.
 
 ## Instrumenting code
 Use the macros in `core/Core.h` (they compile to nothing without `TRACY_ENABLE`):
@@ -37,6 +40,6 @@ Use the macros in `core/Core.h` (they compile to nothing without `TRACY_ENABLE`)
 | `JONO_THREAD("Name")` | `tracy::SetThreadName` | Call once at the top of a thread. Also sets the OS thread description. |
 | `JONO_FRAME()` / `JONO_FRAME("Name")` | `FrameMark` / `FrameMarkNamed` | End of a frame. Name must be a string literal. |
 | `JONO_FRAME_START(name)` / `JONO_FRAME_END(name)` | `FrameMarkStart` / `FrameMarkEnd` | Brackets one piece of work as its own frame set. Pass the same `static constexpr char[]` to both. |
-| `GPU_SCOPED_EVENT(&ctx, name)` (`graphics/Perf.h`) | `TracyD3D11ZoneTransient` | Graphics thread only. |
+| `GPU_SCOPED_EVENT(&ctx, name)` (`graphics/Perf.h`) | `ZoneTransientN` + GPU zone | Graphics thread only, between `Perf::begin_frame`/`end_frame`. Also a debug label (RenderDoc). `name` must outlive the scope. |
 
 To build without the profiler, remove `TRACY_ENABLE` from `LibTracy.Defines` and regenerate.
