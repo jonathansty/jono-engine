@@ -3,13 +3,13 @@
 
 #include "CommonDefines.h"
 
-// Define type overrides for both C++ and hlsl
+// Define type overrides for both C++ and Slang
 #ifdef __cplusplus
 #include "graphics/ShaderTypes.h"
 #define vec3 Shaders::float3
 #define vec4 Shaders::float4
 #define mat4x4 Shaders::float4x4
-// HLSL spelling of u32 so shared structs can use `uint` in both languages
+// Slang spelling of u32 so shared structs can use `uint` in both languages
 using uint = unsigned int;
 #else // __cplusplus
 #define f32 float

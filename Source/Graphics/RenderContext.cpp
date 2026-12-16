@@ -11,7 +11,7 @@ void RenderContext::set_viewport(u32 width, u32 height, f32 min_depth, f32 max_d
 
 void RenderContext::set_viewport(f32 x, f32 y, f32 width, f32 height, f32 min_depth, f32 max_depth)
 {
-    // Negative height (VK_KHR_maintenance1, core in 1.1): the viewport is flipped so clip space stays y-up like D3D11.
+    // Negative height (VK_KHR_maintenance1, core in 1.1): the viewport is flipped so clip space stays y-up.
     // The origin moves to the bottom edge of the rectangle for the flip.
     gfx::Viewport const viewport{ .x = x, .y = y + height, .width = width, .height = -height, .minDepth = min_depth, .maxDepth = max_depth };
     cmd.set_viewport(0, viewport);

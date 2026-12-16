@@ -9,6 +9,13 @@ artifacts live under `build/` (generated output — never edit it by hand).
 * Windows 10 or newer
 * Visual Studio 2022 or newer, with the C++ toolset
 * CMake — only needed by `Tools\Bootstrap.cmd` for the third-party builds
+* [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) 1.4 or newer (developed against 1.4.363.1).
+  The installer sets the `VULKAN_SDK` environment variable, which the build uses for:
+  * headers and `vulkan-1.lib` (`LibRHI` in `dependencies.lua`),
+  * Slang (`slang.lib`, and the `slang*.dll` files copied next to each executable after the build),
+  * `slangc.exe` for `Tools\ShaderCheck.cmd`.
+  If `VULKAN_SDK` is not set, the build falls back to `C:/VulkanSDK`. Debug builds turn on the
+  validation layers, which also come with the SDK.
 
 No Visual Studio *Developer Command Prompt* setup is required; see
 [Building without the Developer Command Prompt](#building-without-the-developer-command-prompt).

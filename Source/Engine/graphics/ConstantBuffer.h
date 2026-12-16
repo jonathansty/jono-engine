@@ -48,7 +48,7 @@ public:
     // The slice written most recently. Empty before the first write, or after the ring ran out this frame.
     Graphics::ConstantAllocation const& get_allocation() const { return m_current; }
 
-    // Records the current allocation as constant buffer `slot` (a D3D register number, b0..b3) on `bindings`.
+    // Records the current allocation as constant buffer `slot` (a shader register number, b0..b3) on `bindings`.
     void bind(Graphics::DescriptorBindings& bindings, u32 slot) const;
 
 private:

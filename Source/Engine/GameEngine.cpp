@@ -266,8 +266,7 @@ bool GameEngine::startup()
     }
 
     m_renderer = SharedPtr(new Graphics::Renderer());
-    // ported in M1 (T3.9): Renderer::init takes the GpuDevice instead of the D3D11 render interface, and creates the
-    // window-sized targets (what init_for_window did through the D3D swapchain).
+    // Renderer::init creates the device-level resources; init_for_window creates the window-sized targets.
     m_renderer->init(*m_gpu_device, m_engine_cfg, m_game_cfg, m_command_line);
     m_renderer->init_for_window(m_window->get_native_handle());
     Graphics::init();
@@ -351,8 +350,8 @@ bool GameEngine::startup()
             colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.35f);
         }
 
-        // The renderer side of ImGui (gfx::ImGuiRenderer) lives in GpuDevice and is already initialised; its draw call
-        // is ported in M2 (T3.11), see GraphicsThread::render.
+        // The renderer side of ImGui (gfx::ImGuiRenderer) lives in GpuDevice and is already initialised; it draws in
+        // GraphicsThread::render.
         ImGui_ImplSDL2_InitForVulkan(m_window->get_native_handle());
     }
 
@@ -1039,7 +1038,7 @@ void GameEngine::sync()
     m_recreate_swapchain_requested = false;
 }
 
-// String helpers for hlsl types
+// String helpers for hlslpp types
 template <>
 struct fmt::formatter<float4x4> : formatter<string_view>
 {
@@ -1229,6 +1228,6 @@ BOOL WINAPI DllMain(
 
 IDWriteFactory* GameEngine::get_dwrite_factory() const
 {
-    // ported in M3 (2D text): DirectWrite factory was owned by the D3D11 renderer
+    // No DirectWrite factory any more (2D text is not ported to the RHI yet).
     return nullptr;
 }

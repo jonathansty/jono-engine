@@ -202,9 +202,9 @@ function LibraryProject(Library)
         filter {}
 end
 
--- Windows SDK libs needed by Media Foundation, XAudio2, WIC and Win32 code (mirrors Sharpmake's LibraryFiles)
+-- Windows SDK libs needed by Media Foundation, XAudio2 and Win32 code
 WindowsSystemLibs = {
-    "WindowsCodecs", "Propsys", "mfplat", "mfreadwrite", "mfuuid", "XAudio2", "dxguid", "Winmm",
+    "Propsys", "mfplat", "mfreadwrite", "mfuuid", "XAudio2", "Winmm",
     "comdlg32", "shell32", "advapi32", "user32", "gdi32", "ole32"
 }
 

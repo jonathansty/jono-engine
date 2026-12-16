@@ -9,8 +9,7 @@ namespace Graphics
 namespace
 {
 
-// Raster presets: D3D11 CD3D11_RASTERIZER_DESC defaults with CullMode overridden. FrontCounterClockwise = FALSE in the
-// D3D11 default, so the front face is Clockwise. Depth bias and clip are at their D3D11 defaults (0, clip on).
+// Raster presets: only the cull mode varies. The front face is Clockwise, depth bias is 0 and depth clip is on.
 void apply_raster(RasterPreset preset, gfx::PipelineDesc& desc)
 {
     desc.front_face = gfx::FrontFace::Clockwise;
@@ -31,8 +30,8 @@ void apply_raster(RasterPreset preset, gfx::PipelineDesc& desc)
     }
 }
 
-// Depth presets: D3D11 CD3D11_DEPTH_STENCIL_DESC defaults (depth enabled, write ALL, stencil off) with DepthFunc changed.
-// D3D11 drops depth writes whenever the depth test is disabled, so NoDepth turns both off.
+// Depth presets: depth test enabled, depth write on, stencil off, with only the compare function changing.
+// Depth writes are off whenever the depth test is off, so NoDepth turns both off.
 void apply_depth(DepthPreset preset, gfx::PipelineDesc& desc)
 {
     switch (preset)
@@ -66,7 +65,7 @@ void apply_depth(DepthPreset preset, gfx::PipelineDesc& desc)
 }
 
 // Blend presets. The colour write mask is returned separately because it applies to every colour attachment
-// (D3D11 IndependentBlendEnable = FALSE copies RenderTarget[0] to all targets).
+// (every colour target uses the same blend state and mask).
 void apply_blend(BlendPreset preset, gfx::PipelineDesc& desc, uint8_t& write_mask)
 {
     write_mask = gfx::ColorWriteMask::All;
@@ -77,7 +76,7 @@ void apply_blend(BlendPreset preset, gfx::PipelineDesc& desc, uint8_t& write_mas
         desc.do_alpha_blend = false;
         break;
     case BlendPreset::AlphaBlend:
-        // Alpha: colour src_alpha / inv_src_alpha, alpha ONE / ZERO (the RHI matches the D3D11 AlphaBlend desc).
+        // Alpha: colour src_alpha / inv_src_alpha, alpha ONE / ZERO (the RHI's Alpha preset).
         desc.blend_preset = gfx::BlendPreset::Alpha;
         desc.do_alpha_blend = true;
         break;
@@ -203,7 +202,7 @@ void PipelineCache::apply_presets(PipelineKey const& key, gfx::PipelineDesc& des
     apply_blend(key.blend, desc, write_mask);
     desc.color_write_masks.assign(key.targets.color_count, write_mask);
 
-    // D3D11 DepthBias / SlopeScaledDepthBias / DepthBiasClamp map to the same three values.
+    // Constant bias, slope-scaled bias and bias clamp.
     desc.depth_bias_constant = key.depth_bias_constant;
     desc.depth_bias_slope = key.depth_bias_slope;
     desc.depth_bias_clamp = key.depth_bias_clamp;

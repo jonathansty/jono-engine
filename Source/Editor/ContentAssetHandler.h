@@ -89,5 +89,5 @@ private:
     std::vector<ContentContextMenuAction> m_empty_space_actions;
 };
 
-// Registers built-in skeleton handlers for engine asset types (.scene, .glb/.gltf, .material, .hlsl).
+// Registers built-in skeleton handlers for engine asset types (.scene, .glb/.gltf, .material, .slang).
 ENGINE_API void register_default_content_handlers(ContentAssetHandlerRegistry& registry);

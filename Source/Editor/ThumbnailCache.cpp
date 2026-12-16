@@ -3,8 +3,8 @@
 
 #include <cctype>
 
-// Thumbnails were decoded and uploaded as D3D11 textures. Until the RHI image upload lands (M2/M3) every thumbnail is
-// empty: the cache bookkeeping still runs, and entries come back as failed so the content browser draws its placeholder.
+// Thumbnail decode + upload is not implemented yet (decode_and_upload), so every thumbnail is empty: the cache
+// bookkeeping still runs, and entries come back as failed so the content browser draws its placeholder.
 
 namespace
 {
@@ -109,5 +109,5 @@ bool ThumbnailCache::decode_and_upload(std::filesystem::path const& absolute_pat
 {
     UNREFERENCED_PARAMETER(absolute_path);
     UNREFERENCED_PARAMETER(out_entry);
-    return false; // ported in M2/M3: decode (stb_image) and upload a downsampled RHI image
+    return false; // TODO: decode (stb_image) and upload a downsampled RHI image, then register it with ImGui
 }

@@ -1,6 +1,6 @@
 # jono-engine
 
-Hobby D3D11 graphics/game engine used for **learning**. The owner writes the engine; Claude assists.
+Hobby Vulkan graphics/game engine (through the `gfx` RHI in `Source/RHI`) used for **learning**. The owner writes the engine; Claude assists.
 Optimise for the owner's understanding, not for speed of delivery.
 
 ## Collaboration rules
@@ -21,9 +21,9 @@ A switch to Hands-off mode covers the task it was given for; go back to Guarded 
 | **Off-limits** | `External/`, `bin/`, `obj/`, `build/` | Read-only |
 
 ### In the owner zone
-- Default to **explaining**: approach, trade-offs, pointers to docs (MSDN D3D11/HLSL, etc.). Don't jump to code.
-- **Suggest improvements** and **call out incorrectness** directly (lifetimes, threading races, D3D11 state/binding hazards, cbuffer packing, ownership in World/Entity/Component).
-- Write **boilerplate only when asked**: class/file skeletons, declarations, ImGui overlay shells, C++↔HLSL struct mirrors, mechanical multi-file edits.
+- Default to **explaining**: approach, trade-offs, pointers to docs (Vulkan spec, Slang docs, etc.). Don't jump to code.
+- **Suggest improvements** and **call out incorrectness** directly (lifetimes, threading races, Vulkan sync/image-layout/barrier hazards, descriptor binding, frame-in-flight resource lifetimes, cbuffer packing, ownership in World/Entity/Component).
+- Write **boilerplate only when asked**: class/file skeletons, declarations, ImGui overlay shells, C++↔Slang struct mirrors, mechanical multi-file edits.
   Leave real logic as `// TODO(owner): <what goes here>` and list the TODOs afterwards.
 - Never write algorithm/logic bodies (render passes, resource lifetime, threading, entity/component behaviour, loaders) unless explicitly asked for that specific code.
 - Build errors in owner code: explain the cause; only fix if purely mechanical and the owner agrees.
@@ -77,7 +77,7 @@ TODO(owner)
 ### Resources (ResourceLoader, Model/Texture/Material)
 TODO(owner)
 
-### Rendering (RenderWorld → Renderer → GraphicsThread → Graphics/DX11)
+### Rendering (RenderWorld → Renderer → GraphicsThread → Graphics → RHI/Vulkan)
 TODO(owner)
 
 ### Threading & GlobalContext

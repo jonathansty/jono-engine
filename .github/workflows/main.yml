@@ -11,6 +11,7 @@ on:
       - 'External/**'
       - 'premake5.lua'
       - 'dependencies.lua'
+  workflow_dispatch:
 jobs:
   build:
     strategy:
@@ -23,6 +24,11 @@ jobs:
       - uses: actions/checkout@v3
         with:
           submodules: true
+      - name: Installing Vulkan SDK (vulkan-1 + Slang)
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.363.1
+          cache: true
       - name: Installing msbuild
         uses: microsoft/setup-msbuild@v1.1
       - name: Bootstrap dependencies & generate solution

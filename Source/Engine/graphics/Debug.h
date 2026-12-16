@@ -14,7 +14,7 @@ using FrustumCorners = std::array<float4, 8>;
 namespace Debug
 {
 
-// Vertex for debug lines. Same layout as the DirectXTK VertexPositionColor it replaces: float3 position, float4 color.
+// Vertex for debug lines. Layout: float3 position, float4 color.
 struct LineVertex
 {
     f32 position[3];
@@ -52,7 +52,7 @@ private:
     std::array<u64, g_maxFramesInFlight> m_vertex_capacities{};
 };
 
-// Bounds used by the debug draws. Same fields as the DirectXCollision types they replace.
+// Bounds used by the debug draws.
 struct BoundingSphere
 {
     float3 center{};

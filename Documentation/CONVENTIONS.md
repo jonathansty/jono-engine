@@ -25,7 +25,7 @@ Derived from the codebase and owner guidelines. **New/edited code follows this f
 
 No Hungarian notation: no type/kind prefixes or suffixes (`m_p_device`, `m_b_ghost`, `p_wfx`, `body_ptr`, `world_ref`). Bools read as predicates instead (`m_is_ghost`).
 
-Exceptions: keep external APIs' names as-is (std, ImGui, D3D11/DXGI, Box2D, XAudio2, Media Foundation, DirectWrite/Direct2D, enkiTS, SDL). Overrides of third-party virtuals keep the third-party name (`b2ContactListener::BeginContact`, `b2Draw::DrawPolygon`, `IXAudio2VoiceCallback::On*`, `enkiTS::ITaskSet::ExecuteRange`, CppUnitTest `ToString`). Reflection field names (`builder.field("WindowTitle", ...)`) are serialized data — **never rename them**.
+Exceptions: keep external APIs' names as-is (std, ImGui, Vulkan, Slang, Box2D, XAudio2, Media Foundation, DirectWrite/Direct2D, enkiTS, SDL). Overrides of third-party virtuals keep the third-party name (`b2ContactListener::BeginContact`, `b2Draw::DrawPolygon`, `IXAudio2VoiceCallback::On*`, `enkiTS::ITaskSet::ExecuteRange`, CppUnitTest `ToString`). Reflection field names (`builder.field("WindowTitle", ...)`) are serialized data — **never rename them**.
 
 ## Enums
 Prefer `enum class` with an explicit underlying type when the value crosses an integer boundary (cbuffer, ImGui combo, array index, serialization):
@@ -63,15 +63,15 @@ Layout is written by hand for readability; `.clang-format` describes the house s
 
 ## Remaining inconsistent hotspots
 First-party methods and members are now `snake_case` / `m_snake_case` throughout (only third-party overrides keep PascalCase). What is left:
-- Hungarian names: `GameEngine.*` (`ContactData::act_this_ptr`, `fix_a_ptr`, `contact_listener_ptr`, `p_dxgi_debug`), `graphics/2DRenderContext.*` (`image_ptr`, `geometry_ptr`, `geometry_sink_ptr`, `text_ref`), locals in `Sound.cpp` / `AudioDecoder.cpp`.
-- File ≠ main type: `GameSettings.h` (`GameCfg`), `graphics/2DRenderContext.h` (`D2DRenderContext`), `core/singleton.h` (`TSingleton`), `Visibility.h` (`VisibilityManager`), `RendererDebug.h` (`RendererDebugTool`), `AudioSystem.h` (`XAudioSystem`), `SceneViewer/Overlays.h` (`EntityDebugOverlay`).
+- Hungarian names: `GameEngine.*` (`ContactData::act_this_ptr`, `fix_a_ptr`, `contact_listener_ptr`), locals in `Sound.cpp` / `AudioDecoder.cpp`.
+- File ≠ main type: `GameSettings.h` (`GameCfg`), `core/singleton.h` (`TSingleton`), `Visibility.h` (`VisibilityManager`), `RendererDebug.h` (`RendererDebugTool`), `AudioSystem.h` (`XAudioSystem`), `SceneViewer/Overlays.h` (`EntityDebugOverlay`).
 - `SceneViewer/Components.h` declares global `ModelComponent` / `LightComponent` / `CameraComponent`, shadowing the names of `Framework::` components in `framework/CoreComponents.h`.
 - `core/Types.h` has `using std::string` etc., contradicting "explicitly qualify standard library types".
 - Plain `enum Timer` in `Debug/MetricsOverlay.h` (used as an array index; see Enums).
 - Accessor naming judgement calls: `Math::center()`, `MetricsOverlay` `average()`/`last()`, `GameEngine::want_capture_mouse/keyboard()`, `RenderWorldLight::get_casts_shadow()`.
 - Namespace `hlslpp_helpers` (`core/Math.h`); macro-generated globals `_type_register_##T` (`core/Types/TypeManager.h`).
 - Test file names: `world.tests.cpp` (and `cli`/`math`/`reflection`/`world` in the unbuilt `Source/EngineTests/`) vs PascalCase areas.
-- HLSL (only `default_*` names and cbuffer fields were fixed):
-  - File names `DefaultGGX_Opaque`/`DefaultGGX_Debug`/`Whitebox_Opaque.px.hlsl`, `ForwardPlus_Cull.hlsl` (compute, no stage suffix).
+- Slang shaders (ported from HLSL; only `default_*` names and cbuffer fields were fixed):
+  - File names `DefaultGGX_Opaque`/`DefaultGGX_Debug`/`Whitebox_Opaque.px.slang` mix underscores into PascalCase.
   - Non-cbuffer globals have no agreed rule yet: textures/samplers/buffers mix `g_snake` and `g_Pascal` (`g_all_linear_sampler`, `g_SamplerLinearClamp`, `LinearSampler`, `Bitmap`).
   - Mixed_Case slot macros (`Buffer_Global`, `Texture_CSM`, `Sampler_Linear`), `VisualizeMode_*` macros, reserved include guards (`_COMMON_H_`, ...), `static const float PI`, `groupshared lds*`.

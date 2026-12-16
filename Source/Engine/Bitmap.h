@@ -43,10 +43,6 @@ public:
     string get_file_name();
 
 private:
-#if 0 
-	static HRESULT LoadBitmapFromFile(ID2D1RenderTarget* renderTargetPtr, IWICImagingFactory* wICFactoryPtr, const string& uriRef, UINT destinationWidth, UINT destinationHeight, IWICFormatConverter** formatConvertorPtrPtr);
-#endif
-
     //-------------------------------------------------
     // Datamembers
     //-------------------------------------------------

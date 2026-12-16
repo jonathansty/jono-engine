@@ -1,10 +1,8 @@
 #pragma once
 
-// T3.0 design (vulkan-port-plan.md). Implemented in T3.7 (presets) and T3.5/T3.6 (cache, used by materials).
-//
-// D3D11 set state piece by piece (rasterizer state, depth state, blend state, input layout, shaders) and combined
-// them at draw time. Vulkan bakes all of it, plus the render target formats and sample count, into one pipeline
-// object created up front. The engine keeps D3D-like presets for each piece and builds pipelines lazily from a key:
+// Vulkan bakes rasterizer state, depth state, blend state, vertex input, shaders, the render target formats and the
+// sample count into one pipeline object. The engine keeps presets for each piece and builds pipelines lazily from a
+// key:
 //
 //     PipelineKey key{ .vs = mat->vs(), .ps = mat->ps(), .vertex_layout = mesh_flags,
 //                      .raster = RasterPreset::CullBack, .depth = DepthPreset::Equal, .blend = BlendPreset::Default,
@@ -24,11 +22,10 @@
 namespace Graphics
 {
 
-// The presets mirror Graphics.cpp's D3D11 state objects 1:1 (same names), so T3.7 is a mechanical mapping and
-// behaviour stays identical. Which pass uses which preset stays where it is today (Renderer.cpp / Material).
+// Which pass uses which preset is decided in Renderer.cpp / Material.
 
-// Graphics.cpp RasterizerState. D3D11 default FrontCounterClockwise = FALSE, so front face = Clockwise everywhere;
-// valid in Vulkan because the viewport has a negative height (y up, like D3D).
+// Rasterizer presets. Front face is Clockwise everywhere; this works because the viewport has a negative height
+// (clip space y-up).
 // The shadow pass's own rasterizer states (Renderer::m_shadow_rs*, cull mode + bias from ShadowBiasSettings) are
 // CullBack/CullFront/CullNone plus PipelineKey::depth_bias_*.
 enum class RasterPreset : u8
@@ -38,12 +35,11 @@ enum class RasterPreset : u8
     CullBack,
 };
 
-// Graphics.cpp DepthStencilState (CD3D11_DEFAULT: depth write ALL unless noted). Reverse-Z is the caller's
-// choice of GreaterEqual vs LessEqual, exactly as today.
+// Depth presets (depth write on unless noted). Reverse-Z is the caller's choice of GreaterEqual vs LessEqual.
 enum class DepthPreset : u8
 {
     GreaterEqual,      // test >=, write
-    Equal,             // test ==, write (D3D default write mask; keep for parity)
+    Equal,             // test ==, write
     LessEqual,         // test <=, write
     NoDepth,           // no test, no write
     LessEqualReadOnly, // test <=, no write
@@ -65,7 +61,7 @@ enum class BlendPreset : u8
     AlphaBlendColourOnly,
 };
 
-// Formats and sample count of the pass the pipeline draws into. Each pass owns one of these (RenderTargets.h, T3.9).
+// Formats and sample count of the pass the pipeline draws into. Each pass owns one of these (RenderTargets.h).
 struct TargetFormats
 {
     std::array<gfx::ColorFormat, 4> colors{ gfx::ColorFormat::Undefined, gfx::ColorFormat::Undefined, gfx::ColorFormat::Undefined, gfx::ColorFormat::Undefined };
@@ -84,7 +80,7 @@ struct PipelineKey
     gfx::ShaderHandle cs;
 
     // The mesh's vertex layout; the pipeline reads only the attributes the vertex shader declares (reflected
-    // locations, see T3.5), so meshes with extra attributes share a pipeline per layout.
+    // locations), so meshes with extra attributes share a pipeline per layout.
     VertexLayoutFlags vertex_layout{};
 
     RasterPreset raster = RasterPreset::CullBack;

@@ -64,7 +64,7 @@ extern bool g_enable_csm3;
 
 struct DeviceContext;
 
-// Entry point for the graphics. Initializes default D3D11 objects for usage later
+// Entry point for the graphics. Creates the shader cache and the error shaders
 void init();
 
 // On shutdown the application should call this to release all handles to the device, context and the common states.
@@ -73,8 +73,8 @@ void deinit();
 ENGINE_API std::shared_ptr<class Shader> get_error_shader_px();
 ENGINE_API std::shared_ptr<class Shader> get_error_shader_vx();
 
-// Creates the GpuDevice's shared samplers (indexed by GpuDevice::Sampler). Mirrors the old D3D11 sampler states,
-// including the white border on the Clamp variants. Called from GpuDevice::init.
+// Creates the GpuDevice's shared samplers (indexed by GpuDevice::Sampler). Includes the white border on the Clamp
+// variants. Called from GpuDevice::init.
 ENGINE_API GpuDevice::SamplerSet create_shared_samplers(gfx::RHI& rhi);
 
 } // namespace Graphics

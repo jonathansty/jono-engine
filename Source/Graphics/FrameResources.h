@@ -1,12 +1,10 @@
 #pragma once
 
-// T3.0 design (vulkan-port-plan.md). Implemented in T3.2 (FrameResources.cpp).
-//
-// Three things D3D11 hid from us, which the engine now does itself:
+// Three things the engine has to manage itself with Vulkan:
 //
 // 1. Constant buffer memory per frame (ConstantRing).
-//    D3D11 Map(WRITE_DISCARD) gave fresh memory every time. In Vulkan the GPU may still read last frame's constants
-//    while the CPU writes this frame's. Each frame in flight gets its own slice of one persistently mapped,
+//    Every allocation needs fresh memory: the GPU may still read last frame's constants while the CPU writes this
+//    frame's. Each frame in flight gets its own slice of one persistently mapped,
 //    host-visible buffer; allocations are a bump of an offset and the slice is reused once that frame's GPU work is
 //    done. The allocation is bound with a PushDescriptorWrite (buffer + offset + range).
 //

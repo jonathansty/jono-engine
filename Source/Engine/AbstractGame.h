@@ -5,7 +5,7 @@ class PhysicsActor;
 struct GameCfg;
 struct EngineCfg;
 
-#include "core/Types/TypeManager.h" // CLASS_BASE (used to arrive transitively via the D3D11 render interface)
+#include "core/Types/TypeManager.h" // CLASS_BASE
 
 class AbstractGame
 {

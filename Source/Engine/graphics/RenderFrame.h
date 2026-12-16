@@ -18,7 +18,7 @@ struct ShadowBiasSettings
         None,
     };
 
-    // Rasterizer bias of the shadow pass (D3D11_RASTERIZER_DESC). With a D32_FLOAT shadow map one unit of DepthBias is
+    // Rasterizer bias of the shadow pass. With a D32_FLOAT shadow map one unit of DepthBias is
     // 2^(exponent(depth) - 23), so it depends on where the caster sits in the light's depth range. Prefer the slope bias.
     // Defaults tuned by eye on the ducks scene: no acne or self-shadowing.
     s32 depth_bias = 780;

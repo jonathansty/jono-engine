@@ -1,9 +1,7 @@
 #pragma once
 
-// T3.0 design (vulkan-port-plan.md). Implemented in T3.2 (ImageStateTracker.cpp).
-//
 // Vulkan images have a layout, and every pass that uses an image in a different way (render target -> sampled
-// texture -> copy source) needs a barrier that changes it. D3D11 did this for us. The tracker remembers the
+// texture -> copy source) needs a barrier that changes it. The tracker remembers the
 // layout each image is in *at the current point of command recording*, so a pass only says what it needs:
 //
 //     ctx.images.require(ctx.cmd, m_hdr_target, gfx::ImageLayout::ShaderReadOnlyOptimal);

@@ -62,15 +62,13 @@ std::shared_ptr<Graphics::Shader> get_error_shader_vx()
     return s_error_vs;
 }
 
-// Mirrors the four D3D11 SamplerState objects this file used to create. Each entry starts from the D3D11 default
-// (CD3D11_SAMPLER_DESC(CD3D11_DEFAULT): linear, AddressUVW CLAMP, MaxAnisotropy 1, MinLOD -FLT_MAX, MaxLOD FLT_MAX),
-// then applies the same overrides as before:
+// The four shared samplers. Defaults: linear filter, clamped addressing, MaxAnisotropy 1, no LOD clamp. Overrides:
 //   MinMagMipLinear       linear,  U/V WRAP, W CLAMP (default)
 //   MinMagMipPoint        point,   U/V WRAP, W CLAMP (default)
 //   MinMagMipLinearClamp  linear,  UVW BORDER, border (1,1,1,1) = opaque white
 //   MinMagMipPointClamp   point,   UVW BORDER, border (1,1,1,1) = opaque white
-// Anisotropy is left off (D3D11 used the linear/point filters, which ignore MaxAnisotropy). MinLOD -FLT_MAX becomes
-// min_lod 0: mip 0 is the first level, so the magnification result is the same. MaxLOD FLT_MAX is LodClampNone.
+// Anisotropy is left off (the linear/point filters ignore it). min_lod is 0 (mip 0 is the first level, so
+// magnification is unaffected) and the max LOD is LodClampNone.
 static gfx::SamplerHandle create_shared_sampler(gfx::RHI& rhi, SamplerState state, gfx::SamplerFilter filter,
                                                 gfx::SamplerAddressMode address_uv, gfx::SamplerAddressMode address_w,
                                                 gfx::SamplerBorderColor border_color)

@@ -4,7 +4,7 @@
 #include "gfx/shader_cache.h"
 
 // Thin adapter between the engine's shader description and the RHI ShaderCache (Slang -> SPIR-V).
-// There is no D3D/FXC path any more: the RHI cache does the compiling, caches the SPIR-V on disk and
+// The RHI cache does the compiling, caches the SPIR-V on disk and
 // serialises all of its calls with its own mutex.
 namespace ShaderCompiler
 {

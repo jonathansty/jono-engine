@@ -1,10 +1,7 @@
 #pragma once
 
-// T3.0 design (vulkan-port-plan.md). Implemented in T3.8. Replaces Engine/graphics/GraphicsDevice.* (which created
-// the Dx11RenderInterface through the TypeManager) and the D3D parts of Renderer (swapchain, frame latency).
-//
 // Owns everything that exists once per GPU: the RHI, the swapchain, the per-frame resources, the image state tracker,
-// the pipeline cache and the ImGui renderer. GlobalContext keeps a pointer to it (replaces m_render_interface).
+// the pipeline cache and the ImGui renderer. GlobalContext keeps a pointer to it.
 //
 // Threads:
 //   init/deinit           main thread, before the graphics thread starts / after it has stopped.
@@ -16,10 +13,9 @@
 //     RenderContext* ctx = device.begin_frame();   // nullptr: swapchain out of date or window minimised, skip frame
 //     if (ctx) { renderer.draw_*(*ctx, frame); ...; device.end_frame(); }
 //
-// Frame latency: D3D11's waitable swapchain (max frame latency 2) is replaced by g_maxFramesInFlight = 2 fences in the
-// RHI plus FrameResources waiting on the slot's previous submit, so the CPU is at most two frames ahead. The main
-// thread's wait_for_frame_latency() becomes wait_for_frame_slot() with the same contract (blocks until the slot the
-// next frame will use is free).
+// Frame latency: g_maxFramesInFlight = 2 fences in the RHI plus FrameResources waiting on the slot's previous submit
+// keep the CPU at most two frames ahead. The main thread's wait_for_frame_slot() blocks until the slot the next frame
+// will use is free.
 
 #include "gfx/rhi.h"
 
@@ -49,17 +45,15 @@ struct GpuDeviceDesc
 {
     SDL_Window* window = nullptr;
     bool vsync = true;
-    // Swapchain colour format: sRGB, so the tonemap pass writes linear values and the hardware encodes, like the
-    // D3D11 _SRGB render target view did.
+    // Swapchain colour format: sRGB, so the tonemap pass writes linear values and the hardware encodes.
     gfx::ColorFormat swapchain_format = gfx::ColorFormat::B8G8R8A8Srgb;
 };
 
 class GpuDevice final
 {
 public:
-    // Shared samplers, mirroring Graphics.cpp's SamplerState 1:1 (T3.7 fills these). Note the "Clamp" ones are really
-    // ClampToBorder with a white border (D3D11 border colour 1,1,1,1): the shadow lookups rely on that, outside the
-    // map = lit. Vulkan has no arbitrary border colour without an extension, but OpaqueWhite is a built-in one.
+    // Shared samplers (see Graphics.cpp create_shared_samplers). Note the "Clamp" ones are really ClampToBorder with a
+    // white border (1,1,1,1): the shadow lookups rely on that, outside the map = lit. Vulkan has no arbitrary border colour without an extension, but OpaqueWhite is a built-in one.
     // Declared first: member declarations below use it, and a class member can't name a type declared after it.
     enum class Sampler : u8
     {
