@@ -10,12 +10,12 @@ struct ENGINE_API IOverlay
     virtual ~IOverlay() = default;
 
     // Render function called when building ImGui UI
-    virtual void RenderOverlay() = 0;
+    virtual void render_overlay() = 0;
 
     // Render function called when rendering the ImGui viewport
-    virtual void RenderViewport() {}
+    virtual void render_viewport() {}
 
-    virtual void Render3D(RenderContext& ctx) {}
+    virtual void render_3d(RenderContext& ctx) {}
 };
 
 class ENGINE_API DebugOverlay : public IOverlay
@@ -24,10 +24,10 @@ public:
     DebugOverlay(bool is_open, std::string name);
     ~DebugOverlay() override = default;
 
-    char const* GetName() const;
+    char const* get_name() const;
 
-    bool GetVisible() const { return m_is_open; }
-    void SetVisible(bool visible);
+    bool get_visible() const { return m_is_open; }
+    void set_visible(bool visible);
 
 protected:
     bool m_is_open = false;
@@ -44,9 +44,9 @@ public:
       : DebugOverlay(is_open, "Overlays") {}
     ~OverlayManager() override;
 
-    void RenderOverlay() override;
-    void RenderViewport() override;
-    void Render3D(RenderContext& ctx) override;
+    void render_overlay() override;
+    void render_viewport() override;
+    void render_3d(RenderContext& ctx) override;
 
     void register_overlay(DebugOverlay* overlay);
     void unregister_overlay(DebugOverlay* overlay);

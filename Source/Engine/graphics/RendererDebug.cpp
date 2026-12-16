@@ -18,13 +18,13 @@ RendererDebugTool::RendererDebugTool(Renderer* owner)
 {
 }
 
-void RendererDebugTool::RenderOverlay()
+void RendererDebugTool::render_overlay()
 {
     render_debug_tool();
     render_shader_tool();
 }
 
-void RendererDebugTool::Render3D(RenderContext& ctx)
+void RendererDebugTool::render_3d(RenderContext& ctx)
 {
     if (!m_batch)
     {

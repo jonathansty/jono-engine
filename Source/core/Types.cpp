@@ -4,6 +4,7 @@
 namespace Helpers
 {
 
+#if defined(WIN64)
 GUID string_to_guid(std::string const& str)
 {
     GUID guid;
@@ -27,5 +28,6 @@ std::string guid_to_string(GUID guid)
 
     return std::string(guid_cstr);
 }
+#endif
 
 } // namespace Helpers

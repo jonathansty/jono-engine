@@ -59,19 +59,19 @@ struct DirectionalLightInfo
     vec4 cascade_distance[MAX_CASCADES];
 
     int num_cascades;
-    int _pad0;
-    int _pad1;
-    int _pad2;
+    int pad0;
+    int pad1;
+    int pad2;
 };
 
-struct Viewport_t
+struct ViewportInfo
 {
-    float HalfWidth;
-    float HalfHeight;
-    float TopLeftX;
-    float TopLeftY;
-    float MinDepth;
-    float MaxDepth;
+    float half_width;
+    float half_height;
+    float top_left_x;
+    float top_left_y;
+    float min_depth;
+    float max_depth;
 };
 
 struct ProcessedLight

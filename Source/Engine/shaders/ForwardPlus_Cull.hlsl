@@ -22,7 +22,7 @@ struct Frustum
 };
 
 
-StructuredBuffer<ProcessedLight> g_Lights : register(t0);
+StructuredBuffer<ProcessedLight> g_LocalLights : register(t0);
 Texture2D<float> g_depth : register(t1);
 
 RWBuffer<uint> g_PerTileLightIndexBuffer : register(u0);
@@ -102,8 +102,8 @@ void CullLights(in uint3 dispatchThreadID, in uint thread_index,  uint3 groupID)
 	{
 		for(uint i = 0; i < g_NumberOfLights; i += 1)
 		{
-			float4 center = float4(g_Lights[i].position, 1.0f);
-			float r = g_Lights[i].range;
+			float4 center = float4(g_LocalLights[i].position, 1.0f);
+			float r = g_LocalLights[i].range;
 
 			// Convert the center into view space to do culling
 			center.xyz = mul(float4(center.xyz, 1.0f), g_View).xyz;
@@ -138,8 +138,8 @@ void CullLights(in uint3 dispatchThreadID, in uint thread_index,  uint3 groupID)
 		uint start = lightsToCull * thread_index;
 		for(uint i = start; i < lightsToCull; i += 1)
 		{
-			float4 center = float4(g_Lights[i].position, 1.0f);
-			float r = g_Lights[i].range;
+			float4 center = float4(g_LocalLights[i].position, 1.0f);
+			float r = g_LocalLights[i].range;
 
 			// Convert the center into view space to do culling
 			center.xyz = mul(float4(center.xyz, 1.0f), g_View).xyz;

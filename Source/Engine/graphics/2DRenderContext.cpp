@@ -666,7 +666,7 @@ bool D2DRenderContext::draw_string(std::string const& text, float2 top_left, f64
         D2D1_RECT_F layout_rect = D2D1::RectF(static_cast<FLOAT>(top_left.x), static_cast<FLOAT>(top_left.y), static_cast<FLOAT>(right), static_cast<FLOAT>(bottom));
 
         std::wstring w_text(text.begin(), text.end());
-        m_render_target->DrawText(w_text.c_str(), static_cast<UINT32>(w_text.length()), m_font->GetTextFormat(), layout_rect, m_brush, options);
+        m_render_target->DrawText(w_text.c_str(), static_cast<UINT32>(w_text.length()), m_font->get_text_format(), layout_rect, m_brush, options);
     }
 
     return true;

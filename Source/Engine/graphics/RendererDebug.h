@@ -18,9 +18,9 @@ public:
     RendererDebugTool(Renderer* owner);
     ~RendererDebugTool() override = default;
 
-    void RenderOverlay() override;
+    void render_overlay() override;
 
-    void Render3D(RenderContext& ctx) override;
+    void render_3d(RenderContext& ctx) override;
 
 private:
     void render_shader_tool();

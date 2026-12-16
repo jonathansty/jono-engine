@@ -2,7 +2,7 @@
 
 #include "GameEngine.h"
 
-#include "sound.h"
+#include "Sound.h"
 #include "AudioDecoder.h"
 #include "AudioSystem.h"
 
@@ -12,25 +12,25 @@
 //-----------------------------------------------------------------
 // Sound methods
 //-----------------------------------------------------------------
-sound::sound(std::string const& filename_ref)
+Sound::Sound(std::string const& filename)
 {
-    Create(filename_ref);
-    m_file_path = filename_ref;
+    create(filename);
+    m_file_path = filename;
 }
 
-sound::sound(int resource_id)
+Sound::Sound(int resource_id)
 {
     std::string s_type("MP3");
     std::string file_name = std::to_string(resource_id) + "." + s_type;
     std::string resulting_filename;
-    Extract(resource_id, s_type, resulting_filename);
-    Create(resulting_filename);
+    extract(resource_id, s_type, resulting_filename);
+    create(resulting_filename);
 }
 
-sound::~sound()
+Sound::~Sound()
 {
-    m_p_source_voice->Stop(0);
-    m_p_source_voice->DestroyVoice();
+    m_source_voice->Stop(0);
+    m_source_voice->DestroyVoice();
     delete m_buffer.pAudioData;
 
     for (auto it = m_overlapping_voices.begin(); it != m_overlapping_voices.end(); ++it)
@@ -40,9 +40,9 @@ sound::~sound()
     }
 }
 
-void sound::Extract(int resource_id, std::string const& type_ref, std::string& resulting_filename_ref)
+void Sound::extract(int resource_id, std::string const& type, std::string& resulting_filename)
 {
-    HRSRC hrsrc = FindResourceA(NULL, MAKEINTRESOURCEA(resource_id), type_ref.c_str());
+    HRSRC hrsrc = FindResourceA(NULL, MAKEINTRESOURCEA(resource_id), type.c_str());
     HGLOBAL h_loaded = LoadResource(NULL, hrsrc);
     LPVOID lp_lock = LockResource(h_loaded);
     DWORD dw_size = SizeofResource(NULL, hrsrc);
@@ -50,42 +50,42 @@ void sound::Extract(int resource_id, std::string const& type_ref, std::string& r
     std::string path("temp/");
     CreateDirectoryA(path.c_str(), NULL);
 
-    resulting_filename_ref = path + std::to_string(resource_id) + "." + type_ref;
-    HANDLE h_file = CreateFileA(resulting_filename_ref.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    resulting_filename = path + std::to_string(resource_id) + "." + type;
+    HANDLE h_file = CreateFileA(resulting_filename.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     DWORD dw_byte_written = 0;
     WriteFile(h_file, lp_lock, dw_size, &dw_byte_written, NULL);
     CloseHandle(h_file);
     FreeResource(h_loaded);
 }
 
-void sound::Create(std::string const& filename_ref)
+void Sound::create(std::string const& filename)
 {
     // catch endplay event
-    m_voice_callback.SetVoice(this);
+    m_voice_callback.set_voice(this);
 
     HRESULT hr = S_FALSE;
 
     // from String to tstring
-    std::string t_filename(filename_ref.c_str());
+    std::string t_filename(filename.c_str());
 
     // load mp3 using media foundation architecture: sourcereader
-    std::wstring filename = std::wstring(t_filename.begin(), t_filename.end());
-    AudioDecoder decoder = AudioDecoder(filename, m_buffer, &m_wfx);
+    std::wstring wide_filename = std::wstring(t_filename.begin(), t_filename.end());
+    AudioDecoder decoder = AudioDecoder(wide_filename, m_buffer, &m_wfx);
 
     // 3. Create a source voice by calling the IXAudio2::CreateSourceVoice method on an instance of the XAudio2 engine.
     auto ge = GameEngine::instance();
     auto xaudio = ge->get_audio_system()->get_xaudio();
-    if (FAILED(hr = xaudio->CreateSourceVoice(&m_p_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
+    if (FAILED(hr = xaudio->CreateSourceVoice(&m_source_voice, (WAVEFORMATEX*)&m_wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &m_voice_callback, NULL, NULL)))
     {
         MessageBoxA(NULL, "Error Creating the Sound", "GameEngine says NO", MB_OK);
         exit(-1);
     }
 }
 
-bool sound::play(play_mode mode)
+bool Sound::play(PlayMode mode)
 {
     HRESULT hr = S_FALSE;
-    if (mode == play_mode::Queued)
+    if (mode == PlayMode::Queued)
     {
         if (m_play_state != PlayState::Playing)
         {
@@ -93,14 +93,14 @@ bool sound::play(play_mode mode)
             if (m_play_state == PlayState::Stopped)
             {
                 // 4. Submit an XAUDIO2_BUFFER to the source voice using the function SubmitSourceBuffer.
-                if (FAILED(hr = m_p_source_voice->SubmitSourceBuffer(&m_buffer)))
+                if (FAILED(hr = m_source_voice->SubmitSourceBuffer(&m_buffer)))
                 {
                     MessageBoxA(NULL, "Error SubmitSourceBuffer", "GameEngine says NO", MB_OK);
                     exit(-1);
                 }
             }
             // if paused, then just continue playing the buffer
-            hr = m_p_source_voice->Start(0);
+            hr = m_source_voice->Start(0);
             if (SUCCEEDED(hr))
             {
                 m_play_state = PlayState::Playing;
@@ -153,54 +153,54 @@ bool sound::play(play_mode mode)
     return false;
 }
 
-bool sound::stop()
+bool Sound::stop()
 {
     m_play_state = PlayState::Stopped;
-    HRESULT hr = m_p_source_voice->Stop(0);
+    HRESULT hr = m_source_voice->Stop(0);
     if (SUCCEEDED(hr))
     {
-        hr = m_p_source_voice->FlushSourceBuffers();
+        hr = m_source_voice->FlushSourceBuffers();
         if (SUCCEEDED(hr))
             return true;
     }
     return false;
 }
 
-bool sound::pause()
+bool Sound::pause()
 {
     m_play_state = PlayState::Paused;
-    HRESULT hr = m_p_source_voice->Stop(0);
+    HRESULT hr = m_source_voice->Stop(0);
     if (SUCCEEDED(hr))
         return true;
     return false;
 }
 
-bool sound::set_volume(double volume)
+bool Sound::set_volume(double volume)
 {
-    HRESULT hr = m_p_source_voice->SetVolume((float)volume);
+    HRESULT hr = m_source_voice->SetVolume((float)volume);
     if (SUCCEEDED(hr))
         return true;
     return false;
 }
 
-double sound::get_volume() const
+double Sound::get_volume() const
 {
     float volume = 0;
-    m_p_source_voice->GetVolume(&volume);
+    m_source_voice->GetVolume(&volume);
     return volume;
 }
 
-void sound::SetPlayState(PlayState play_state)
+void Sound::set_play_state(PlayState play_state)
 {
     m_play_state = play_state;
 }
 
-sound::PlayState sound::GetPlayState() const
+Sound::PlayState Sound::get_play_state() const
 {
     return m_play_state;
 }
 
-void sound::set_repeat(bool repeat)
+void Sound::set_repeat(bool repeat)
 {
     if (repeat)
         m_buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
@@ -208,31 +208,31 @@ void sound::set_repeat(bool repeat)
         m_buffer.LoopCount = 0;
 }
 
-bool sound::get_repeat() const
+bool Sound::get_repeat() const
 {
     if (m_buffer.LoopCount != 0)
         return true;
     return false;
 }
 
-void sound::set_pitch(double ratio)
+void Sound::set_pitch(double ratio)
 {
-    m_p_source_voice->SetFrequencyRatio((float)ratio);
+    m_source_voice->SetFrequencyRatio((float)ratio);
 }
 
-double sound::get_pitch() const
+double Sound::get_pitch() const
 {
     float ratio = 0;
-    m_p_source_voice->GetFrequencyRatio(&ratio);
+    m_source_voice->GetFrequencyRatio(&ratio);
     return ratio;
 }
 
-double sound::get_duration() const
+double Sound::get_duration() const
 {
     double duration = (double)m_buffer.AudioBytes / (m_wfx.Format.nSamplesPerSec * m_wfx.Format.wBitsPerSample / 8 * m_wfx.Format.nChannels);
     return duration;
 }
-std::string const& sound::GetPath() const
+std::string const& Sound::get_path() const
 {
     return m_file_path;
 }
@@ -242,12 +242,12 @@ std::string const& sound::GetPath() const
 //-----------------------------------------------------------------
 void __stdcall VoiceCallback::OnStreamEnd()
 {
-    m_p_x_sound->SetPlayState(sound::PlayState::Stopped);
+    m_sound->set_play_state(Sound::PlayState::Stopped);
 }
 
-void VoiceCallback::SetVoice(sound* p_x_sound)
+void VoiceCallback::set_voice(Sound* sound)
 {
-    m_p_x_sound = p_x_sound;
+    m_sound = sound;
 }
 
 #endif

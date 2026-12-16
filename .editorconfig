@@ -1,0 +1,22 @@
+# Editor-level whitespace basics. Applies only to lines you edit; it never reformats code.
+# Line endings are handled by .gitattributes. Code layout is described by .clang-format.
+root = true
+
+[*]
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{yml,yaml,scene,material}]
+indent_size = 2
+
+[*.md]
+# Trailing double-space is a Markdown line break.
+trim_trailing_whitespace = false
+
+[{External/**,Source/core/stb_image.h,Source/core/Parsing/mini-yaml/**,Source/core/Parsing/tinyxml2/**}]
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

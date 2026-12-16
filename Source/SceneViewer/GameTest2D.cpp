@@ -1,4 +1,4 @@
-#include "SceneViewer.pch.h"
+#include "sceneviewer.pch.h"
 
 #if FEATURE_D2D
 #include "GameTest2D.h"

@@ -37,11 +37,11 @@ public:
 
     void cleanup();
 
-    IXAudio2* get_xaudio() const { return m_p_xaudio2; }
+    IXAudio2* get_xaudio() const { return m_xaudio2; }
 
 private:
-    IXAudio2* m_p_xaudio2 = nullptr;
+    IXAudio2* m_xaudio2 = nullptr;
 
-    IXAudio2MasteringVoice* m_p_master_voice = nullptr;
+    IXAudio2MasteringVoice* m_master_voice = nullptr;
 };
 #endif

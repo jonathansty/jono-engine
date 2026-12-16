@@ -5,14 +5,14 @@
 
 void OverlayManager::register_overlay(DebugOverlay* overlay)
 {
-    assert(m_overlays.find(overlay->GetName()) == m_overlays.end());
-    m_overlays[overlay->GetName()] = overlay;
+    assert(m_overlays.find(overlay->get_name()) == m_overlays.end());
+    m_overlays[overlay->get_name()] = overlay;
 }
 
 void OverlayManager::unregister_overlay(DebugOverlay* overlay)
 {
-    assert(m_overlays.find(overlay->GetName()) != m_overlays.end());
-    m_overlays.erase(overlay->GetName());
+    assert(m_overlays.find(overlay->get_name()) != m_overlays.end());
+    m_overlays.erase(overlay->get_name());
 }
 
 DebugOverlay* OverlayManager::get_overlay(std::string const& name)
@@ -37,7 +37,7 @@ OverlayManager::~OverlayManager()
     m_overlays.clear();
 }
 
-void OverlayManager::RenderOverlay()
+void OverlayManager::render_overlay()
 {
     if (m_is_open)
     {
@@ -48,7 +48,7 @@ void OverlayManager::RenderOverlay()
                 ImGui::PushID(overlay.second);
                 ImGui::Checkbox("", &overlay.second->m_is_open);
                 ImGui::SameLine();
-                char const* const d = overlay.second->GetName();
+                char const* const d = overlay.second->get_name();
                 ImGui::Text(d);
                 ImGui::PopID();
             }
@@ -61,29 +61,29 @@ void OverlayManager::RenderOverlay()
     {
         if (overlay.second->m_is_open)
         {
-            overlay.second->RenderOverlay();
+            overlay.second->render_overlay();
         }
     }
 }
 
-void OverlayManager::RenderViewport()
+void OverlayManager::render_viewport()
 {
     for (auto& overlay : m_overlays)
     {
         if (overlay.second->m_is_open)
         {
-            overlay.second->RenderViewport();
+            overlay.second->render_viewport();
         }
     }
 }
 
-void OverlayManager::Render3D(RenderContext& ctx)
+void OverlayManager::render_3d(RenderContext& ctx)
 {
     for (auto& overlay : m_overlays)
     {
         if (overlay.second->m_is_open)
         {
-            overlay.second->Render3D(ctx);
+            overlay.second->render_3d(ctx);
         }
     }
 }
@@ -94,12 +94,12 @@ DebugOverlay::DebugOverlay(bool is_open, std::string name)
 {
 }
 
-char const* DebugOverlay::GetName() const
+char const* DebugOverlay::get_name() const
 {
     return m_name.c_str();
 }
 
-void DebugOverlay::SetVisible(bool visible)
+void DebugOverlay::set_visible(bool visible)
 {
     if (!m_is_open)
     {

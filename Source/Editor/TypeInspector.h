@@ -21,5 +21,5 @@ public:
     }
     ~TypeRegistryOverlay() override = default;
 
-    void RenderOverlay() override;
+    void render_overlay() override;
 };

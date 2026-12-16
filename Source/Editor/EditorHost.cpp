@@ -5,7 +5,7 @@
 #include <implot.h>
 
 #include "TypeInspector.h"
-#include "Widgets.h"
+#include "DebugLog.h"
 #include "Engine/GameEngine.h"
 #include "Engine/Debug/MetricsOverlay.h"
 #include "Engine/InputManager.h"
@@ -383,9 +383,9 @@ void EditorHost::on_build_ui(GameEngine& engine)
     }
     build_render_debug_panel(engine, &s_property_dock_id);
 
-    if (DebugLog::s_Show)
+    if (DebugLog::s_show)
     {
-        DebugLog::Build(&s_debug_log_dock_id);
+        DebugLog::build(&s_debug_log_dock_id);
     }
     if (m_content_browser.is_open())
     {
@@ -485,9 +485,9 @@ void EditorHost::build_menu_bar(GameEngine& engine)
         {
             m_content_browser.toggle_open();
         }
-        if (ImGui::MenuItem("Output Log", nullptr, DebugLog::s_Show))
+        if (ImGui::MenuItem("Output Log", nullptr, DebugLog::s_show))
         {
-            DebugLog::s_Show = !DebugLog::s_Show;
+            DebugLog::s_show = !DebugLog::s_show;
         }
         if (ImGui::MenuItem("Render Debug", nullptr, m_show_render_debug))
         {
@@ -505,10 +505,10 @@ void EditorHost::build_menu_bar(GameEngine& engine)
     {
         for (auto overlay : engine.get_overlay_manager()->get_overlays())
         {
-            bool enabled = overlay->GetVisible();
-            if (ImGui::MenuItem(overlay->GetName(), nullptr, enabled))
+            bool enabled = overlay->get_visible();
+            if (ImGui::MenuItem(overlay->get_name(), nullptr, enabled))
             {
-                overlay->SetVisible(!enabled);
+                overlay->set_visible(!enabled);
             }
         }
         ImGui::EndMenu();
@@ -584,6 +584,8 @@ void EditorHost::build_play_toolbar(GameEngine& engine)
 
 void EditorHost::build_viewport(GameEngine& engine, ImGuiID* dock_id)
 {
+    update_selection_outline(engine);
+
     if (!m_show_viewport)
     {
         return;
@@ -685,14 +687,140 @@ void EditorHost::build_viewport(GameEngine& engine, ImGuiID* dock_id)
             }
         }
 
+        // Click-to-select. Runs after the gizmo so a click on the gizmo never changes the selection.
+        update_viewport_pick(engine, screen_pos, viewport_interactive && m_play_state != EditorPlayState::Play);
+
         if (m_show_viewport_stats)
         {
             build_viewport_stats_hud(engine, screen_pos, current_size);
         }
 
-        engine.get_overlay_manager()->RenderViewport();
+        engine.get_overlay_manager()->render_viewport();
     }
     ImGui::End();
+}
+
+void EditorHost::update_viewport_pick(GameEngine& engine, ImVec2 screen_pos, bool can_pick)
+{
+    // Guess: 4px matches ImGui's default drag threshold; tune if orbiting still selects things.
+    constexpr f32 c_click_max_distance = 4.0f;
+
+    ImGuiIO const& io = ImGui::GetIO();
+
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    {
+        m_pick_press_valid = can_pick && !m_gizmo.is_hovered() && !m_gizmo.is_using();
+        m_pick_press_pos = io.MousePos;
+    }
+
+    if (m_pick_press_valid && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+    {
+        m_pick_press_valid = false;
+
+        f32 const dx = io.MousePos.x - m_pick_press_pos.x;
+        f32 const dy = io.MousePos.y - m_pick_press_pos.y;
+        bool const is_click = (dx * dx + dy * dy) <= (c_click_max_distance * c_click_max_distance);
+
+        f32 const local_x = m_pick_press_pos.x - screen_pos.x;
+        f32 const local_y = m_pick_press_pos.y - screen_pos.y;
+        if (is_click && !m_gizmo.is_using() && local_x >= 0.0f && local_y >= 0.0f)
+        {
+            // The viewport image is shown 1:1 (see get_viewport_texture_id), so ImGui pixels are render target pixels.
+            m_pending_pick_request_id = m_next_pick_request_id++;
+            if (m_next_pick_request_id == 0)
+            {
+                m_next_pick_request_id = 1;
+            }
+            engine.request_viewport_pick(static_cast<u32>(local_x), static_cast<u32>(local_y), m_pending_pick_request_id);
+        }
+    }
+
+    u32 request_id = 0;
+    u32 object_id = 0;
+    if (!engine.consume_viewport_pick(request_id, object_id))
+    {
+        return;
+    }
+
+    // Ignore stale results (e.g. a newer click replaced this one).
+    if (m_pending_pick_request_id == 0 || request_id != m_pending_pick_request_id)
+    {
+        return;
+    }
+    m_pending_pick_request_id = 0;
+
+    // Clicking empty space clears the selection. An id whose entity is gone by now (result is a few frames late)
+    // also resolves to an empty handle.
+    m_scene_outliner.set_selected(find_entity_by_object_id(engine, object_id));
+}
+
+void EditorHost::update_selection_outline(GameEngine& engine) const
+{
+    u32 object_id = RenderWorldInstance::c_invalid_object_id;
+
+    // Guess: hide the outline in Play mode, like the gizmo.
+    Framework::EntityHandle const selected = m_scene_outliner.get_selected();
+    if (m_show_viewport && m_play_state != EditorPlayState::Play && selected.is_valid())
+    {
+        // Outlines the selected entity's own model; children are not included.
+        for (Framework::Component* comp : selected->get_components())
+        {
+            if (!comp || comp->get_type() != Framework::ModelComponent::get_static_type())
+            {
+                continue;
+            }
+
+            auto const* model = static_cast<Framework::ModelComponent const*>(comp);
+            if (RenderWorldInstanceRef const& instance = model->get_render_instance(); instance)
+            {
+                object_id = instance->m_object_id;
+                break;
+            }
+        }
+    }
+
+    engine.set_viewport_selected_object_id(object_id);
+}
+
+Framework::EntityHandle EditorHost::find_entity_by_object_id(GameEngine& engine, u32 object_id) const
+{
+    if (object_id == RenderWorldInstance::c_invalid_object_id)
+    {
+        return {};
+    }
+
+    std::shared_ptr<Framework::World> world = engine.get_world();
+    if (!world)
+    {
+        return {};
+    }
+
+    // Linear scan: only runs once per click, so a lookup table is not worth keeping in sync yet.
+    // Selects the entity that owns the ModelComponent, i.e. the clicked child rather than its parent.
+    for (Framework::Entity* ent : world->get_entities())
+    {
+        if (!ent)
+        {
+            continue;
+        }
+
+        for (Framework::Component* comp : ent->get_components())
+        {
+            if (!comp || comp->get_type() != Framework::ModelComponent::get_static_type())
+            {
+                continue;
+            }
+
+            auto const* model = static_cast<Framework::ModelComponent const*>(comp);
+            RenderWorldInstanceRef const& instance = model->get_render_instance();
+            if (instance && instance->m_object_id == object_id)
+            {
+                return world->find_by_id(ent->get_id());
+            }
+        }
+    }
+
+    return {};
 }
 
 bool EditorHost::build_viewport_toolbar(GameEngine& engine, ImVec2 vp_min)

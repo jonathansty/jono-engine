@@ -14,9 +14,9 @@ public:
 
     void render_tree(Framework::EntityHandle ent);
 
-    void RenderOverlay() override;
+    void render_overlay() override;
 
-    void RenderViewport() override;
+    void render_viewport() override;
 
 private:
     Framework::EntityHandle m_selected;

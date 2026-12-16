@@ -15,7 +15,7 @@ MetricsOverlay::~MetricsOverlay()
 {
 }
 
-void MetricsOverlay::RenderOverlay()
+void MetricsOverlay::render_overlay()
 {
     auto engine = GameEngine::instance();
     if (m_is_open)
@@ -26,7 +26,7 @@ void MetricsOverlay::RenderOverlay()
             ImGui::SetNextWindowDockID(property_dock_id, ImGuiCond_Once);
         }
 
-        ImGui::Begin(m_name.c_str(), &m_is_open);
+        ImGui::Begin(c_name.c_str(), &m_is_open);
 
         bool enable_vsync = GameEngine::instance()->get_vsync_enabled();
         if (ImGui::Checkbox("Enable VSync", &enable_vsync))
@@ -88,10 +88,10 @@ void MetricsOverlay::RenderOverlay()
     }
 }
 
-void MetricsOverlay::UpdateTimer(Timer timer, f64 time)
+void MetricsOverlay::update_timer(Timer timer, f64 time)
 {
     assert(timer >= 0 && timer < Timer::Num);
     m_times[timer].add_sample(time);
 }
 
-std::string const MetricsOverlay::m_name = "Metrics";
+std::string const MetricsOverlay::c_name = "Metrics";

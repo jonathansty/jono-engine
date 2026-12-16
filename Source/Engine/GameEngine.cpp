@@ -1,7 +1,7 @@
 #include "engine.pch.h"
 #include "GameEngine.h"
 
-#include "EditorHost.h"
+#include "IEditorHost.h"
 #include "EngineWindow.h"
 #include "PlatformIO.h"
 #include "Debug/OverlayManager.h"
@@ -458,7 +458,7 @@ void GameEngine::update(f64 dt)
         }
 
         t.stop();
-        m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::EventHandlingCPU, t.get_time_in_ms());
+        m_metrics_overlay->update_timer(MetricsOverlay::Timer::EventHandlingCPU, t.get_time_in_ms());
     }
 
     // Running might have been updated by the windows message loop. Handle this here.
@@ -472,7 +472,7 @@ void GameEngine::update(f64 dt)
         {
             JONO_EVENT("Simulation");
             f64 elapsed = dt;
-            m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::FrameTime, static_cast<f32>(elapsed * 1000.0));
+            m_metrics_overlay->update_timer(MetricsOverlay::Timer::FrameTime, static_cast<f32>(elapsed * 1000.0));
 
             m_time_accum += elapsed;
             m_time_t = 0.0;
@@ -517,7 +517,7 @@ void GameEngine::update(f64 dt)
                 m_input_manager->update();
             }
             t.stop();
-            m_metrics_overlay->UpdateTimer(MetricsOverlay::Timer::GameUpdateCPU, static_cast<f32>(t.get_time_in_ms()));
+            m_metrics_overlay->update_timer(MetricsOverlay::Timer::GameUpdateCPU, static_cast<f32>(t.get_time_in_ms()));
         }
 
         // Run 2D rendering on the app thread, merely populates the 2D drawing data
@@ -544,7 +544,7 @@ void GameEngine::update(f64 dt)
                 MEMORY_TAG(MemoryCategory::Debug);
                 m_game->on_debug_ui();
             }
-            m_overlay_manager->RenderOverlay();
+            m_overlay_manager->render_overlay();
 
             ImGui::EndFrame();
             ImGui::UpdatePlatformWindows();
@@ -844,7 +844,7 @@ void GameEngine::process_event(SDL_Event& e)
         case SDL_KEYUP:
             if ((e.key.keysym.mod & KMOD_CTRL) && e.key.keysym.sym == SDLK_F9)
             {
-                m_overlay_manager->SetVisible(!m_overlay_manager->GetVisible());
+                m_overlay_manager->set_visible(!m_overlay_manager->get_visible());
             }
             break;
     }
@@ -1007,7 +1007,7 @@ void GameEngine::call_listeners()
     for (size_t i = 0; i < m_box2d_begin_contact_data.size(); i++)
     {
         ContactListener* contact_listener_ptr = reinterpret_cast<ContactListener*>(m_box2d_begin_contact_data[i].contact_listener_ptr.pointer);
-        contact_listener_ptr->BeginContact(
+        contact_listener_ptr->begin_contact(
             reinterpret_cast<PhysicsActor*>(m_box2d_begin_contact_data[i].act_this_ptr.pointer),
             reinterpret_cast<PhysicsActor*>(m_box2d_begin_contact_data[i].act_other_ptr.pointer));
     }
@@ -1017,7 +1017,7 @@ void GameEngine::call_listeners()
     for (size_t i = 0; i < m_box2d_end_contact_data.size(); i++)
     {
         ContactListener* contact_listener_ptr = reinterpret_cast<ContactListener*>(m_box2d_end_contact_data[i].contact_listener_ptr.pointer);
-        contact_listener_ptr->EndContact(
+        contact_listener_ptr->end_contact(
             reinterpret_cast<PhysicsActor*>(m_box2d_end_contact_data[i].act_this_ptr.pointer),
             reinterpret_cast<PhysicsActor*>(m_box2d_end_contact_data[i].act_other_ptr.pointer));
     }
@@ -1030,11 +1030,11 @@ void GameEngine::call_listeners()
         ContactListener* contact_listener_b_ptr = reinterpret_cast<ContactListener*>(m_box2d_impulse_data[i].contact_listener_b_ptr.pointer);
         if (contact_listener_a_ptr != nullptr)
         {
-            contact_listener_a_ptr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_a_ptr), m_box2d_impulse_data[i].impulse_a);
+            contact_listener_a_ptr->contact_impulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_a_ptr), m_box2d_impulse_data[i].impulse_a);
         }
         if (contact_listener_b_ptr != nullptr)
         {
-            contact_listener_b_ptr->ContactImpulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_b_ptr), m_box2d_impulse_data[i].impulse_b);
+            contact_listener_b_ptr->contact_impulse(reinterpret_cast<PhysicsActor*>(m_box2d_impulse_data[i].act_b_ptr), m_box2d_impulse_data[i].impulse_b);
         }
     }
     m_box2d_impulse_data.clear();
@@ -1114,6 +1114,40 @@ void GameEngine::update_viewport_layout(u32 x, u32 y, u32 width, u32 height, flo
         {
             m_renderer->update_viewport(x, y, width, height);
         }
+    }
+}
+
+void GameEngine::request_viewport_pick(u32 x, u32 y, u32 request_id)
+{
+    if (m_renderer.is_valid())
+    {
+        m_renderer->request_pick(Graphics::PickRequest{ request_id, x, y });
+    }
+}
+
+bool GameEngine::consume_viewport_pick(u32& out_request_id, u32& out_object_id)
+{
+    if (!m_renderer.is_valid())
+    {
+        return false;
+    }
+
+    std::optional<Graphics::PickResult> result = m_renderer->consume_pick_result();
+    if (!result)
+    {
+        return false;
+    }
+
+    out_request_id = result->request_id;
+    out_object_id = result->object_id;
+    return true;
+}
+
+void GameEngine::set_viewport_selected_object_id(u32 object_id)
+{
+    if (m_renderer.is_valid())
+    {
+        m_renderer->set_selected_object_id(object_id);
     }
 }
 

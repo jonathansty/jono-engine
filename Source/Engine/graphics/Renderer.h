@@ -23,6 +23,11 @@ struct SDL_Window;
 #include <DirectXColors.h>
 #include <DirectXCollision.h>
 
+#include <array>
+#include <atomic>
+#include <mutex>
+#include <optional>
+
 #include "Visibility.h"
 #include "RendererDebug.h"
 
@@ -62,12 +67,20 @@ enum class RenderPass
     ShadowCSM1,
     ShadowCSM2,
     ShadowCSM3,
+    ObjectId,
+    OutlineCoverage, // Selected object, no depth test: where the object is on screen (shows through walls)
+    OutlineVisible,  // Selected object, tested against scene depth: the parts that are not occluded
     Post
 };
 
 inline bool is_shadow_pass(RenderPass pass)
 {
     return pass >= RenderPass::ShadowCSM0 && pass <= RenderPass::ShadowCSM3;
+}
+
+inline bool is_outline_pass(RenderPass pass)
+{
+    return pass == RenderPass::OutlineCoverage || pass == RenderPass::OutlineVisible;
 }
 
 inline std::string render_pass_to_string(RenderPass pass)
@@ -88,6 +101,12 @@ inline std::string render_pass_to_string(RenderPass pass)
             return "ShadowCSM2";
         case RenderPass::ShadowCSM3:
             return "ShadowCSM3";
+        case RenderPass::ObjectId:
+            return "ObjectId";
+        case RenderPass::OutlineCoverage:
+            return "OutlineCoverage";
+        case RenderPass::OutlineVisible:
+            return "OutlineVisible";
         default:
             return "Invalid";
     }
@@ -154,11 +173,47 @@ struct alignas(16) PostCB
     f32 padding[2];
 };
 
-struct ModelCB
+// Mirrors `ModelConstants` in CommonScene.hlsl. Keep the field order and padding in sync.
+struct alignas(16) ModelCB
 {
     float4x4 world;
     float4x4 wv;
     float4x4 wvp;
+
+    // g_ObjectId: written by the object id pass (RenderPass::ObjectId). Starts a new 16-byte register.
+    u32 object_id;
+    u32 pad[3];
+};
+static_assert(sizeof(ModelCB) == 3 * 64 + 16, "ModelCB must match the HLSL ModelConstants layout");
+
+// Mirrors `OutlineConstants` in Outline.hlsl. Keep the field order and padding in sync.
+struct alignas(16) OutlineCB
+{
+    u32 viewport_width;
+    u32 viewport_height;
+    u32 jump_step; // Jump flood: neighbour offset in pixels for the current step
+    f32 width;     // Outline width in pixels
+
+    float4 visible_colour;  // Outline around the parts of the selection that are not occluded
+    float4 occluded_colour; // Outline around the parts hidden behind other geometry
+};
+static_assert(sizeof(OutlineCB) == 48, "OutlineCB must match the HLSL OutlineConstants layout");
+
+// Pick request from the editor (main thread) to the renderer (graphics thread).
+// Coordinates are in viewport pixels, origin top-left, same space as m_viewport_width/height.
+struct PickRequest
+{
+    u32 request_id = 0;
+    u32 x = 0;
+    u32 y = 0;
+};
+
+// Result of a pick request, available a few frames after the request.
+// object_id is RenderWorldInstance::m_object_id, or RenderWorldInstance::c_invalid_object_id (0) for "nothing".
+struct PickResult
+{
+    u32 request_id = 0;
+    u32 object_id = 0;
 };
 
 // Information that is needed to represent 1 draw call
@@ -186,6 +241,9 @@ struct DrawCall
 
     // Material (e.g. shaders, textures, constant buffer, input layouts)
     MaterialInstance const* material;
+
+    // RenderWorldInstance::m_object_id of the instance this draw was generated from
+    u32 object_id;
 
 #ifdef _DEBUG
     Model const* model;
@@ -264,6 +322,27 @@ public:
     // Copies the last rendered main frustum depth to be used as input during the main pass
     void copy_depth(RenderContext& ctx);
 
+    // Mouse picking (object id pass).
+    // request_pick / consume_pick_result are safe to call from any thread (the editor calls them on the main thread).
+    // Only the latest request is kept: a newer request replaces one that has not been rendered yet.
+    void request_pick(PickRequest const& request);
+    std::optional<PickResult> consume_pick_result();
+
+    // Graphics thread. Renders the object id target if a pick is pending, copies the requested texel
+    // to a staging texture and polls earlier copies without stalling. Changes the bound render target.
+    void draw_object_id_pass(RenderContext& ctx, RenderWorld const& world);
+
+    // Selection outline. The selected object id is set from the main thread (0 = no selection, no outline work).
+    void set_selected_object_id(u32 object_id) { m_selected_object_id.store(object_id, std::memory_order_relaxed); }
+    u32 get_selected_object_id() const { return m_selected_object_id.load(std::memory_order_relaxed); }
+
+    f32 get_outline_width() const { return m_outline_width; }
+    void set_outline_width(f32 width) { m_outline_width = width; }
+
+    // Graphics thread, after the opaque pass. Renders the selection mask and runs the jump flood.
+    // Re-binds the main HDR target + depth afterwards because draw_post's 3D overlays draw into whatever is bound.
+    void draw_outline_mask_pass(RenderContext& ctx, RenderWorld const& world);
+
 private:
     void release_frame_resources();
     void release_device_resources();
@@ -274,6 +353,18 @@ private:
 
     // Helper to setup the render state based on material
     void setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, MaterialInstance const* material, ViewParams const& params);
+
+    // Object id pass helpers (graphics thread)
+    void create_object_id_targets(u32 w, u32 h);
+    void release_object_id_targets();
+    void poll_pick_readbacks(RenderContext& ctx);
+
+    // Selection outline helpers (graphics thread)
+    void create_outline_targets(u32 w, u32 h);
+    void release_outline_targets();
+    void draw_fullscreen_pass(RenderContext& ctx, std::shared_ptr<Shader> const& ps, GraphicsResourceHandle rtv, Span<GraphicsResourceHandle> srvs);
+    void update_outline_cb(RenderContext& ctx, u32 jump_step);
+    void draw_outline_composite(RenderContext& ctx);
 
     // Rendering
     void render_post_predebug(RenderContext& ctx);
@@ -373,6 +464,59 @@ private:
     std::unique_ptr<class VisibilityManager> m_visibility;
 
     std::vector<DrawCall> m_draw_calls;
+
+    // Object id pass (mouse picking).
+    // Non-MSAA R32_UINT target plus its own depth buffer, so it works whether or not the main target is MSAA.
+    GraphicsResourceHandle m_object_id_tex;
+    GraphicsResourceHandle m_object_id_rtv;
+    GraphicsResourceHandle m_object_id_depth;
+    GraphicsResourceHandle m_object_id_dsv;
+    std::shared_ptr<Shader> m_object_id_ps;
+
+    // Ring of 1x1 staging textures. A slot is in flight from CopySubresourceRegion until Map succeeds.
+    static constexpr u32 c_pick_readback_count = 3;
+    struct PickReadback
+    {
+        GraphicsResourceHandle staging;
+        u32 request_id = 0;
+        bool in_flight = false;
+    };
+    std::array<PickReadback, c_pick_readback_count> m_pick_readbacks{};
+    u32 m_pick_write_slot = 0;
+
+    // Shared between the main thread and the graphics thread, guarded by m_pick_cs
+    std::mutex m_pick_cs;
+    std::optional<PickRequest> m_pending_pick;
+    std::optional<PickResult> m_pick_result;
+
+    // Selection outline.
+    // m_outline_mask is R8G8_UNORM with the main target's sample count so it can share m_output_dsv:
+    //   R = coverage (selected object drawn without depth test), G = visible (drawn with LessEqual against scene depth).
+    // With MSAA it is resolved into m_outline_mask_resolved; m_outline_mask_srv is whichever one the passes sample.
+    std::atomic<u32> m_selected_object_id = 0;
+    bool m_outline_ready = false; // The jump flood ran this frame, so the composite has valid input
+    f32 m_outline_width = 3.0f;   // Guess: default width in pixels
+    float4 m_outline_visible_colour = float4(1.0f, 0.55f, 0.1f, 1.0f);  // Guess: default colour
+    float4 m_outline_occluded_colour = float4(0.5f, 0.275f, 0.05f, 0.6f); // Guess: visible RGB * 0.5, alpha 0.6
+
+    GraphicsResourceHandle m_outline_mask;
+    GraphicsResourceHandle m_outline_mask_rtv;
+    GraphicsResourceHandle m_outline_mask_resolved;
+    GraphicsResourceHandle m_outline_mask_srv;
+
+    // Jump flood ping-pong targets (R16G16_UINT, nearest seed pixel per texel)
+    std::array<GraphicsResourceHandle, 2> m_outline_jfa_tex;
+    std::array<GraphicsResourceHandle, 2> m_outline_jfa_rtv;
+    std::array<GraphicsResourceHandle, 2> m_outline_jfa_srv;
+    u32 m_outline_jfa_result = 0; // Index of the ping-pong target holding the final jump flood result
+    u32 m_outline_draw_object_id = 0; // Selected id sampled once per frame, so both mask draws use the same one
+
+    ConstantBufferRef m_cb_outline;
+    std::shared_ptr<Shader> m_outline_mask_ps;
+    std::shared_ptr<Shader> m_outline_jfa_init_ps;
+    std::shared_ptr<Shader> m_outline_jfa_step_ps;
+    std::shared_ptr<Shader> m_outline_composite_ps;
+    std::shared_ptr<Shader> m_fullscreen_vs;
 
     // State tracking
     struct

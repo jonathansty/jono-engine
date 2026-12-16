@@ -37,7 +37,7 @@ void init()
     // Create error shaders
     {
         ShaderCreateParams parameters{};
-        parameters.path = "Source/Engine/Shaders/Error.hlsl";
+        parameters.path = "Source/Engine/shaders/Error.hlsl";
         parameters.params.entry_point = "main";
         parameters.params.flags = ShaderCompiler::CompilerFlags::CompileDebug;
         parameters.params.stage = ShaderStage::Pixel;
@@ -46,7 +46,7 @@ void init()
         s_error_ps = ShaderCache::instance()->find_or_create(parameters);
         ASSERTMSG(s_error_ps, "Failed to create error shader (\"{}\")", parameters.path.c_str());
 
-        parameters.path = "Source/Engine/Shaders/Error.hlsl";
+        parameters.path = "Source/Engine/shaders/Error.hlsl";
         parameters.params.stage = ShaderStage::Vertex;
         s_error_vs = ShaderCache::instance()->find_or_create(parameters);
         ASSERTMSG(s_error_vs, "Failed to create error shader (\"{}\")", parameters.path.c_str());
@@ -68,6 +68,11 @@ void init()
         ds_desc.DepthEnable = false;
         ds_desc.StencilEnable = false;
         create_dss(ds_desc, DepthStencilState::NoDepth);
+
+        ds_desc = CD3D11_DEPTH_STENCIL_DESC{ CD3D11_DEFAULT() };
+        ds_desc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+        ds_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        create_dss(ds_desc, DepthStencilState::LessEqualReadOnly);
     }
 
     // Blend states
@@ -84,6 +89,21 @@ void init()
         bs_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
         bs_desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         create_bs(bs_desc, BlendState::AlphaBlend);
+
+        bs_desc = CD3D11_BLEND_DESC{ CD3D11_DEFAULT() };
+        bs_desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED;
+        create_bs(bs_desc, BlendState::WriteRed);
+
+        bs_desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_GREEN;
+        create_bs(bs_desc, BlendState::WriteGreen);
+
+        bs_desc = CD3D11_BLEND_DESC{ CD3D11_DEFAULT() };
+        bs_desc.RenderTarget[0].BlendEnable = true;
+        bs_desc.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        bs_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        bs_desc.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        bs_desc.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE;
+        create_bs(bs_desc, BlendState::AlphaBlendColourOnly);
     }
 
     // Rasterizer states
@@ -201,7 +221,8 @@ char const* depth_stencil_state_to_string(DepthStencilState state)
         "GreaterEqual",
         "Equal",
         "LessEqual",
-        "NoDepth"
+        "NoDepth",
+        "LessEqualReadOnly"
     };
 
     return c_strings[*state];
@@ -211,7 +232,10 @@ char const* blend_state_to_string(BlendState state)
 {
     static char const* const c_strings[*BlendState::Num] = {
         "Default",
-        "AlphaBlend"
+        "AlphaBlend",
+        "WriteRed",
+        "WriteGreen",
+        "AlphaBlendColourOnly"
     };
     return c_strings[*state];
 }
