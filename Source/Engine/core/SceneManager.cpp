@@ -772,6 +772,9 @@ bool SceneManager::parse_scene_buffer(
             Framework::EntityHandle sun = m_world->create_entity();
             sun->set_name("Sun");
             sun->set_local_position(hlslpp::float3(10.0f, 10.0f, 0.0f));
+            hlslpp::quaternion const sun_pitch = hlslpp::quaternion::rotation_axis(hlslpp::float3(1.0f, 0.0f, 0.0f), hlslpp::radians(hlslpp::float1(45.0f)));
+            hlslpp::quaternion const sun_yaw = hlslpp::quaternion::rotation_axis(hlslpp::float3(0.0f, 1.0f, 0.0f), hlslpp::radians(hlslpp::float1(-90.0f)));
+            sun->set_rotation(hlslpp::mul(sun_yaw, sun_pitch));
             m_world->attach_to(parent_handle, sun);
 
             auto* light_comp = sun->create_component<Framework::LightComponent>();

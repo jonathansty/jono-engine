@@ -1,15 +1,6 @@
 version: 1
 name: "sponza"
 entities:
-  - id: 0xdb77275081c43bd7
-    name: "Ground Plane"
-    position: [0,0,0]
-    rotation: [0,0,0,0.99999964]
-    scale: [1,1,1]
-    components:
-      - type: /Types/Components/ModelComponent
-        active: true
-        mesh: "res:/Blockout/plane100x100.glb"
   - id: 0xfc7a7e88c7e0aee9
     name: "Helmet"
     position: [0,1.5,0]
@@ -30,8 +21,8 @@ entities:
         mesh: "res:/gltf-samples/Models/SciFiHelmet/glTF/SciFiHelmet.gltf"
   - id: 0x55c81b3df64c652a
     name: "Sun"
-    position: [10,10,0]
-    rotation: [0,0,0,1]
+    position: [-3.4364276,1.6140621,0.07967666]
+    rotation: [-0.19444752,-0.6600897,0.6450088,0.3323183]
     scale: [1,1,1]
     components:
       - type: /Types/Components/LightComponent

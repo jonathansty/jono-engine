@@ -526,7 +526,10 @@ void Renderer::pre_render(RenderContext& ctx, RenderFrame& frame)
                 center = hlslpp::mul(float4(center, 1.0f), hlslpp::inverse(light_space)).xyz;
                 float3 const new_center = center - direction * z_pullback;
                 float4x4 const new_projection = float4x4::orthographic(hlslpp::projection(hlslpp::frustum(-extents.x, extents.x, -extents.y, extents.y, 0.0f, z_pullback + z_range * 0.5f), hlslpp::zclip::zero));
-                float4x4 const new_view = float4x4::look_at(new_center, center, float3{ 0.0f, 1.0f, 0.0f });
+                float3 const cascade_up = (std::abs(static_cast<f32>(hlslpp::dot(direction, float3{ 0.0f, 1.0f, 0.0f }))) > 0.99f)
+                    ? float3{ 0.0f, 0.0f, 1.0f }
+                    : float3{ 0.0f, 1.0f, 0.0f };
+                float4x4 const new_view = float4x4::look_at(new_center, center, cascade_up);
 
                 // The ortho projection maps 2 * extents onto c_shadow_map_size texels
                 f32 const texel_world_size = 2.0f * std::max<f32>(extents.x, extents.y) / static_cast<f32>(c_shadow_map_size);
