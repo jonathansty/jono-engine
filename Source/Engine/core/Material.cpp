@@ -31,7 +31,13 @@ void apply_material_state(
 {
     out_key.raster = mat.is_double_sided() ? Graphics::RasterPreset::CullNone : Graphics::RasterPreset::CullBack;
 
-    Graphics::ShaderConstRef vertex_shader = is_depth_pass(params.pass) ? mat.get_depth_only_shader() : mat.get_vertex_shader();
+    Graphics::ShaderConstRef vertex_shader =  mat.get_vertex_shader();
+    bool depth_pass = is_depth_pass(params.pass);
+    if (depth_pass)
+    {
+        vertex_shader = mat.get_depth_only_shader();
+    }
+
     Graphics::ShaderConstRef pixel_shader = mat.get_pixel_shader();
     Graphics::ShaderConstRef debug_shader = mat.get_debug_pixel_shader();
 
@@ -58,7 +64,9 @@ void apply_material_state(
     }
 
     out_key.vs = vertex_shader ? vertex_shader->get_handle() : gfx::ShaderHandle{};
-    out_key.vertex_layout = mesh_flags;
+    // The pipeline declares exactly the inputs the vertex shader reads (reflected from SPIR-V), not everything the
+    // mesh has. The compatibility check above guarantees the mesh provides all of them.
+    out_key.vertex_layout = vertex_shader ? vertex_shader->get_usage_flags() : VertexLayoutFlags::None;
 
     if (params.pass == Graphics::RenderPass::Opaque)
     {

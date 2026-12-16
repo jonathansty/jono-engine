@@ -98,51 +98,66 @@ void apply_blend(BlendPreset preset, gfx::PipelineDesc& desc, uint8_t& write_mas
     }
 }
 
-// Parity with ModelVertex in Source/Engine/core/ModelResource.h (kept decoupled from Engine headers):
+// Parity with the model vertex streams in Source/Engine/core/ModelResource.h (kept decoupled from Engine headers).
+// Binding N == ModelVertexStreamType N, so the renderer binds the streams in that order starting at binding 0.
+//
+// Binding 0, ModelVertexPosition (stride 12):
 //   position (float3)      @ 0
-//   normal (float3)        @ 12
-//   tangent[0..3] (float3) @ 24, 36, 48, 60
-//   color[0..3] (float4)   @ 72, 88, 104, 120
-//   uv[0..3] (float2)      @ 136, 144, 152, 160
-//   sizeof(ModelVertex) == 168
-constexpr u32 c_model_vertex_stride = 168;
-constexpr u32 c_model_vertex_position_offset = 0;
-constexpr u32 c_model_vertex_normal_offset = 12;
-constexpr u32 c_model_vertex_tangent_offset = 24;
-constexpr u32 c_model_vertex_tangent_stride = 12;
-constexpr u32 c_model_vertex_colour_offset = 72;
-constexpr u32 c_model_vertex_colour_stride = 16;
-constexpr u32 c_model_vertex_uv_offset = 136;
-constexpr u32 c_model_vertex_uv_stride = 8;
+// Binding 1, ModelVertexAttributes (stride 156):
+//   normal (float3)        @ 0
+//   tangent[0..3] (float3) @ 12, 24, 36, 48
+//   color[0..3] (float4)   @ 60, 76, 92, 108
+//   uv[0..3] (float2)      @ 124, 132, 140, 148
+constexpr u32 c_model_position_binding = 0;
+constexpr u32 c_model_position_stride = 12;
+constexpr u32 c_model_position_offset = 0;
+
+constexpr u32 c_model_attribute_binding = 1;
+constexpr u32 c_model_attribute_stride = 156;
+constexpr u32 c_model_normal_offset = 0;
+constexpr u32 c_model_tangent_offset = 12;
+constexpr u32 c_model_tangent_stride = 12;
+constexpr u32 c_model_colour_offset = 60;
+constexpr u32 c_model_colour_stride = 16;
+constexpr u32 c_model_uv_offset = 124;
+constexpr u32 c_model_uv_stride = 8;
+
+constexpr u32 c_model_binding_count = 2;
+constexpr std::array<u32, c_model_binding_count> c_model_binding_strides{ c_model_position_stride, c_model_attribute_stride };
 
 struct VertexAttributeMapping
 {
     VertexLayoutFlags flag;
     u32 location;
     gfx::VertexFormat format;
+    u32 binding;
     u32 offset;
 };
 
+constexpr u32 c_attr = c_model_attribute_binding;
 constexpr std::array<VertexAttributeMapping, 14> c_vertex_attribute_mappings{ {
-    { VertexLayoutFlags::Position, 0, gfx::VertexFormat::Float3, c_model_vertex_position_offset },
-    { VertexLayoutFlags::Normal, 1, gfx::VertexFormat::Float3, c_model_vertex_normal_offset },
-    { VertexLayoutFlags::Tangent0, 2, gfx::VertexFormat::Float3, c_model_vertex_tangent_offset + 0 * c_model_vertex_tangent_stride },
-    { VertexLayoutFlags::Tangent1, 3, gfx::VertexFormat::Float3, c_model_vertex_tangent_offset + 1 * c_model_vertex_tangent_stride },
-    { VertexLayoutFlags::Tangent2, 4, gfx::VertexFormat::Float3, c_model_vertex_tangent_offset + 2 * c_model_vertex_tangent_stride },
-    { VertexLayoutFlags::Tangent3, 5, gfx::VertexFormat::Float3, c_model_vertex_tangent_offset + 3 * c_model_vertex_tangent_stride },
-    { VertexLayoutFlags::UV0, 6, gfx::VertexFormat::Float2, c_model_vertex_uv_offset + 0 * c_model_vertex_uv_stride },
-    { VertexLayoutFlags::UV1, 7, gfx::VertexFormat::Float2, c_model_vertex_uv_offset + 1 * c_model_vertex_uv_stride },
-    { VertexLayoutFlags::UV2, 8, gfx::VertexFormat::Float2, c_model_vertex_uv_offset + 2 * c_model_vertex_uv_stride },
-    { VertexLayoutFlags::UV3, 9, gfx::VertexFormat::Float2, c_model_vertex_uv_offset + 3 * c_model_vertex_uv_stride },
-    { VertexLayoutFlags::Colour0, 10, gfx::VertexFormat::Float4, c_model_vertex_colour_offset + 0 * c_model_vertex_colour_stride },
-    { VertexLayoutFlags::Colour1, 11, gfx::VertexFormat::Float4, c_model_vertex_colour_offset + 1 * c_model_vertex_colour_stride },
-    { VertexLayoutFlags::Colour2, 12, gfx::VertexFormat::Float4, c_model_vertex_colour_offset + 2 * c_model_vertex_colour_stride },
-    { VertexLayoutFlags::Colour3, 13, gfx::VertexFormat::Float4, c_model_vertex_colour_offset + 3 * c_model_vertex_colour_stride },
+    { VertexLayoutFlags::Position, 0, gfx::VertexFormat::Float3, c_model_position_binding, c_model_position_offset },
+    { VertexLayoutFlags::Normal, 1, gfx::VertexFormat::Float3, c_attr, c_model_normal_offset },
+    { VertexLayoutFlags::Tangent0, 2, gfx::VertexFormat::Float3, c_attr, c_model_tangent_offset + 0 * c_model_tangent_stride },
+    { VertexLayoutFlags::Tangent1, 3, gfx::VertexFormat::Float3, c_attr, c_model_tangent_offset + 1 * c_model_tangent_stride },
+    { VertexLayoutFlags::Tangent2, 4, gfx::VertexFormat::Float3, c_attr, c_model_tangent_offset + 2 * c_model_tangent_stride },
+    { VertexLayoutFlags::Tangent3, 5, gfx::VertexFormat::Float3, c_attr, c_model_tangent_offset + 3 * c_model_tangent_stride },
+    { VertexLayoutFlags::UV0, 6, gfx::VertexFormat::Float2, c_attr, c_model_uv_offset + 0 * c_model_uv_stride },
+    { VertexLayoutFlags::UV1, 7, gfx::VertexFormat::Float2, c_attr, c_model_uv_offset + 1 * c_model_uv_stride },
+    { VertexLayoutFlags::UV2, 8, gfx::VertexFormat::Float2, c_attr, c_model_uv_offset + 2 * c_model_uv_stride },
+    { VertexLayoutFlags::UV3, 9, gfx::VertexFormat::Float2, c_attr, c_model_uv_offset + 3 * c_model_uv_stride },
+    { VertexLayoutFlags::Colour0, 10, gfx::VertexFormat::Float4, c_attr, c_model_colour_offset + 0 * c_model_colour_stride },
+    { VertexLayoutFlags::Colour1, 11, gfx::VertexFormat::Float4, c_attr, c_model_colour_offset + 1 * c_model_colour_stride },
+    { VertexLayoutFlags::Colour2, 12, gfx::VertexFormat::Float4, c_attr, c_model_colour_offset + 2 * c_model_colour_stride },
+    { VertexLayoutFlags::Colour3, 13, gfx::VertexFormat::Float4, c_attr, c_model_colour_offset + 3 * c_model_colour_stride },
 } };
 
+// Only bindings that at least one attribute reads are declared, so a Position-only (depth) layout needs just the
+// position buffer bound at binding 0.
 void apply_vertex_layout(VertexLayoutFlags layout, gfx::PipelineDesc& desc)
 {
     desc.vertex_layout.attributes.clear();
+    desc.vertex_bindings.clear();
 
     if (layout == VertexLayoutFlags{})
     {
@@ -152,8 +167,9 @@ void apply_vertex_layout(VertexLayoutFlags layout, gfx::PipelineDesc& desc)
     }
 
     desc.use_vertex_inputs = true;
-    desc.vertex_layout.stride = c_model_vertex_stride;
+    desc.vertex_layout.stride = 0; // unused: per-binding strides come from vertex_bindings
 
+    std::array<bool, c_model_binding_count> binding_used{};
     for (VertexAttributeMapping const& entry : c_vertex_attribute_mappings)
     {
         if (any(layout & entry.flag))
@@ -162,7 +178,20 @@ void apply_vertex_layout(VertexLayoutFlags layout, gfx::PipelineDesc& desc)
                 .location = entry.location,
                 .format = entry.format,
                 .offset = entry.offset,
-                .binding = 0,
+                .binding = entry.binding,
+            });
+            binding_used[entry.binding] = true;
+        }
+    }
+
+    for (u32 binding = 0; binding < c_model_binding_count; ++binding)
+    {
+        if (binding_used[binding])
+        {
+            desc.vertex_bindings.push_back(gfx::VertexBinding{
+                .binding = binding,
+                .stride = c_model_binding_strides[binding],
+                .input_rate = gfx::VertexInputRate::Vertex,
             });
         }
     }

@@ -211,6 +211,7 @@ struct PickResult
 };
 
 // Information that is needed to represent 1 draw call
+constexpr uint32_t MAX_VERTEX_STREAMS = 4;
 struct DrawCall
 {
     float4x4 transform;
@@ -219,7 +220,8 @@ struct DrawCall
     gfx::BufferHandle index_buffer;
 
     // Vertex buffers
-    gfx::BufferHandle vertex_buffer;
+    uint32_t num_vertex_streams = 0;
+    ModelVertexStream vertex_streams[MAX_VERTEX_STREAMS];
 
     VertexLayoutFlags input_layout_flags;
 

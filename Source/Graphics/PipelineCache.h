@@ -4,7 +4,7 @@
 // sample count into one pipeline object. The engine keeps presets for each piece and builds pipelines lazily from a
 // key:
 //
-//     PipelineKey key{ .vs = mat->vs(), .ps = mat->ps(), .vertex_layout = mesh_flags,
+//     PipelineKey key{ .vs = mat->vs(), .ps = mat->ps(), .vertex_layout = vs->get_usage_flags(),
 //                      .raster = RasterPreset::CullBack, .depth = DepthPreset::Equal, .blend = BlendPreset::Default,
 //                      .targets = m_opaque_targets };
 //     gfx::PipelineHandle pso = m_pipelines.get(key);   // created on first use, cached after

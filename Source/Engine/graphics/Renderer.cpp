@@ -772,7 +772,7 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
             }
 
             Model const* model = model_handle->get();
-            if (!model || !model->is_ready() || !model->get_vertex_buffer() || !model->get_index_buffer())
+            if (!model || !model->is_ready())
             {
                 continue;
             }
@@ -789,7 +789,14 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
                 DrawCall dc{};
                 dc.transform = frame.instances.transforms[inst_idx];
                 dc.index_buffer = model->get_index_buffer();
-                dc.vertex_buffer = model->get_vertex_buffer();
+                // Stream index == ModelVertexStreamType == pipeline vertex binding (see PipelineCache.cpp).
+                static_assert(Model::c_vertex_stream_count <= MAX_VERTEX_STREAMS);
+                dc.num_vertex_streams = Model::c_vertex_stream_count;
+                for (u32 stream = 0; stream < Model::c_vertex_stream_count; ++stream)
+                {
+                    dc.vertex_streams[stream] = model->get_vertex_stream(static_cast<ModelVertexStreamType>(stream));
+                }
+
                 dc.input_layout_flags = model->get_element_usages(mesh_idx);
                 dc.material = state->get_material(model, mesh.material_index);
                 dc.first_index = mesh.first_index;
@@ -892,7 +899,19 @@ void Renderer::draw_world(RenderContext& ctx, RenderFrame const& frame, ViewPara
 
         ctx.cmd.bind(pipeline, {});
         ctx.bindings.flush(ctx.cmd, pipeline);
-        ctx.cmd.bind_vertex_buffers(0, { dc.vertex_buffer }, { 0ull });
+
+        // Bind only the streams the pipeline reads. key.vertex_layout is what the vertex shader consumes (from
+        // reflection, set in Material::apply), so a depth-only pass binds just positions unless its shader also reads,
+        // for example, UV0 for alpha testing.
+        for (u32 stream = 0; stream < dc.num_vertex_streams; ++stream)
+        {
+            ModelVertexStream const& vertex_stream = dc.vertex_streams[stream];
+            if (any(vertex_stream.layout & key.vertex_layout))
+            {
+                ctx.cmd.bind_vertex_buffers(stream, { vertex_stream.buffer }, { 0ull });
+            }
+        }
+
         ctx.cmd.bind_index_buffer(dc.index_buffer, 0, gfx::IndexType::U32);
         ctx.cmd.draw_indexed(dc.index_count, 1, dc.first_index, dc.first_vertex, 0);
 

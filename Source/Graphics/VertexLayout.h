@@ -2,6 +2,7 @@
 
 enum class VertexLayoutFlags
 {
+    None = 0,
     Position = 1 << 0,
     Normal = 1 << 1,
 
