@@ -28,3 +28,4 @@ Logs/
 imgui.ini
 Tools/header-cycle-checker/target
 JSON
+/unsloth-tmp/

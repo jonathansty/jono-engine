@@ -30,7 +30,7 @@ Completed S0–S2 and S3 M1–M2 (T0.1–T0.5, T1.1–T1.9, T2.1–T2.5, T3.0–
 | M5 | CSM shadows (depth-only layer passes, depth bias, double-sided raster) | done |
 | M6 | MSAA resolve, ObjectId drawing pass + picking readback ring, selection outline (JFA) | done |
 | M7 | Debug draw `LineBatch` (replaces DirectXTK), dead `FEATURE_2D`/`FEATURE_D2D` removal, `Perf` timestamps & debug labels | done |
-| M8 | Cleanup: delete leftover D3D references, update `README`/`building.md` (Vulkan SDK requirement), merge `vulkan-port` | todo |
+| M8 | Cleanup: delete leftover D3D references, update `README`/`building.md` (Vulkan SDK requirement), merge `vulkan-port` | wip (cleanup done 2026-12-12; Editor boot stderr + CI run + merge left) |
 
 ## 3. Cost & risks
 - **Cold-start re-reading:** Name exact files/line ranges in worker briefs; instruct `research` to verify RHI/descriptor edge cases in one pass.
@@ -42,9 +42,11 @@ Completed S0–S2 and S3 M1–M2 (T0.1–T0.5, T1.1–T1.9, T2.1–T2.5, T3.0–
   - B6: DXGI waitable swapchain latency tuning replaced by present mode + `swapchain_maintenance1`.
   - B8: Editor published-SRV handoff uses `ImGuiRenderer::register_texture` / `unregister_texture`.
 
-## 4. Current status (2026-12-11)
-- **Git:** Branch `vulkan-port` (fallback D3D11 commit `adddb65`, `stash@{0}` holds owner's scene-document WIP). Commit only when asked.
-- **M7 done:** Fixed RHI debug labels (`GFX_ENABLE_DEBUG_LABELS` enabled in all builds, `insert_debug_label` added, `m_debug_label_depth` balance asserts, `std::string` null-termination fix in `push_debug_label`/`set_debug_name`); wired `Perf` GPU timestamps + `ScopedGPUEvent` + `GPU_MARKER` (`Perf::end_frame` before `device.end_frame()`, `wait_idle()` in `Perf::shutdown()`); implemented `Debug::LineBatch` + `DebugLine.{vx,px}.slang` + `Renderer::draw_debug_pass` (`LineBatch::release(FrameResources&)` via `defer_release`); deleted dead `FEATURE_2D`/`FEATURE_D2D` files and code (`premake5.exe vs2026` regenerated).
-- **Gates passed:** `BuildTarget Editor Debug` (0 errors, 2 warnings), `BuildTarget SceneViewer Debug` (0 errors, 0 warnings), `ShaderCheck.cmd` (16/16), `BootTest Editor Debug 10` (exit 0, 0 stderr), `BootTest SceneViewer Debug 5` (exit 0, 0 stderr).
-- **Next:** **M8** (Cleanup: delete leftover D3D references, update `README`/`building.md` for Vulkan SDK requirement, merge `vulkan-port`).
-- **Open items:** `GameEngine::get_imgui_texture_id` lacks unregister caller (`ThumbnailCache`); pre-existing `RendererDebug.cpp` `if (ImGui::Begin(...), m_is_open)` comma-operator bug; `WindowsCodecs` still in `dependencies.lua`; `EngineTests/math.tests.cpp` still references `DirectXMath.h` (`--with-tests` only); `ImGuiRenderer` uses static font atlas.
+## 4. Current status (2026-12-16)
+- **Git:** Branch `vulkan-port`, not pushed yet. S0–M7 in `9f0de0d`; M8 cleanup `d668a68`, vertex streams `3648a66`, Tracy GPU zones `2445dcd`, owner shader hot-reload `17590bb`, owner light orientation `bb3de3e`. `stash@{0}` = owner's scene-document WIP. Commit only when asked.
+- **M8 cleanup done:** CI installs the Vulkan SDK (`jakoch/install-vulkan-sdk-action@v1`, 1.4.363.1, + `workflow_dispatch` so it can run on the branch); dropped `WindowsCodecs`/`dxguid`; removed dead `Bitmap.h` D2D/WIC decl; D3D wording stripped from comments in `Source/Graphics`, `Source/Engine/graphics` and stale port-history comments elsewhere (`Source/RHI` left as vendored); `.clang-format-ignore` now skips `*.slang`; README/building.md (Vulkan SDK + Slang)/Profiling.md (no Tracy GPU zones yet)/CONVENTIONS.md/CLAUDE.md updated; `EngineTests/math.tests.cpp` off DirectXMath (the 4 tests of deleted `hlslpp_helpers::XM*` interop removed).
+- **Vertex streams (committed `3648a66`):** model vertices split into two GPU buffers: binding 0 = `ModelVertexPosition` (stride 12), binding 1 = `ModelVertexAttributes` (stride 156). `PipelineCache::apply_vertex_layout` declares only the bindings a layout reads, so depth-only pipelines (Z-prepass, CSM) bind just positions. This fixed the "attribute not consumed" validation warnings. `PipelineKey::vertex_layout` = the VS's reflected inputs (not the mesh's), and the renderer binds only the streams that layout overlaps, so a depth VS that reads UV0 gets the attribute stream automatically.
+- **Tracy GPU zones (owner, committed `2445dcd`):** `collect_tracy_zones` in `graphics/Perf.cpp` is done. Not yet checked in a live Tracy capture.
+- **Gates (2026-12-16):** `BuildAll` Debug+Release 0 errors (36 warnings solution-wide, unchanged); `ShaderCheck` 16/16; `BootTest Editor Debug 10`, `Editor Release 10`, `SceneViewer Release 5` all OK with 0 stderr.
+- **Next:** push `vulkan-port`, trigger CI via `workflow_dispatch` (action input names unverified) and fix anything it finds → merge `vulkan-port` into `main` (only when the owner asks).
+- **Open items:** `EngineCfg::use_d3d` / `RenderFrame::use_d3d` / `"UseD3D"` cfg key (now means "render 3D") want renaming; `Font.cpp` still calls `get_dwrite_factory()` (always nullptr; 2D text unported); `ThumbnailCache::decode_and_upload` stub; `GameEngine::get_imgui_texture_id` lacks unregister caller; `ImGuiRenderer` static font atlas; `EngineCfg` `"MSAA"` vs `MSAAMode` key mismatch.
