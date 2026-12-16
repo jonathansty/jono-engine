@@ -214,7 +214,7 @@ void RendererDebugTool::render_shader_tool()
                 ImGui::PushID(it.first.path.c_str());
                 if (ImGui::Button("Build"))
                 {
-                    ShaderCache::instance()->reload(it.first);
+                    GameEngine::instance()->reload_all_shaders();
                 }
                 ImGui::PopID();
             }

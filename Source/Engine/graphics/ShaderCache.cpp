@@ -2,6 +2,9 @@
 #include "ShaderCache.h"
 
 #include "core/Logging.h"
+#include "gfx/pipeline_registry.h"
+
+#include <algorithm>
 
 namespace Graphics
 {
@@ -30,6 +33,34 @@ std::shared_ptr<Shader> ShaderCache::find_or_create(ShaderCreateParams const& pa
     return result;
 }
 
+size_t ShaderCache::reload_changed()
+{
+    std::scoped_lock lock(m_mutex);
+
+    std::vector<gfx::ShaderHandle> changed = gfx::ShaderCache::get().reload_changed();
+    if (changed.empty())
+    {
+        LOG_INFO(Graphics, "Shader reload: no shaders changed");
+        return 0;
+    }
+
+    for (auto& [params, shader] : m_shaders)
+    {
+        if (std::ranges::find(changed, shader->get_handle()) != changed.end())
+        {
+            shader->refresh();
+        }
+    }
+
+    bool const rebuilt = gfx::PipelineRegistry::get().rebuild(changed);
+    if (!rebuilt)
+    {
+        LOG_ERROR(Graphics, "Shader reload: failed to rebuild one or more pipelines");
+    }
+    LOG_INFO(Graphics, "Shader reload: reloaded {} shader(s)", changed.size());
+    return changed.size();
+}
+
 bool ShaderCache::reload_all()
 {
     std::scoped_lock lock(m_mutex);
@@ -39,7 +70,11 @@ bool ShaderCache::reload_all()
     {
         shader->refresh();
     }
-    return success;
+    if (!success)
+    {
+        return false;
+    }
+    return gfx::PipelineRegistry::get().rebuild_all();
 }
 
 bool ShaderCache::reload(ShaderCreateParams const& params)
@@ -57,7 +92,11 @@ bool ShaderCache::reload(ShaderCreateParams const& params)
     {
         shader->refresh();
     }
-    return success;
+    if (!success)
+    {
+        return false;
+    }
+    return gfx::PipelineRegistry::get().rebuild_all();
 }
 
 void ShaderCache::clear()

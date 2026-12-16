@@ -95,6 +95,12 @@ void GraphicsThread::sync()
     slot.deferred_releases.clear();
     engine->get_render_world()->take_pending_releases(slot.deferred_releases);
 
+    if (engine->m_reload_shaders_requested)
+    {
+        engine->m_reload_shaders_requested = false;
+        Graphics::ShaderCache::instance()->reload_changed();
+    }
+
     slot.arena.reset();
     JONO_FRAME_START(c_build_frame_mark);
     slot.frame = build_frame(slot);

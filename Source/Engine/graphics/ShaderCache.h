@@ -80,8 +80,13 @@ public:
     // shader stays cached, so reload() can fix it).
     std::shared_ptr<Shader> find_or_create(ShaderCreateParams const& params);
 
+    // Recompiles only shaders whose source or imported dependencies changed on disk, re-reflects
+    // matching Shader objects, and rebuilds affected RHI pipelines. Must be called while the
+    // graphics thread is idle. Returns the number of shaders reloaded.
+    size_t reload_changed();
+
     // Recompiles every shader in the RHI cache (all-or-nothing: on failure the old SPIR-V is kept) and
-    // re-reflects every Shader. Pipelines using the shaders must be rebuilt by the caller.
+    // re-reflects every Shader, then rebuilds all RHI pipelines. Must be called while the graphics thread is idle.
     bool reload_all();
 
     // The RHI has no per-shader reload, so this recompiles everything like reload_all(), after checking params is cached.

@@ -311,6 +311,7 @@ private:
     bool m_debug_physics_rendering : 1 = false;
     bool m_recreate_game_texture_requested : 1 = false;
     bool m_recreate_swapchain_requested : 1 = false;
+    bool m_reload_shaders_requested : 1 = false;
     bool m_physics_step_enabled : 1 = false;
 
     // State for debug tools

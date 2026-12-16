@@ -1163,19 +1163,8 @@ ImTextureID GameEngine::get_imgui_texture_id(gfx::ImageHandle const& image) cons
 
 void GameEngine::reload_all_shaders()
 {
-    LOG_INFO(Graphics, "Reloading all shaders...");
-    Graphics::ShaderCache::instance()->clear();
-
-    for (auto const& res : MaterialHandle::s_resources)
-    {
-        res->set_status(ResourceStatus::Loading);
-        if (!res->load(nullptr))
-        {
-            res->set_status(ResourceStatus::Error);
-            continue;
-        }
-        res->set_status(ResourceStatus::Loaded);
-    }
+    LOG_INFO(Graphics, "Shader reload requested...");
+    m_reload_shaders_requested = true;
 }
 
 int GameEngine::run(HINSTANCE h_instance, Cli::CommandLine const& cmd_line, int cmd_show, std::unique_ptr<AbstractGame>&& game)
