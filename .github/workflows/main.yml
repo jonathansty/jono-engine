@@ -38,6 +38,8 @@ jobs:
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
           vulkan_version: 1.4.363.1
+          # Source/RHI includes <glm/glm.hpp>; on Windows the SDK only ships glm as an optional component
+          optional_components: com.lunarg.vulkan.glm
           cache: true
       - name: Installing msbuild
         uses: microsoft/setup-msbuild@v1.1
