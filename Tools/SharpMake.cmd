@@ -1,1 +1,0 @@
-"../SharpMake/Sharpmake.application.exe"  %* 

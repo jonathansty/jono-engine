@@ -11,6 +11,17 @@ on:
       - 'External/**'
       - 'premake5.lua'
       - 'dependencies.lua'
+  pull_request:
+    branches:
+      - 'main'
+    paths:
+      - '.github/workflows/**'
+      - 'Source/**'
+      - 'Tools/**'
+      - 'External/**'
+      - 'premake5.lua'
+      - 'dependencies.lua'
+  workflow_dispatch:
 jobs:
   build:
     strategy:
@@ -21,11 +32,66 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v3
+      - name: Fetching code submodules (skips Resources/gltf-samples)
+        shell: pwsh
+        run: |
+          # .gitmodules uses SSH URLs; the runner has no SSH key
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init --depth 1 External/hlslpp External/enkiTS External/box2d External/fmt External/assimp External/tracy
+      - name: Installing Vulkan SDK (vulkan-1 + Slang)
+        uses: jakoch/install-vulkan-sdk-action@v1
         with:
-          submodules: true
+          vulkan_version: 1.4.363.1
+          # Source/RHI includes <glm/glm.hpp> and <vma/vk_mem_alloc.h>; on Windows the SDK ships both only as optional components
+          optional_components: com.lunarg.vulkan.glm,com.lunarg.vulkan.vma
+          # Off for now: the cached SDK predates the optional components (the cache key ignores them). Re-enable once CI is green.
+          cache: false
+      - name: Checking Vulkan SDK headers
+        shell: pwsh
+        run: |
+          Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
+          foreach ($dir in 'vulkan', 'glm', 'vma', 'slang') {
+            if (-not (Test-Path "$env:VULKAN_SDK/Include/$dir")) { Write-Error "Missing $env:VULKAN_SDK/Include/$dir"; exit 1 }
+          }
       - name: Installing msbuild
         uses: microsoft/setup-msbuild@v1.1
-      - name: Bootstrap dependencies & generate solution
-        run: ./Tools/Bootstrap.cmd CI
+      # assimp, fmt and box2d only change when their submodule commit (or Bootstrap.cmd) changes:
+      # cache their build outputs per configuration and rebuild only on a miss.
+      - name: Computing dependency cache key
+        id: deps
+        shell: pwsh
+        run: |
+          $commits = (git rev-parse HEAD:External/assimp HEAD:External/fmt HEAD:External/box2d) -join '-'
+          "key=deps-v1-${{ matrix.config }}-$commits-${{ hashFiles('Tools/Bootstrap.cmd') }}" >> $env:GITHUB_OUTPUT
+      - name: Restoring dependency builds
+        id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ steps.deps.outputs.key }}
+          path: |
+            build/assimp/x64/include
+            build/assimp/x64/lib/${{ matrix.config }}
+            build/assimp/x64/contrib/zlib/${{ matrix.config }}
+            build/fmt/x64/${{ matrix.config }}
+            build/box2d/x64/bin/${{ matrix.config }}
+      - name: Building dependencies & generating solution (cache miss)
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: ./Tools/Bootstrap.cmd CI ${{ matrix.config }}
+      # Saved right away, so a later engine build failure doesn't throw the dependency build away
+      - name: Saving dependency builds
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.deps.outputs.key }}
+          # Same list as "Restoring dependency builds"
+          path: |
+            build/assimp/x64/include
+            build/assimp/x64/lib/${{ matrix.config }}
+            build/assimp/x64/contrib/zlib/${{ matrix.config }}
+            build/fmt/x64/${{ matrix.config }}
+            build/box2d/x64/bin/${{ matrix.config }}
+      - name: Generating solution (cache hit)
+        if: steps.deps-cache.outputs.cache-hit == 'true'
+        run: ./premake5.exe vs2026
       - name: Building jono-engine ${{ matrix.config }}
         run: ./Tools/Build.cmd build/jono-engine.slnx -t:Rebuild -m -p:Configuration=${{ matrix.config }} -p:Platform=Win64 -v:q "-clp:ErrorsOnly;Summary"

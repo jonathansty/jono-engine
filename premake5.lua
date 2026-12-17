@@ -32,6 +32,12 @@ local function ConfigureFirstPartyWarnings()
     linkoptions { "/ignore:4099" }
 end
 
+-- First-party projects that need the engine feature macros (everything except CLI)
+local function ConfigureFirstPartyProject()
+    ConfigureFirstPartyWarnings()
+    cppdialect "C++latest" -- D7: RHI headers need C++23
+end
+
 local function UseCLI()
     includedirs { SourceDirectory .. "cli" }
     links { "CLI" }
@@ -43,7 +49,7 @@ local function UseCore()
     includedirs { SourceDirectory .. "core" }
     links { "Core" }
     LinkLibrary(LibEnkiTS)
-    LinkLibrary(LibOptick)
+    LinkLibrary(LibTracy)
     LinkLibrary(LibHlslpp)
     LinkLibrary(LibRapidYaml)
 end
@@ -52,7 +58,7 @@ local function UseGraphics()
     UseCore()
     includedirs { SourceDirectory .. "Graphics" }
     links { "Graphics" }
-    LinkLibrary(LibDirectXTK)
+    LinkLibrary(LibRHI)
     LinkLibrary(LibSDL2)
     links(WindowsSystemLibs)
 end
@@ -66,12 +72,12 @@ local function AddEngineIncludes()
     }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
     AddLibraryIncludes(LibBox2D)
     AddLibraryIncludes(LibImgui)
     AddLibraryIncludes(LibSDL2)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
 end
 
 local function UseEngine()
@@ -90,11 +96,19 @@ local function UseEditor()
     links { "EditorLib" }
 end
 
+-- Executables that load the RHI need slang.dll and the DLLs it loads at runtime next to them
+local function CopySlangRuntime()
+    local OutDir = RepoRoot .. "/" .. BuildDir .. "/bin/%{prj.name}/%{cfg.buildcfg}"
+    postbuildcommands {
+        "copy /Y \"$(VULKAN_SDK)\\Bin\\slang*.dll\" \"" .. path.translate(OutDir, "\\") .. "\\\""
+    }
+end
+
 workspace "jono-engine"
     location (BuildDir)
     configurations { "Debug", "Release" }
     platforms { "Win64" }
-    cppdialect "C++20"
+    cppdialect "C++latest"
     architecture "x86_64"
     systemversion "latest"
     language "C++"
@@ -138,7 +152,7 @@ workspace "jono-engine"
 
 group "Libraries"
     LibraryProject(LibEnkiTS)
-    LibraryProject(LibOptick)
+    LibraryProject(LibTracy)
     LibraryProject(LibImgui)
 
     LibraryProject(LibImPlot)
@@ -164,9 +178,7 @@ project "Core"
     location (ProjectsDir)
     kind "StaticLib"
     language "C++"
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "core/**.h",
@@ -181,7 +193,7 @@ project "Core"
     includedirs { SourceDirectory .. "cli", SourceDirectory .. "core" }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibRapidYaml)
     filter {}
 
@@ -189,9 +201,7 @@ project "Graphics"
     location (ProjectsDir)
     kind "StaticLib"
     language "C++"
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "Graphics/**.h",
@@ -202,10 +212,38 @@ project "Graphics"
     includedirs { SourceDirectory .. "cli", SourceDirectory .. "core", SourceDirectory .. "Graphics" }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
     AddLibraryIncludes(LibSDL2)
+    filter {}
+
+project "RHI"
+    location (ProjectsDir)
+    kind "StaticLib"
+    language "C++"
+    cppdialect "C++latest" -- RHI headers need C++23 (std::print, std::unreachable, ...)
+    pchheader "rhi.pch.h"
+    pchsource (SourceDirectory .. "RHI/rhi.pch.cpp")
+    ConfigureFirstPartyWarnings()
+
+    local VulkanSdk = os.getenv("VULKAN_SDK") or "C:/VulkanSDK"
+    files {
+        SourceDirectory .. "RHI/**.h",
+        SourceDirectory .. "RHI/**.hpp",
+        SourceDirectory .. "RHI/**.cpp"
+    }
+    defines { "GFX_API=GFX_API_VULKAN" }
+    includedirs {
+        SourceDirectory .. "RHI",
+        VulkanSdk .. "/Include"
+    }
+    AddLibraryIncludes(LibSDL2)
+    AddLibraryIncludes(LibImgui) -- imgui/imgui_renderer.cpp
+    libdirs { VulkanSdk .. "/Lib" }
+    links { "vulkan-1", "slang" }
+    filter "files:Source/RHI/rhi_vma.cpp"
+        enablepch "Off"
     filter {}
 
 project "Engine"
@@ -214,17 +252,15 @@ project "Engine"
     language "C++"
     pchheader "engine.pch.h"
     pchsource (SourceDirectory .. "Engine/engine.pch.cpp")
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "Engine/**.h",
         SourceDirectory .. "Engine/**.inl",
         SourceDirectory .. "Engine/**.cpp",
-        SourceDirectory .. "Engine/shaders/**.hlsl"
+        SourceDirectory .. "Engine/shaders/**.slang"
     }
-    filter "files:**.hlsl"
+    filter "files:**.slang"
         buildaction "None"
     filter {}
 
@@ -236,7 +272,7 @@ project "Engine"
     }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
     AddLibraryIncludes(LibRapidYaml)
     AddLibraryIncludes(LibBox2D)
@@ -244,16 +280,14 @@ project "Engine"
     AddLibraryIncludes(LibImgui)
     AddLibraryIncludes(LibImPlot)
     AddLibraryIncludes(LibSDL2)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
     filter {}
 
 project "EditorLib"
     location (ProjectsDir)
     kind "StaticLib"
     language "C++"
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "Editor/**.h",
@@ -270,12 +304,12 @@ project "EditorLib"
     }
     AddLibraryIncludes(LibFmt)
     AddLibraryIncludes(LibEnkiTS)
-    AddLibraryIncludes(LibOptick)
+    AddLibraryIncludes(LibTracy)
     AddLibraryIncludes(LibHlslpp)
     AddLibraryIncludes(LibBox2D)
     AddLibraryIncludes(LibImgui)
     AddLibraryIncludes(LibImPlot)
-    AddLibraryIncludes(LibDirectXTK)
+    AddLibraryIncludes(LibRHI)
     filter {}
 
 group "Editor"
@@ -285,9 +319,7 @@ project "Editor"
     kind "ConsoleApp"
     language "C++"
     debugdir (RepoRoot)
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "EditorApp/**.h",
@@ -304,6 +336,7 @@ project "Editor"
         }
     filter {}
     CopyRuntimeFiles(LibSDL2)
+    CopySlangRuntime()
     filter {}
 
 group "Games"
@@ -317,9 +350,7 @@ project "SceneViewer"
     debugdir (RepoRoot)
     debugcommand (EditorDebugExe)
     debugargs { "--game", "/Types/Games/SceneViewer" }
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "SceneViewer/**.h",
@@ -337,9 +368,7 @@ project "PathFindingTest"
     debugdir (RepoRoot)
     debugcommand (EditorDebugExe)
     debugargs { "--game", "/Types/Games/PathFindingGame" }
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "PathfindingTest/**.h",
@@ -350,6 +379,43 @@ project "PathFindingTest"
     AddEngineIncludes()
     filter {}
 
+group "Tools"
+
+-- Smoke test for the Vulkan RHI: SDL window, swapchain, push descriptors. Run from the repo root.
+project "RhiSmoke"
+    location (ProjectsDir)
+    kind "ConsoleApp"
+    language "C++"
+    cppdialect "C++latest" -- RHI headers need C++23
+    debugdir (RepoRoot)
+    ConfigureFirstPartyWarnings()
+
+    local SmokeVulkanSdk = os.getenv("VULKAN_SDK") or "C:/VulkanSDK"
+    local SmokeOutDir = RepoRoot .. "/" .. BuildDir .. "/bin/%{prj.name}/%{cfg.buildcfg}"
+    files {
+        SourceDirectory .. "tools/RhiSmoke/**.cpp",
+        SourceDirectory .. "tools/RhiSmoke/**.h",
+        SourceDirectory .. "tools/RhiSmoke/**.slang"
+    }
+    defines { "GFX_API=GFX_API_VULKAN" }
+    includedirs {
+        SourceDirectory .. "RHI",
+        SmokeVulkanSdk .. "/Include"
+    }
+    AddLibraryIncludes(LibSDL2)
+    LinkLibrary(LibSDL2)
+    LinkLibrary(LibImgui) -- the shared imgui static lib: core + legacy SDL2 backend (imgui_impl_sdl)
+    libdirs { SmokeVulkanSdk .. "/Lib" }
+    links { "RHI", "vulkan-1", "slang", "user32", "gdi32", "shell32", "advapi32", "ole32" }
+    CopyRuntimeFiles(LibSDL2)
+    postbuildcommands {
+        -- slang.dll plus the DLLs it loads at runtime (slang-compiler, slang-glslang, slang-rt, ...)
+        "copy /Y \"$(VULKAN_SDK)\\Bin\\slang*.dll\" \"" .. path.translate(SmokeOutDir, "\\") .. "\\\"",
+        "{COPYFILE} \"" .. path.getabsolute(SourceDirectory .. "tools/RhiSmoke/smoke.slang") .. "\" \"" .. SmokeOutDir .. "\"",
+        "{COPYFILE} \"" .. path.getabsolute(SourceDirectory .. "RHI/imgui/imgui.slang") .. "\" \"" .. SmokeOutDir .. "\""
+    }
+    filter {}
+
 if _ACTION ~= "ninja" and _OPTIONS["with-tests"] then
 group "Tests"
 
@@ -358,9 +424,7 @@ project "tests"
     kind "SharedLib"
     language "C++"
     debugdir (RepoRoot)
-    ConfigureFirstPartyWarnings()
-
-    defines { "FEATURE_D2D" }
+    ConfigureFirstPartyProject()
 
     files {
         SourceDirectory .. "tests/**.h",
@@ -373,5 +437,6 @@ project "tests"
     libdirs { "$(VCInstallDir)UnitTest/lib/x64" }
     UseEngine()
     CopyRuntimeFiles(LibSDL2)
+    CopySlangRuntime()
     filter {}
 end

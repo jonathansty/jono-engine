@@ -3,6 +3,7 @@
 
 #include "GameEngine.h"
 #include "graphics/Renderer.h"
+#include "graphics/RenderFrame.h"
 #include "graphics/ShaderCache.h"
 #include "Debug.h"
 
@@ -10,6 +11,7 @@ namespace Graphics
 {
 
 bool RendererDebugTool::s_force_all_visible = false;
+ShadowBiasSettings RendererDebugTool::s_shadow_bias{};
 
 RendererDebugTool::RendererDebugTool(Renderer* owner)
   : DebugOverlay(true, "RendererDebug")
@@ -26,23 +28,36 @@ void RendererDebugTool::render_overlay()
 
 void RendererDebugTool::render_3d(RenderContext& ctx)
 {
-    if (!m_batch)
+    RenderFrame const* frame_ptr = m_renderer->get_current_frame();
+    if (!frame_ptr)
     {
-        m_batch = std::make_shared<DirectX::PrimitiveBatch<DirectX::VertexPositionColor>>(ctx.m_context);
+        return;
+    }
+    RenderFrame const& frame = *frame_ptr;
+
+    RenderWorldCamera const* camera = frame.get_view_camera();
+    if (!camera)
+    {
+        return;
     }
 
-    m_batch->Begin();
+    if (!m_batch)
+    {
+        m_batch = std::make_shared<Debug::LineBatch>();
+    }
+
+    m_batch->begin();
 
 #if 0
 	// Debug cube rendering test
 	{
-        auto box = DirectX::BoundingBox({ 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+        auto box = Debug::BoundingBox{ { 0.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
         Debug::draw(m_batch.get(), box, { 1.0f, 1.0f, 1.0f, 1.0f });
 
-        box = DirectX::BoundingBox({ 10.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+        box = Debug::BoundingBox{ { 10.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
         Debug::draw(m_batch.get(), box, { 1.0f, 1.0f, 1.0f, 1.0f });
 
-        box = DirectX::BoundingBox({ 20.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+        box = Debug::BoundingBox{ { 20.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f } };
         Debug::draw(m_batch.get(), box, { 1.0f, 1.0f, 1.0f, 1.0f });
     }
 #endif
@@ -54,8 +69,6 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
     Debug::draw_ray(m_batch.get(), float4(0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), true, float4(0.0f, 1.0f, 0.0f, 1.0f));
     Debug::draw_ray(m_batch.get(), float4(0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), true, float4(0.0f, 0.0f, 1.0f, 1.0f));
 
-    RenderWorld const& world = get_global_context()->m_graphics_thread->m_frame_data.render_world;
-
     // Visualize camera frustums
     {
         std::vector<float4> colors = {
@@ -66,11 +79,11 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
             float4(1.0f, 1.0f, 0.0f, 1.0f),
             float4(0.0f, 1.0f, 1.0f, 1.0f)
         };
-        for (u32 i = 0; i < world.get_cameras().size(); ++i)
+        for (u32 i = 0; i < frame.cameras.size(); ++i)
         {
-            if (world.get_view_camera() != world.get_camera(i))
+            if (i != frame.active_camera)
             {
-                Math::Frustum frustum = m_renderer->get_frustum_world(world, i);
+                Math::Frustum frustum = m_renderer->get_frustum_world(frame, i);
                 float4 color = colors[i % colors.size()];
                 Debug::draw_frustum(m_batch.get(), frustum.m_corners, color);
 
@@ -83,9 +96,9 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
         }
     }
 
-    if (m_show_shadow_debug)
+    if (frame.debug.show_shadow_debug && !frame.cameras.empty())
     {
-        if (world.get_camera(0) != world.get_view_camera())
+        if (frame.active_camera != 0)
         {
             std::vector<float4> colors = {
                 float4(1.0f, 0.0f, 0.0f, 1.0f),
@@ -98,7 +111,7 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
             u32 num_cascades = MAX_CASCADES;
             for (u32 i = 0; i < num_cascades; ++i)
             {
-                Math::Frustum frustum = m_renderer->get_cascade_frustum(world.get_camera(0), i, num_cascades);
+                Math::Frustum frustum = m_renderer->get_cascade_frustum(frame.cameras[0], i, num_cascades);
                 Debug::draw_frustum(m_batch.get(), frustum.m_corners, colors[i % colors.size()]);
 
                 // Find the world space min/ max for each cascade
@@ -114,15 +127,14 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
                 float3 center = ((max + min) / 2.0f).xyz;
                 float3 extents = ((max - min) / 2.0f).xyz;
 
-                Shaders::float4 xm_color = colors[i % colors.size()];
-                Shaders::float3 xm_center = float3(center.xyz);
-                Shaders::float3 xm_extents = extents;
+                float4 cascade_color = colors[i % colors.size()];
+                float3 const cascade_box_center = center;
 
-                auto box = DirectX::BoundingBox(xm_center, xm_extents);
-                Debug::draw(m_batch.get(), box, xm_color);
+                auto box = Debug::BoundingBox{ cascade_box_center, extents };
+                Debug::draw(m_batch.get(), box, cascade_color);
 
                 {
-                    auto camera = world.get_camera(0);
+                    RenderWorldCamera const* camera = &frame.cameras[0];
                     f32 n = camera->get_near();
                     f32 f = camera->get_far();
 
@@ -136,18 +148,19 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
                     float4x4 inv_view = hlslpp::inverse(camera->get_view());
                     center = hlslpp::mul(float4(center, 1.0f), inv_view).xyz;
 
-                    DirectX::BoundingSphere sphere = DirectX::BoundingSphere(xm_center, 1.0f);
-                    Debug::draw(m_batch.get(), sphere, xm_color);
+                    Debug::BoundingSphere sphere{ cascade_box_center, 1.0f };
+                    Debug::draw(m_batch.get(), sphere, cascade_color);
                 }
             }
         }
 
-        if (RenderWorldLightRef const& light = world.get_light(0); light != nullptr)
+        if (!frame.lights.empty())
         {
+            RenderWorldLight const* light = &frame.lights[0];
             static const float4 c_basic_cascade = float4(1.0f, 1.0f, 0.0f, 1.0f);
 
             static u32 s_visualize_cascade = 0;
-            if (g_enable_shadow_rendering)
+            if (frame.debug.enable_shadow_rendering)
             {
                 CascadeInfo const& info = light->get_cascade(s_visualize_cascade);
                 Math::Frustum f = Math::Frustum::from_vp(info.vp);
@@ -157,13 +170,24 @@ void RendererDebugTool::render_3d(RenderContext& ctx)
                 Debug::draw_ray(m_batch.get(), float4(center.xyz, 1.0f), light->get_view_direction(), true, c_basic_cascade);
 
                 float3 cascade_center = light->get_cascade(s_visualize_cascade).center;
-                auto box = DirectX::BoundingBox(DirectX::XMFLOAT3{ cascade_center.x, cascade_center.y, cascade_center.z }, DirectX::XMFLOAT3{ 1.0f, 1.0f, 1.0f });
+                auto box = Debug::BoundingBox{ cascade_center, float3(1.0f, 1.0f, 1.0f) };
                 Debug::draw(m_batch.get(), box);
             }
         }
     }
 
-    m_batch->End();
+    m_batch->end();
+
+    float4x4 const view_proj = hlslpp::mul(camera->get_view(), camera->get_proj());
+    m_batch->flush(ctx, view_proj, m_renderer->get_hdr_target_formats(), true);
+}
+
+void RendererDebugTool::release(FrameResources& frame)
+{
+    if (m_batch)
+    {
+        m_batch->release(frame);
+    }
 }
 
 void RendererDebugTool::render_shader_tool()
@@ -179,7 +203,7 @@ void RendererDebugTool::render_shader_tool()
             ImGui::TableSetupColumn("Button");
             ImGui::TableHeadersRow();
 
-            auto shaders = ShaderCache::instance()->m_shaders;
+            auto shaders = ShaderCache::instance()->snapshot();
             for (auto const& it : shaders)
             {
                 ImGui::TableNextRow();
@@ -190,7 +214,7 @@ void RendererDebugTool::render_shader_tool()
                 ImGui::PushID(it.first.path.c_str());
                 if (ImGui::Button("Build"))
                 {
-                    ShaderCache::instance()->reload(it.first);
+                    GameEngine::instance()->reload_all_shaders();
                 }
                 ImGui::PopID();
             }
@@ -211,21 +235,52 @@ void RendererDebugTool::render_debug_tool()
         ImGui::Checkbox("CSM3", &Graphics::g_enable_csm3);
 
         ImGui::Checkbox("Enable Shadow Debug", &m_show_shadow_debug);
+
+        if (ImGui::TreeNode("Shadow Bias"))
+        {
+            ShadowBiasSettings& bias = s_shadow_bias;
+            ImGui::DragInt("Depth Bias", &bias.depth_bias, 10.0f, 0, 100000);
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Constant raster bias. With D32_FLOAT one unit is 2^(exponent(depth) - 23).");
+            }
+            ImGui::DragFloat("Slope Scaled Depth Bias", &bias.slope_scaled_depth_bias, 0.05f, 0.0f, 10.0f, "%.2f");
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Raster bias per unit of caster depth change per shadow texel. Fixes acne on sloped surfaces.");
+            }
+            ImGui::DragFloat("Depth Bias Clamp", &bias.depth_bias_clamp, 0.0001f, 0.0f, 0.1f, "%.4f");
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Max raster bias in normalized depth (0 = no clamp). Limits peter-panning at grazing angles.");
+            }
+            ImGui::DragFloat("Normal Offset (texels)", &bias.normal_offset, 0.05f, 0.0f, 10.0f, "%.2f");
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Moves the receiver along its normal by this many shadow texels of its cascade.");
+            }
+
+            int cull_mode = static_cast<int>(bias.cull_mode);
+            if (ImGui::Combo("Caster Cull Mode", &cull_mode, "Back\0Front\0None\0"))
+            {
+                bias.cull_mode = static_cast<ShadowBiasSettings::CullMode>(cull_mode);
+            }
+
+            if (ImGui::Button("Reset"))
+            {
+                bias = {};
+            }
+            ImGui::TreePop();
+        }
         ImGui::Checkbox("Force All Visible", &s_force_all_visible);
 
+        // Main thread: only touches the RenderWorld, the renderer sees the change in the next RenderFrame
         if (ImGui::Button("Toggle Debug Cam"))
         {
-            if (m_renderer->m_active_cam == 0)
-            {
-                m_renderer->m_active_cam = 1;
-            }
-            else
-            {
-                m_renderer->m_active_cam = 0;
-            }
+            m_active_cam = (m_active_cam == 0) ? 1 : 0;
 
             auto world = GameEngine::instance()->get_render_world();
-            if (m_renderer->m_active_cam >= world->get_cameras().size())
+            if (m_active_cam >= world->get_cameras().size())
             {
                 std::shared_ptr<RenderWorldCamera> cam = world->create_camera();
 
@@ -234,10 +289,10 @@ void RendererDebugTool::render_debug_tool()
                 RenderWorldCamera& out = *cam;
                 out = ref;
             }
-            world->set_active_camera(m_renderer->m_active_cam);
+            world->set_active_camera(m_active_cam);
         }
 
-        ImGui::Text("Active Camera: %d", m_renderer->m_active_cam);
+        ImGui::Text("Active Camera: %d", m_active_cam);
         ImGui::Text("Draws: %d", m_renderer->get_stats().n_draws);
         ImGui::Text("Primitives: %d", m_renderer->get_stats().n_primitives);
 

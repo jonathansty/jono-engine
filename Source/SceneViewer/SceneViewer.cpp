@@ -100,13 +100,6 @@ void SceneViewer::on_shutdown()
     m_free_camera = nullptr;
 }
 
-#if FEATURE_D2D
-void SceneViewer::on_paint_2d(Graphics::D2DRenderContext& ctx)
-{
-    AbstractGame::on_paint_2d(ctx);
-}
-#endif
-
 static int* s_data = nullptr;
 
 void SceneViewer::on_update(f64 delta_time)
@@ -208,26 +201,23 @@ void SceneViewer::on_debug_ui()
     {
         if (m_current_model)
         {
-            MaterialInstance* inst = m_current_model->get_material_instance(0);
-            if (inst)
+            // Overrides on material slot 0. The renderer applies them to its own copy of the material on the graphics thread.
+            static float s_col[3] = { 1.0f, 1.0f, 1.0f };
+            if (ImGui::ColorPicker3("Color", s_col))
             {
-                static float s_col[3] = { 1.0f, 1.0f, 1.0f };
-                if (ImGui::ColorPicker3("Color", s_col))
-                {
-                    inst->set_param_float3("Albedo", { s_col[0], s_col[1], s_col[2] });
-                }
+                m_current_model->set_material_param(0, "Albedo", float3(s_col[0], s_col[1], s_col[2]));
+            }
 
-                static f32 s_roughness = 0.25f;
-                if (ImGui::SliderFloat("Roughness", &s_roughness, 0.001f, 1.0f))
-                {
-                    inst->set_param_float("Roughness", s_roughness);
-                }
+            static f32 s_roughness = 0.25f;
+            if (ImGui::SliderFloat("Roughness", &s_roughness, 0.001f, 1.0f))
+            {
+                m_current_model->set_material_param(0, "Roughness", s_roughness);
+            }
 
-                static f32 s_metalness = 0.25f;
-                if (ImGui::SliderFloat("Metalness", &s_metalness, 0.001f, 1.0f))
-                {
-                    inst->set_param_float("Metalness", s_metalness);
-                }
+            static f32 s_metalness = 0.25f;
+            if (ImGui::SliderFloat("Metalness", &s_metalness, 0.001f, 1.0f))
+            {
+                m_current_model->set_material_param(0, "Metalness", s_metalness);
             }
         }
     }
@@ -258,7 +248,6 @@ void SceneViewer::swap_model(const char* path)
     GameEngine::instance()->get_render_world()->remove_instance(m_current_model);
 
     m_current_model = GameEngine::instance()->get_render_world()->create_instance(float4x4::identity(), path);
-    m_current_model->set_dynamic_material(0, std::make_unique<MaterialInstance>());
 }
 
 void SceneViewer::create_camera(std::shared_ptr<RenderWorld> render_world)

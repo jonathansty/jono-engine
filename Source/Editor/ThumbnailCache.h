@@ -2,11 +2,8 @@
 
 #include <filesystem>
 #include <list>
-#include <memory>
 #include <string>
 #include <unordered_map>
-
-class Texture;
 
 struct ThumbnailInfo
 {
@@ -38,6 +35,7 @@ public:
 
     // Looks up or lazily loads (within per-frame budget) a thumbnail.
     // Returns nullptr if not yet loaded (budget exceeded) or unsupported.
+    // Until M2/M3 every loaded thumbnail is empty (info.failed = true).
     ThumbnailInfo const* get_or_request(std::string const& relative_path, std::filesystem::path const& absolute_path, s64 last_write_time_seconds);
 
 private:
@@ -45,7 +43,6 @@ private:
     {
         std::string key;
         s64 last_write_time_seconds = 0;
-        std::unique_ptr<Texture> texture;
         ThumbnailInfo info;
     };
 

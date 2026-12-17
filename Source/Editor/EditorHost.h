@@ -57,6 +57,8 @@ private:
 
     // Click-to-select in the viewport: issues pick requests on click and applies the delayed results.
     void update_viewport_pick(GameEngine& engine, ImVec2 screen_pos, bool can_pick);
+    // Moves the editor camera so the selected entity (and its children) fills the viewport.
+    void focus_selection(GameEngine& engine);
     Framework::EntityHandle find_entity_by_object_id(GameEngine& engine, u32 object_id) const;
 
     // Tells the renderer which object to outline (the selected entity's model), or 0 for none.

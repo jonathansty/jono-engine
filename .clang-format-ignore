@@ -7,5 +7,6 @@ Source/core/stb_image.h
 Source/core/Parsing/mini-yaml/**
 Source/core/Parsing/tinyxml2/**
 
-# HLSL: clang-format has no HLSL mode and formats shaders as C++.
+# Shaders: clang-format has no HLSL/Slang mode and formats them as C++.
 **/*.hlsl
+**/*.slang

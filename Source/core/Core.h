@@ -12,7 +12,6 @@
 #endif // _WIN64
 
 // Feature Defines used to control compile time behaviour
-// #define FEATURE_D2D    true    // Flag to control if D2D can be used or not
 // #define FEATURE_XAUDIO true    // Flag to control if XAudio can be used or not
 
 #include <stdint.h>
@@ -39,20 +38,47 @@
 
 #include <cassert>
 
-// Optick integration
-#define JONO_FRAME(_arg0) OPTICK_FRAME(_arg0)
-#define JONO_EVENT(...) OPTICK_EVENT(__VA_ARGS__)
-#define JONO_THREAD(_arg0) OPTICK_THREAD(_arg0)
-#define JONO_CATEGORY(_arg0, _category) OPTICK_CATEGORY(_arg0, _category)
-#define JONO_TAG(_tag, _tagValue) OPTICK_TAG(_tag, _tagValue)
-#define JONO_SET_STATE_CHANGED_CALLBACK(callback_fn) OPTICK_SET_STATE_CHANGED_CALLBACK(callback_fn)
-#define JONO_SET_MEMORY_ALLOCATOR(alloc_fn, dealloc_fn) OPTICK_SET_MEMORY_ALLOCATOR(alloc_fn, dealloc_fn);
-#define JONO_SHUTDOWN() OPTICK_SHUTDOWN()
+// Profiling (Tracy). How to capture: Documentation/Profiling.md
+// TRACY_ENABLE comes from the build (dependencies.lua). Without it every macro below compiles to nothing.
+#include <tracy/Tracy.hpp>
 
-#define JONO_GPU_CONTEXT(ctx) OPTICK_GPU_CONTEXT(ctx)
-#define JONO_GPU_EVENT(name) OPTICK_GPU_EVENT(name)
-#define JONO_GPU_FLIP(swapchain) OPTICK_GPU_FLIP(swapchain)
-#define JONO_INIT_GPU(device, cmd_queue, n_cmd_queues) OPTICK_GPU_INIT_D3D12(device, cmd_queue, n_cmd_queues)
+#define JONO_CONCAT_IMPL(a, b) a##b
+#define JONO_CONCAT(a, b) JONO_CONCAT_IMPL(a, b)
+
+namespace Profiling::Detail
+{
+// Lets JONO_EVENT() take an optional name: a null zone name makes Tracy show the enclosing function instead.
+constexpr char const* zone_name()
+{
+    return nullptr;
+}
+constexpr char const* zone_name(char const* name)
+{
+    return name;
+}
+} // namespace Profiling::Detail
+
+#ifdef TRACY_ENABLE
+// Scoped CPU zone. JONO_EVENT() is named after the enclosing function; JONO_EVENT("Name") needs a string literal.
+#define JONO_EVENT(...) ZoneNamedN(JONO_CONCAT(jono_zone_, __LINE__), ::Profiling::Detail::zone_name(__VA_ARGS__), true)
+// Scoped CPU zone with a name built at runtime. Tracy copies the name, so a temporary string is fine. Costs more than JONO_EVENT.
+#define JONO_EVENT_DYNAMIC(name) ZoneTransientN(JONO_CONCAT(jono_dynamic_zone_, __LINE__), name, true)
+// Names the calling thread in Tracy (and for the OS/debugger). The name is copied.
+#define JONO_THREAD(name) ::tracy::SetThreadName(name)
+// Marks the end of a frame. JONO_FRAME() is the main frame; JONO_FRAME("Name") is a secondary frame set (string literal).
+#define JONO_FRAME(...) ::tracy::Profiler::SendFrameMark(::Profiling::Detail::zone_name(__VA_ARGS__))
+// Discontinuous frame set: brackets one piece of work so Tracy gives it its own frame timeline and statistics.
+// Start and end must get the same pointer (Tracy compares addresses), so pass a named constant, not two literals.
+#define JONO_FRAME_START(name) FrameMarkStart(name)
+#define JONO_FRAME_END(name) FrameMarkEnd(name)
+#else
+#define JONO_EVENT(...)
+#define JONO_EVENT_DYNAMIC(name)
+#define JONO_THREAD(name)
+#define JONO_FRAME(...)
+#define JONO_FRAME_START(name)
+#define JONO_FRAME_END(name)
+#endif
 
 #define JONO_NEW(TypeName, ...) new TypeName(__VA_ARGS__)
 

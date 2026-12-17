@@ -1,9 +1,7 @@
 #pragma once
 
-#if FEATURE_D2D
-#include "Graphics/GraphicsResourceHandle.h"
+#include "gfx/rhi.h"
 
-struct ID2D1Bitmap;
 class TextureHandle;
 
 class ENGINE_API Bitmap
@@ -21,9 +19,7 @@ public:
     //-------------------------------------------------
     // Methods
     //-------------------------------------------------
-    // Internal use only. Do not use this method unless you really know what you are doing
-    ID2D1Bitmap* get_bitmap() const;
-    GraphicsResourceHandle get_srv() const;
+    gfx::ImageHandle const& get_image() const;
 
     //! Returns the width of this image
     int get_width() const;
@@ -47,10 +43,6 @@ public:
     string get_file_name();
 
 private:
-#if 0 
-	static HRESULT LoadBitmapFromFile(ID2D1RenderTarget* renderTargetPtr, IWICImagingFactory* wICFactoryPtr, const string& uriRef, UINT destinationWidth, UINT destinationHeight, IWICFormatConverter** formatConvertorPtrPtr);
-#endif
-
     //-------------------------------------------------
     // Datamembers
     //-------------------------------------------------
@@ -59,4 +51,3 @@ private:
     double m_opacity = 1.0; // range: between 0 and 1
     string m_file_name;
 };
-#endif

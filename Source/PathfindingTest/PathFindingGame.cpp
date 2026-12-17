@@ -51,8 +51,6 @@ NavPathGrid construct_grid_from_pos(NavGrid& grid, u32 x0, u32 y0)
 
 void PathFindingGame::configure_engine(EngineCfg& settings)
 {
-    settings.use_d2d = true;
-    settings.use_d2d_aa = true;
     settings.msaa = MSAAMode::Msaa4x;
     settings.use_d3d = false;
 }
@@ -109,94 +107,6 @@ void PathFindingGame::on_startup()
 
 void PathFindingGame::on_shutdown()
 {
-}
-
-void PathFindingGame::on_paint_2d(Graphics::D2DRenderContext& ctx)
-{
-    JONO_EVENT();
-
-    float4x4 zoom = float4x4::scale(m_zoom);
-    auto engine = GameEngine::instance();
-    float4x4 view = hlslpp::mul(float4x4::translation(-m_view_translation), zoom);
-    ctx.set_view_matrix(view);
-    ctx.draw_background(MK_COLOR(33, 33, 33, 255));
-
-    ctx.set_color(MK_COLOR(0, 255, 0, 255));
-
-    for (size_t i = 0; i < m_grid.cells.size(); ++i)
-    {
-        NavGridCell const& cell = m_grid.cells[i];
-        NavCell const& nav_cell = m_nav_grid.m_cells[i];
-
-        ctx.fill_ellipse(cell.centre, 1.0, 1.0);
-        if (cell.passable)
-        {
-            ctx.draw_rect(cell.centre - float2(m_grid.cell_size * 0.5f), cell.centre + float2(m_grid.cell_size * 0.5f));
-        }
-        else
-        {
-            ctx.fill_rect(cell.centre - float2(m_grid.cell_size * 0.5f), cell.centre + float2(m_grid.cell_size * 0.5f));
-        }
-
-        if (nav_cell.previous != nullptr)
-        {
-            // Point at the previous cell
-            constexpr f32 c_line_length = 25.0f;
-
-            u32 previous_index = m_nav_grid.get_cell_idx(nav_cell.previous);
-            float2 direction = m_grid.cells[previous_index].centre - cell.centre;
-            direction = hlslpp::normalize(direction);
-            ctx.draw_line(cell.centre, cell.centre + c_line_length * direction, 1.0f);
-        }
-    }
-
-    ctx.set_color(MK_COLOR(255, 255, 0, 125));
-
-    NavCell* result = m_nav_grid.find_path(m_end.x, m_end.y);
-    while (result)
-    {
-        u32 idx = m_nav_grid.get_cell_idx(result);
-        NavGridCell const& cell = m_grid.cells[idx];
-
-        // Draw line
-        if (result->previous)
-        {
-            u32 prev_idx = m_nav_grid.get_cell_idx(result->previous);
-            NavGridCell const& prev_cell = m_grid.cells[prev_idx];
-            ctx.draw_line(cell.centre, prev_cell.centre, 1.0f);
-        }
-
-        result = result->previous;
-    }
-
-    ctx.set_color(MK_COLOR(255, 0, 0, 255));
-    if (NavGridCell* cell = get_cell(m_grid, m_start.x, m_start.y); cell)
-    {
-        ctx.fill_ellipse(cell->centre, 1.0, 1.0);
-        ctx.draw_ellipse(cell->centre, m_grid.cell_size * 0.5f, m_grid.cell_size * 0.5f);
-    }
-
-    ctx.set_color(MK_COLOR(0, 0, 255, 125));
-
-    if (NavGridCell* cell = get_cell(m_grid, m_start.x, m_start.y); cell)
-    {
-        ctx.fill_ellipse(cell->centre, 1.0, 1.0);
-        ctx.draw_ellipse(cell->centre, m_grid.cell_size * 0.5f, m_grid.cell_size * 0.5f);
-    }
-
-    constexpr u32 c_frame_height = 61;
-    constexpr f32 c_frame_width = 50.667f;
-    D2D1_RECT_F re;
-    re.top = 0;
-    re.bottom = c_frame_height;
-
-    // re.left = (s_counter)*c_frame_width;
-    // re.right = (s_counter + 1) * c_frame_width;
-    // ctx.draw_bitmap(m_bitmap.get(), { 0, 0 }, re);
-
-    ctx.set_color(MK_COLOR(255, 0, 0, 255));
-    ctx.draw_ellipse(0, 0, 50, 50);
-    ctx.fill_ellipse(0, -60, 45, 45);
 }
 
 void PathFindingGame::on_update(f64 delta_time)

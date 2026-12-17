@@ -1,6 +1,7 @@
 {
   "permissions": {
     "allow": [
+      "Bash(git add:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
@@ -8,15 +9,11 @@
       "Bash(./premake5.exe vs2022:*)",
       "Bash(Tools/Build.cmd:*)"
     ],
-    "ask": [
-      "Edit(/Source/Graphics/**)",
-      "Edit(/Source/Engine/**)",
-      "Edit(/Source/core/**)",
-      "Edit(/Source/SceneViewer/**)",
-      "Edit(/Source/PathfindingTest/**)"
-    ],
     "deny": [
-      "Edit(/External/**)"
+      "Edit(/External/**)",
+      "Edit(/bin/**)",
+      "Edit(/obj/**)",
+      "Edit(/build/**)"
     ]
   }
 }

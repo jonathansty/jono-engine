@@ -20,14 +20,23 @@ Font::Font(string const& font_name, float size)
 
 Font::~Font(void)
 {
-    m_text_format->Release();
+    if (m_text_format)
+    {
+        m_text_format->Release();
+    }
 }
 
 void Font::load_text_format(wchar_t const* font_name, float size)
 {
+    IDWriteFactory* factory = GameEngine::instance()->get_dwrite_factory();
+    if (!factory)
+    {
+        return;
+    }
+
     HRESULT hr;
     // Create a DirectWrite text format object.
-    hr = GameEngine::instance()->get_dwrite_factory()->CreateTextFormat(font_name, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &m_text_format);
+    hr = factory->CreateTextFormat(font_name, NULL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &m_text_format);
 
     if (SUCCEEDED(hr))
     {
@@ -49,30 +58,48 @@ IDWriteTextFormat* Font::get_text_format() const
 
 void Font::set_align_h_left()
 {
-    m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    if (m_text_format)
+    {
+        m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    }
 }
 
 void Font::set_align_h_center()
 {
-    m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    if (m_text_format)
+    {
+        m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
 }
 
 void Font::set_align_h_right()
 {
-    m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    if (m_text_format)
+    {
+        m_text_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+    }
 }
 
 void Font::set_align_v_top()
 {
-    m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    if (m_text_format)
+    {
+        m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    }
 }
 
 void Font::set_align_v_center()
 {
-    m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    if (m_text_format)
+    {
+        m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    }
 }
 
 void Font::set_align_v_bottom()
 {
-    m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_FAR);
+    if (m_text_format)
+    {
+        m_text_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_FAR);
+    }
 }

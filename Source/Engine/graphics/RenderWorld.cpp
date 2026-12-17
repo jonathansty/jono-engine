@@ -4,59 +4,6 @@
 #include "GameEngine.h"
 #include "core/Material.h"
 
-RenderWorld::RenderWorld(RenderWorld const& rhs)
-{
-    m_instances.reserve(rhs.m_instances.size());
-    m_cameras.reserve(rhs.m_cameras.size());
-    m_lights.reserve(rhs.m_lights.size());
-
-    for (std::shared_ptr<RenderWorldInstance> const& inst : rhs.m_instances)
-    {
-        m_instances.push_back(std::make_shared<RenderWorldInstance>(*inst));
-    }
-
-    for (std::shared_ptr<RenderWorldCamera> const& cam : rhs.m_cameras)
-    {
-        m_cameras.push_back(std::make_shared<RenderWorldCamera>(*cam));
-    }
-
-    for (std::shared_ptr<RenderWorldLight> const& light : rhs.m_lights)
-    {
-        m_lights.push_back(std::make_shared<RenderWorldLight>(*light));
-    }
-
-    m_active_camera = rhs.m_active_camera;
-}
-
-RenderWorld& RenderWorld::operator=(RenderWorld const& rhs)
-{
-    m_instances.reserve(rhs.m_instances.size());
-    m_cameras.reserve(rhs.m_cameras.size());
-    m_lights.reserve(rhs.m_lights.size());
-
-    m_instances.clear();
-    m_cameras.clear();
-    m_lights.clear();
-
-    for (std::shared_ptr<RenderWorldInstance> const& inst : rhs.m_instances)
-    {
-        m_instances.push_back(std::make_shared<RenderWorldInstance>(*inst));
-    }
-
-    for (std::shared_ptr<RenderWorldCamera> const& cam : rhs.m_cameras)
-    {
-        m_cameras.push_back(std::make_shared<RenderWorldCamera>(*cam));
-    }
-
-    for (std::shared_ptr<RenderWorldLight> const& light : rhs.m_lights)
-    {
-        m_lights.push_back(std::make_shared<RenderWorldLight>(*light));
-    }
-
-    m_active_camera = rhs.m_active_camera;
-    return *this;
-}
-
 void RenderWorld::init()
 {
     m_instances.reserve(c_instance_reserve);
@@ -68,6 +15,8 @@ void RenderWorld::clear()
 {
     {
         std::lock_guard lock{ m_instance_cs };
+        // The last rendered frames may still reference these instances' models
+        m_pending_releases.insert(m_pending_releases.end(), m_instances.begin(), m_instances.end());
         m_instances.clear();
     }
     {
@@ -118,12 +67,15 @@ void RenderWorld::remove_instance(std::shared_ptr<RenderWorldInstance> const& in
     auto it = std::find(m_instances.begin(), m_instances.end(), instance);
     if (it != m_instances.end())
     {
+        // A frame that is still being rendered may point at this instance's model
+        m_pending_releases.push_back(*it);
         m_instances.erase(it);
     }
 }
 
 void RenderWorld::remove_light(std::shared_ptr<RenderWorldLight> const& light)
 {
+    // Lights are copied into the render frame by value, so nothing needs to outlive the removal
     std::lock_guard lock{ m_lights_cs };
     auto it = std::find(m_lights.begin(), m_lights.end(), light);
     if (it != m_lights.end())
@@ -141,6 +93,13 @@ std::shared_ptr<RenderWorldCamera> RenderWorld::get_view_camera() const
     return nullptr;
 }
 
+void RenderWorld::take_pending_releases(std::vector<std::shared_ptr<void>>& out)
+{
+    std::lock_guard lock{ m_instance_cs };
+    out.insert(out.end(), std::make_move_iterator(m_pending_releases.begin()), std::make_move_iterator(m_pending_releases.end()));
+    m_pending_releases.clear();
+}
+
 RenderWorldCamera::RenderWorldCamera()
   : m_view()
   , m_world()
@@ -156,10 +115,6 @@ RenderWorldCamera::RenderWorldCamera(RenderWorldCamera const& rhs)
   , m_dirty(true)
   , m_settings(rhs.m_settings)
   , m_proj(rhs.m_proj)
-{
-}
-
-RenderWorldCamera::~RenderWorldCamera()
 {
 }
 
@@ -195,8 +150,8 @@ void RenderWorldCamera::update() const
 }
 
 RenderWorldLight::RenderWorldLight(LightType type)
-  : m_shadow_settings()
-  , m_cascade()
+  : RenderWorldCamera()
+  , m_shadow_settings()
   , m_type(type)
   , m_colour(1.0f, 1.0f, 1.0f)
   , m_range(10.0f)
@@ -208,6 +163,7 @@ RenderWorldLight::RenderWorldLight(LightType type)
 RenderWorldLight::RenderWorldLight(RenderWorldLight const& light)
   : RenderWorldCamera(light)
   , m_shadow_settings(light.m_shadow_settings)
+  , m_cascade(light.m_cascade)
   , m_type(light.m_type)
   , m_colour(light.m_colour)
   , m_range(light.m_range)
@@ -221,90 +177,31 @@ RenderWorldInstance::RenderWorldInstance(float4x4 const& transform)
 {
 }
 
-RenderWorldInstance::RenderWorldInstance(RenderWorldInstance const& rhs)
-  : m_finalised(rhs.m_finalised)
-  , m_transform(rhs.m_transform)
-  , m_object_id(rhs.m_object_id)
-  , m_model(rhs.m_model)
-  , m_material_overrides(rhs.m_material_overrides)
-{
-}
-
 RenderWorldInstance::~RenderWorldInstance()
 {
 }
 
-bool RenderWorldInstance::is_ready() const
+void RenderWorldInstance::set_material_param(u32 material_index, Identifier64 const& parameter, f32 value)
 {
-    return m_finalised;
+    set_material_param(MaterialParamOverride{ float4(value, 0.0f, 0.0f, 0.0f), parameter.get_hash(), material_index, 1 });
 }
 
-void RenderWorldInstance::finalise()
+void RenderWorldInstance::set_material_param(u32 material_index, Identifier64 const& parameter, float3 value)
 {
-    ASSERT(m_model->is_loaded());
-    if (!m_finalised)
-    {
-        Model const* res = m_model->get();
-        m_material_overrides.resize(res->get_material_count());
-
-        for (u32 i = 0; i < res->get_material_count(); ++i)
-        {
-            if (m_material_overrides[i])
-            {
-                m_material_overrides[i]->bind(res->get_material(i));
-            }
-        }
-
-        m_finalised = true;
-    }
+    set_material_param(MaterialParamOverride{ float4(value, 0.0f), parameter.get_hash(), material_index, 3 });
 }
 
-void RenderWorldInstance::update()
+void RenderWorldInstance::set_material_param(MaterialParamOverride const& param)
 {
-    Model const* res = m_model ? m_model->get() : nullptr;
-    if (!res)
+    auto it = std::find_if(m_material_params.begin(), m_material_params.end(), [&param](MaterialParamOverride const& existing)
+        { return existing.material_index == param.material_index && existing.parameter == param.parameter; });
+    if (it != m_material_params.end())
     {
-        return;
+        *it = param;
     }
-
-    if (!m_model->is_loaded())
+    else
     {
-        return;
+        m_material_params.push_back(param);
     }
-
-    for (u32 i = 0; i < res->get_material_count(); ++i)
-    {
-        get_material_instance(i)->update();
-    }
-}
-
-void RenderWorldInstance::set_dynamic_material(u32 idx, std::shared_ptr<MaterialInstance> instance)
-{
-    m_material_overrides.resize(idx + 1);
-    m_material_overrides[idx] = instance;
-}
-
-MaterialInstance const* RenderWorldInstance::get_material_instance(u32 idx) const
-{
-    if (m_material_overrides[idx])
-    {
-        return m_material_overrides[idx].get();
-    }
-
-    return m_model->get()->get_material(idx);
-}
-
-MaterialInstance* RenderWorldInstance::get_material_instance(u32 idx)
-{
-    if (idx < m_material_overrides.size() && m_material_overrides[idx])
-    {
-        return m_material_overrides[idx].get();
-    }
-
-    return m_model->get()->get_material(idx);
-}
-
-VertexLayoutFlags RenderWorldInstance::get_element_usages(u32 idx) const
-{
-    return m_model->get()->get_element_usages(idx);
+    ++m_material_params_version;
 }

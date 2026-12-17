@@ -28,18 +28,22 @@ bool MaterialHandle::load(enki::ITaskSet* parent)
         // Get pixel shader
         ShaderCreateParams create_params{};
         create_params.params = params;
-        create_params.path = "Source/Engine/shaders/DefaultGGX_Opaque.px.hlsl";
+        create_params.path = "Source/Engine/shaders/DefaultGGX_Opaque.px.slang";
         auto pixel_shader = ShaderCache::instance()->find_or_create(create_params);
 
         // Get debug pixel shader
         create_params.params = params;
-        create_params.path = "Source/Engine/shaders/DefaultGGX_Debug.px.hlsl";
+        create_params.path = "Source/Engine/shaders/DefaultGGX_Debug.px.slang";
         auto debug_shader = ShaderCache::instance()->find_or_create(create_params);
 
         create_params.params.stage = ShaderStage::Vertex;
-        create_params.path = "Source/Engine/shaders/DefaultVertex.vx.hlsl";
+        create_params.path = "Source/Engine/shaders/DefaultVertex.vx.slang";
         auto vertex_shader = ShaderCache::instance()->find_or_create(create_params);
 
+        create_params.params.stage = ShaderStage::Vertex;
+        create_params.path = "Source/Engine/shaders/DefaultVertex.vx.slang";
+        create_params.params.defines.push_back({ "DEPTH_ONLY", "1" });
+        auto depth_only_vs = ShaderCache::instance()->find_or_create(create_params);
         if (!pixel_shader)
         {
             pixel_shader = Graphics::get_error_shader_px();
@@ -72,6 +76,7 @@ bool MaterialHandle::load(enki::ITaskSet* parent)
 
         m_resource->m_debug_pixel_shader = debug_shader;
         m_resource->m_double_sided = get_init_parameters().double_sided;
+        m_resource->m_depth_only_vs = depth_only_vs;
 
         // Initiate texture loads
         auto const& paths = get_init_parameters().texture_paths;

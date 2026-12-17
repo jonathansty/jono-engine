@@ -13,7 +13,7 @@ entities:
   - id: 0xe6e98526ab5a2237
     name: "Sun"
     position: [10,10,0]
-    rotation: [0,0,0,1]
+    rotation: [0.30898076,-0.41298404,0.2424179,0.8217109]
     scale: [1,1,1]
     components:
       - type: /Types/Components/LightComponent
@@ -50,3 +50,12 @@ entities:
       - type: /Types/Components/ModelComponent
         active: true
         mesh: "res:/gltf-samples/Models/Duck/glTF/Duck.gltf"
+  - id: 0x80f1c07275cae130
+    name: "FlightHelmet"
+    position: [0,0,4.431032]
+    rotation: [0,-0.71068835,0,0.703507]
+    scale: [5.81,5.81,5.81]
+    components:
+      - type: /Types/Components/ModelComponent
+        active: true
+        mesh: "res:/gltf-samples/Models/FlightHelmet/glTF/FlightHelmet.gltf"

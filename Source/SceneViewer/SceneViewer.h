@@ -22,9 +22,6 @@ public:
     void on_startup() override;
     void on_shutdown() override;
 
-#if FEATURE_D2D
-    void on_paint_2d(Graphics::D2DRenderContext& ctx) override;
-#endif
     void on_update(f64 delta_time) override;
     void on_debug_ui() override;
 

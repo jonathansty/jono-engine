@@ -14,18 +14,8 @@
 #include "Material.h"
 
 #include "GameEngine.h"
-
-const D3D11_INPUT_ELEMENT_DESC ModelVertex::s_input_elements[c_input_element_count] = {
-    { "SV_Position", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TANGENT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TANGENT", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 2, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 3, DXGI_FORMAT_R32G32_FLOAT, 0, D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_PER_VERTEX_DATA, 0 }
-};
+#include "Graphics/FrameResources.h"
+#include "Graphics/GpuDevice.h"
 
 bool ModelHandle::load(enki::ITaskSet* parent)
 {
@@ -51,11 +41,57 @@ Model::Model() = default;
 
 Model::~Model()
 {
-    if (get_ri())
+    if (!m_gpu_state)
     {
-        get_ri()->release_resource(m_index_buffer);
-        get_ri()->release_resource(m_vertex_buffer);
+        return;
     }
+
+    std::array<gfx::BufferHandle, c_vertex_stream_count> vertex_buffers;
+    gfx::BufferHandle index_buffer;
+    {
+        std::lock_guard lock(m_gpu_state->cs);
+        m_gpu_state->is_destroyed = true;
+        m_gpu_state->is_ready.store(false, std::memory_order_release);
+        for (u32 i = 0; i < c_vertex_stream_count; ++i)
+        {
+            vertex_buffers[i] = std::move(m_gpu_state->vertex_streams[i].buffer);
+        }
+        index_buffer = std::move(m_gpu_state->index_buffer);
+    }
+
+    if (Graphics::GpuDevice* device = get_gpu_device())
+    {
+        for (gfx::BufferHandle& vertex_buffer : vertex_buffers)
+        {
+            if (vertex_buffer)
+            {
+                device->frame().defer_release(std::move(vertex_buffer));
+            }
+        }
+        if (index_buffer)
+        {
+            device->frame().defer_release(std::move(index_buffer));
+        }
+    }
+}
+
+bool Model::is_ready() const
+{
+    return m_gpu_state && m_gpu_state->is_ready.load(std::memory_order_acquire);
+}
+
+ModelVertexStream const& Model::get_vertex_stream(ModelVertexStreamType type) const
+{
+    static ModelVertexStream const s_empty;
+    u32 const idx = static_cast<u32>(type);
+    ASSERTMSG(idx < c_vertex_stream_count, "Invalid vertex stream.");
+    return m_gpu_state ? m_gpu_state->vertex_streams[idx] : s_empty;
+}
+
+gfx::BufferHandle const& Model::get_index_buffer() const
+{
+    static gfx::BufferHandle const s_empty;
+    return m_gpu_state ? m_gpu_state->index_buffer : s_empty;
 }
 
 bool Model::load(enki::ITaskSet* parent, std::string const& path)
@@ -88,7 +124,8 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
 
     if (scene->HasMeshes())
     {
-        std::vector<VertexType> vertices;
+        std::vector<ModelVertexPosition> positions_out;
+        std::vector<ModelVertexAttributes> attributes_out;
         std::vector<u32> indices;
         m_meshes.clear();
 
@@ -133,7 +170,7 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
 
             Mesh meshlet{};
             meshlet.first_index = indices.size();
-            meshlet.first_vertex = vertices.size();
+            meshlet.first_vertex = positions_out.size();
             meshlet.index_count = static_cast<u64>(mesh->mNumFaces) * 3;
             meshlet.material_index = mesh->mMaterialIndex;
             m_meshes.push_back(meshlet);
@@ -143,7 +180,8 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
             auto faces = mesh->mFaces;
             auto uv = mesh->mTextureCoords;
 
-            vertices.reserve(mesh->mNumVertices);
+            positions_out.reserve(positions_out.size() + mesh->mNumVertices);
+            attributes_out.reserve(attributes_out.size() + mesh->mNumVertices);
             indices.reserve(static_cast<std::size_t>(mesh->mNumFaces) * 3);
 
             constexpr f32 c_scale = 1.0f;
@@ -152,31 +190,32 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
                 aiVector3D pos = positions[j];
                 pos *= transform;
 
-                VertexType v{};
-                v.position.x = pos.x * c_scale;
-                v.position.y = pos.y * c_scale;
-                v.position.z = pos.z * c_scale;
+                ModelVertexPosition p{};
+                ModelVertexAttributes a{};
+                p.position.x = pos.x * c_scale;
+                p.position.y = pos.y * c_scale;
+                p.position.z = pos.z * c_scale;
 
                 // Update local AABB
-                m_aabb.min = hlslpp::min(v.position, m_aabb.min);
-                m_aabb.max = hlslpp::max(v.position, m_aabb.max);
+                m_aabb.min = hlslpp::min(p.position, m_aabb.min);
+                m_aabb.max = hlslpp::max(p.position, m_aabb.max);
 
                 for (u32 k = 0; k < std::min(mesh->GetNumColorChannels(), 4u); ++k)
                 {
                     if (mesh->HasVertexColors(i))
                     {
-                        v.color[k].x = colors[k][j].r;
-                        v.color[k].y = colors[k][j].g;
-                        v.color[k].z = colors[k][j].b;
-                        v.color[k].w = colors[k][j].a;
+                        a.color[k].x = colors[k][j].r;
+                        a.color[k].y = colors[k][j].g;
+                        a.color[k].z = colors[k][j].b;
+                        a.color[k].w = colors[k][j].a;
                     }
                 }
 
                 // Retrieve the UVs
                 for (u32 k = 0; k < std::min(mesh->GetNumUVChannels(), 4u); ++k)
                 {
-                    v.uv[k].x = uv[k][j].x;
-                    v.uv[k].y = uv[k][j].y;
+                    a.uv[k].x = uv[k][j].x;
+                    a.uv[k].y = uv[k][j].y;
                 }
 
                 if (mesh->HasNormals())
@@ -184,9 +223,9 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
                     aiVector3D normal = mesh->mNormals[j];
                     normal *= normal_transform;
 
-                    v.normal.x = normal.x;
-                    v.normal.y = normal.y;
-                    v.normal.z = normal.z;
+                    a.normal.x = normal.x;
+                    a.normal.y = normal.y;
+                    a.normal.z = normal.z;
                 }
 
                 if (mesh->HasTangentsAndBitangents())
@@ -197,16 +236,17 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
                     aiVector3D bitangent = mesh->mBitangents[j];
                     bitangent *= normal_transform;
 
-                    v.tangent[0].x = tangent.x;
-                    v.tangent[0].y = tangent.y;
-                    v.tangent[0].z = tangent.z;
+                    a.tangent[0].x = tangent.x;
+                    a.tangent[0].y = tangent.y;
+                    a.tangent[0].z = tangent.z;
 
-                    v.tangent[1].x = bitangent.x;
-                    v.tangent[1].y = bitangent.y;
-                    v.tangent[1].z = bitangent.z;
+                    a.tangent[1].x = bitangent.x;
+                    a.tangent[1].y = bitangent.y;
+                    a.tangent[1].z = bitangent.z;
                 }
 
-                vertices.push_back(v);
+                positions_out.push_back(p);
+                attributes_out.push_back(a);
             }
 
             for (u32 k = 0; k < mesh->mNumFaces; ++k)
@@ -219,35 +259,56 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
             }
         }
 
-        m_vertices = std::move(vertices);
+        ASSERT(positions_out.size() == attributes_out.size());
+        m_positions = std::move(positions_out);
+        m_attributes = std::move(attributes_out);
         m_indices = std::move(indices);
 
-        // Create our buffers
-        BufferDesc buffer_desc{};
-        SubresourceData data{};
-
-        buffer_desc.ByteWidth = UINT(m_vertices.size() * sizeof(m_vertices[0]));
-        buffer_desc.StructureByteStride = UINT(sizeof(m_vertices[0]));
-        buffer_desc.Usage = D3D11_USAGE_IMMUTABLE;
-        buffer_desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        buffer_desc.CPUAccessFlags = 0;
-
-        data.pSysMem = m_vertices.data();
-
-        if (get_ri())
+        if (Graphics::GpuDevice* device = get_gpu_device(); device && !m_positions.empty() && !m_indices.empty())
         {
-            std::string vertex_buf_name = path + " - Vertex Buffer";
-            m_vertex_buffer = get_ri()->create_buffer(buffer_desc, &data, vertex_buf_name);
-            ASSERT(m_vertex_buffer.is_valid());
+            m_gpu_state = std::make_shared<GpuState>();
 
-            buffer_desc.ByteWidth = UINT(m_indices.size() * sizeof(m_indices[0]));
-            buffer_desc.StructureByteStride = sizeof(m_indices[0]);
-            buffer_desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-            data.pSysMem = m_indices.data();
+            // Tags are fixed by the vertex structs, so set them up front; only the buffers wait for the upload.
+            ModelVertexStream& position_stream = m_gpu_state->vertex_streams[static_cast<u32>(ModelVertexStreamType::Position)];
+            position_stream.layout = c_model_position_stream_layout;
+            position_stream.stride = sizeof(ModelVertexPosition);
+            ModelVertexStream& attribute_stream = m_gpu_state->vertex_streams[static_cast<u32>(ModelVertexStreamType::Attributes)];
+            attribute_stream.layout = c_model_attribute_stream_layout;
+            attribute_stream.stride = sizeof(ModelVertexAttributes);
 
-            std::string index_buf_name = path + " - Index Buffer";
-            m_index_buffer = get_ri()->create_buffer(buffer_desc, &data, index_buf_name);
-            ASSERT(m_index_buffer.is_valid());
+            std::string pos_name = path + " - Position Buffer";
+            std::string attr_name = path + " - Attribute Buffer";
+            std::string ib_name = path + " - Index Buffer";
+
+            device->frame().enqueue_upload([state = m_gpu_state, positions = m_positions, attributes = m_attributes, idxs = m_indices, pos_name = std::move(pos_name), attr_name = std::move(attr_name), ib_name = std::move(ib_name)](Graphics::UploadContext& upload) {
+                std::lock_guard lock(state->cs);
+                if (state->is_destroyed)
+                {
+                    return;
+                }
+
+                auto create_and_upload = [&upload](ModelVertexStream& stream, std::string const& name, void const* data, u64 vertex_count) {
+                    u64 const size = vertex_count * stream.stride;
+                    stream.buffer = gfx::RHI::get()->create_buffer(gfx::BufferDesc{
+                        .debug_name = name,
+                        .size = size,
+                        .usage_flags = gfx::BufferUsageBits::VertexBuffer | gfx::BufferUsageBits::TransferDst,
+                    });
+                    upload.upload_buffer(stream.buffer, 0, data, size);
+                };
+                create_and_upload(state->vertex_streams[static_cast<u32>(ModelVertexStreamType::Position)], pos_name, positions.data(), positions.size());
+                create_and_upload(state->vertex_streams[static_cast<u32>(ModelVertexStreamType::Attributes)], attr_name, attributes.data(), attributes.size());
+
+                state->index_buffer = gfx::RHI::get()->create_buffer(gfx::BufferDesc{
+                    .debug_name = ib_name,
+                    .size = idxs.size() * sizeof(u32),
+                    .usage_flags = gfx::BufferUsageBits::IndexBuffer | gfx::BufferUsageBits::TransferDst,
+                });
+
+                upload.upload_buffer(state->index_buffer, 0, idxs.data(), idxs.size() * sizeof(u32));
+                state->is_ready.store(true, std::memory_order_release);
+            });
+
             m_index_count = m_indices.size();
         }
     }
@@ -293,66 +354,48 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
             aiString ao_texture;
             aiString emissive_texture;
 
+            auto try_set_texture = [&](aiString const& tex_file, bool srgb, char const* slot_name)
+            {
+                std::string tex_path = dir_path.string() + "\\" + std::string(tex_file.C_Str());
+
+                TextureInitParameters params{ tex_path, srgb };
+                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
+                u32 const slot = m_materials[j]->get_slot(slot_name);
+                if (slot != static_cast<u32>(-1))
+                {
+                    m_materials[j]->set_texture(slot, texture);
+                }
+            };
+
             if (material->GetTexture(AI_MATKEY_BASE_COLOR_TEXTURE, &base_color_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(base_color_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, true };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("Albedo");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(base_color_texture, true, "Albedo");
             }
             if (material->GetTexture(AI_MATKEY_GLTF_PBRMETALLICROUGHNESS_METALLICROUGHNESS_TEXTURE, &roughness_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(roughness_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, false };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("MetalnessRoughness");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(roughness_texture, false, "MetalnessRoughness");
             }
 
             if (material->GetTexture(aiTextureType_NORMALS, 0, &normal_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(normal_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, false };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("Normal");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(normal_texture, false, "Normal");
             }
 
             if (material->GetTexture(aiTextureType_AMBIENT_OCCLUSION, 0, &ao_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(ao_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, false };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("AO");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(ao_texture, false, "AO");
             }
 
             if (material->GetTexture(aiTextureType_EMISSIVE, 0, &emissive_texture) == aiReturn_SUCCESS)
             {
-                std::string tex_path = dir_path.string() + "\\" + std::string(emissive_texture.C_Str());
-
-                TextureInitParameters params{ tex_path, true };
-                auto texture = ResourceLoader::instance()->load<TextureHandle>(params, true, true);
-                u32 slot = m_materials[j]->get_slot("Emissive");
-                m_materials[j]->set_texture(slot, texture);
+                try_set_texture(emissive_texture, true, "Emissive");
             }
         }
     }
 
     for (u32 i = 0; i < m_meshes.size(); ++i)
     {
-        // #TODO: Create input layouts based on the mesh information
-        // #TODO: Store input layout information for the shader (for compatibility)
         aiMesh* mesh = scene->mMeshes[i];
-
-        u32 mat_idx = m_meshes[i].material_index;
-        MaterialInstance const* material = m_materials[mat_idx].get();
-        Graphics::Shader const* shader = material->get_vertex_shader().get();
 
         // Construct the vertex layout flags to track compatibility with material/shaders
         VertexLayoutFlags flags = (VertexLayoutFlags)0;
@@ -382,56 +425,7 @@ bool Model::load(enki::ITaskSet* parent, std::string const& path)
             }
         }
 
-        // Build the input layout based on the ModelVertex and exclude anything that our mesh is not providing. This allows us to render meshes with error shaders.
-        std::vector<D3D11_INPUT_ELEMENT_DESC> desc;
-        desc.reserve(9);
-
-        UINT offset = 0;
-        if (any(flags & VertexLayoutFlags::Position))
-        {
-            desc.push_back({ "SV_Position", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-        }
-        offset += sizeof(Shaders::float3);
-
-        if (any(flags & VertexLayoutFlags::Normal))
-        {
-            desc.push_back({ "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-        }
-        offset += sizeof(Shaders::float3);
-
-        for (u32 t = 0; t < 4; ++t)
-        {
-            if (any(flags & (VertexLayoutFlags::Tangent0 << t)))
-            {
-                desc.push_back({ "TANGENT", t, DXGI_FORMAT_R32G32B32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-            }
-            offset += sizeof(Shaders::float3);
-        }
-
-        for (u32 t = 0; t < 4; ++t)
-        {
-            if (any(flags & (VertexLayoutFlags::Colour0 << t)))
-            {
-                desc.push_back({ "COLOR", t, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-            }
-            offset += sizeof(Shaders::float4);
-        }
-
-        for (u32 t = 0; t < 4; ++t)
-        {
-            if (any(flags & (VertexLayoutFlags::UV0 << t)))
-            {
-                desc.push_back({ "TEXCOORD", t, DXGI_FORMAT_R32G32_FLOAT, 0, offset, D3D11_INPUT_PER_VERTEX_DATA, 0 });
-            }
-            offset += sizeof(Shaders::float2);
-        }
-
         m_vertex_layout_flags.push_back(flags);
-        if (get_ri())
-        {
-            auto il = get_ri()->create_input_layout(desc, shader->get_byte_code(), static_cast<u32>(shader->get_byte_code_length()));
-            m_vertex_layouts.push_back(il);
-        }
     }
 
     timer.stop();

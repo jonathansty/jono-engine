@@ -1,11 +1,5 @@
 #pragma once
 
-#include <d2d1.h>
-#include <dwrite.h>
-#include <wincodec.h>
-#include <wrl/client.h>
-using Microsoft::WRL::ComPtr;
-
 struct SDL_Window;
 
 #include "Graphics.h"
@@ -14,36 +8,31 @@ struct SDL_Window;
 #include "EngineCfg.h"
 #include "GameSettings.h"
 
-#include "DirectXTK/CommonStates.h"
-#include "DirectXTK/Effects.h"
-#include "DirectXTK/VertexTypes.h"
-
 #include "Debug/OverlayManager.h"
 #include "core/Math.h"
-#include <DirectXColors.h>
-#include <DirectXCollision.h>
 
 #include <array>
 #include <atomic>
 #include <mutex>
 #include <optional>
+#include <unordered_map>
+#include <vector>
 
 #include "Visibility.h"
 #include "RendererDebug.h"
 
 #include "shaders/CommonShared.h"
 
-#if FEATURE_D2D
-#include "2DRenderContext.h"
-#endif
-
-#include "Graphics/RenderInterface.h"
+#include "Graphics/GpuDevice.h"
+#include "Graphics/RenderContext.h"
+#include "Graphics/PipelineCache.h"
 #include "Graphics/VertexLayout.h"
+#include "gfx/rhi.h"
 
 #include "core/TextureResource.h"
 #include "core/ModelResource.h"
 
-class RenderWorld;
+struct RenderFrame;
 class RenderWorldCamera;
 class Material;
 class MaterialInstance;
@@ -76,6 +65,10 @@ enum class RenderPass
 inline bool is_shadow_pass(RenderPass pass)
 {
     return pass >= RenderPass::ShadowCSM0 && pass <= RenderPass::ShadowCSM3;
+}
+inline bool is_depth_pass(RenderPass pass)
+{
+    return pass == RenderPass::ZPrePass || (pass >= RenderPass::ShadowCSM0 && pass <= RenderPass::ShadowCSM3);
 }
 
 inline bool is_outline_pass(RenderPass pass)
@@ -118,9 +111,10 @@ struct ViewParams
     float4x4 proj;
     float3 view_position;
     float3 view_direction;
-    Viewport viewport;
+    gfx::Viewport viewport;
     RenderPass pass;
     bool reverse_z = true;
+    s32 debug_mode = 0; // g_debug_mode for this frame (see RenderFrame::debug)
 };
 
 struct alignas(16) AmbientInfo
@@ -173,7 +167,7 @@ struct alignas(16) PostCB
     f32 padding[2];
 };
 
-// Mirrors `ModelConstants` in CommonScene.hlsl. Keep the field order and padding in sync.
+// Mirrors `ModelConstants` in CommonScene.slang. Keep the field order and padding in sync.
 struct alignas(16) ModelCB
 {
     float4x4 world;
@@ -184,9 +178,9 @@ struct alignas(16) ModelCB
     u32 object_id;
     u32 pad[3];
 };
-static_assert(sizeof(ModelCB) == 3 * 64 + 16, "ModelCB must match the HLSL ModelConstants layout");
+static_assert(sizeof(ModelCB) == 3 * 64 + 16, "ModelCB must match the Slang ModelConstants layout");
 
-// Mirrors `OutlineConstants` in Outline.hlsl. Keep the field order and padding in sync.
+// Mirrors `OutlineConstants` in Outline.slang. Keep the field order and padding in sync.
 struct alignas(16) OutlineCB
 {
     u32 viewport_width;
@@ -197,7 +191,7 @@ struct alignas(16) OutlineCB
     float4 visible_colour;  // Outline around the parts of the selection that are not occluded
     float4 occluded_colour; // Outline around the parts hidden behind other geometry
 };
-static_assert(sizeof(OutlineCB) == 48, "OutlineCB must match the HLSL OutlineConstants layout");
+static_assert(sizeof(OutlineCB) == 48, "OutlineCB must match the Slang OutlineConstants layout");
 
 // Pick request from the editor (main thread) to the renderer (graphics thread).
 // Coordinates are in viewport pixels, origin top-left, same space as m_viewport_width/height.
@@ -217,18 +211,19 @@ struct PickResult
 };
 
 // Information that is needed to represent 1 draw call
+constexpr uint32_t MAX_VERTEX_STREAMS = 4;
 struct DrawCall
 {
     float4x4 transform;
 
     // Mesh index buffer
-    GraphicsResourceHandle index_buffer;
+    gfx::BufferHandle index_buffer;
 
     // Vertex buffers
-    GraphicsResourceHandle vertex_buffer;
+    uint32_t num_vertex_streams = 0;
+    ModelVertexStream vertex_streams[MAX_VERTEX_STREAMS];
 
     VertexLayoutFlags input_layout_flags;
-    GraphicsResourceHandle input_layout;
 
     // First vertex offset this mesh starts at in the vertex buffer
     u64 first_vertex;
@@ -239,7 +234,7 @@ struct DrawCall
     // The amount of indices associated with this mesh
     u64 index_count;
 
-    // Material (e.g. shaders, textures, constant buffer, input layouts)
+    // Material (e.g. shaders, textures, constant buffer)
     MaterialInstance const* material;
 
     // RenderWorldInstance::m_object_id of the instance this draw was generated from
@@ -257,67 +252,61 @@ class Renderer final
     static constexpr u32 c_max_lights = 2048;
 
 public:
-    void init(RenderInterface* render_interface, EngineCfg const& settings, GameCfg const& game_settings, Cli::CommandLine const& cmdline);
-    void init_for_window(SDL_Window* wnd);
+    void init(GpuDevice& device, EngineCfg const& settings, GameCfg const& game_settings, Cli::CommandLine const& cmdline);
+    void init_for_window(SDL_Window* window);
 
-    u32 get_drawable_width() const { return m_drawable_area_width; }
-    u32 get_drawable_height() const { return m_drawable_area_height; }
+    // Safe to call from any thread
+    u32 get_drawable_width() const { return m_drawable_area_width.load(std::memory_order_relaxed); }
+    u32 get_drawable_height() const { return m_drawable_area_height.load(std::memory_order_relaxed); }
 
     void deinit();
 
-    ID3D11Device* get_raw_device() const { return m_device; }
-    GraphicsResourceHandle const& get_raw_output_rtv() const { return m_output_texture.get_rtv(); }
-    GraphicsResourceHandle const& get_raw_output_tex() const { return m_output_texture.get_resource(); }
-    GraphicsResourceHandle const& get_raw_output_non_msaa_tex() const { return m_non_msaa_output_tex; }
-    GraphicsResourceHandle const& get_raw_output_non_msaa_srv() const { return m_non_msaa_output_srv; }
+    RendererDebugTool const* get_debug_tool() const { return m_debug_tool.get(); }
 
-    SwapchainHandle get_raw_swapchain() const { return m_swapchain; }
-
-    IWICImagingFactory* get_raw_wic() const { return m_wic_factory; }
-#if FEATURE_D2D
-    ID2D1Factory* get_raw_d2d_factory() const { return m_d2d_factory; }
-    ID2D1RenderTarget* get_2d_draw_ctx() const { return m_d2d_rt; }
-    ID2D1SolidColorBrush* get_2d_color_brush() const { return m_color_brush; }
-#endif
-    IDWriteFactory* get_raw_dwrite_factory() const { return m_dwrite_factory; }
-    DXGI_FORMAT get_swapchain_format() const { return m_swapchain_format; }
-
-    void update_viewport(u32 x, u32 y, u32 w, u32 h)
-    {
-        m_viewport_pos.x = static_cast<f32>(x);
-        m_viewport_pos.y = static_cast<f32>(y);
-        m_viewport_width = w;
-        m_viewport_height = h;
-    }
-
-    // Respond to external swapchain change requests
+    // Recreates the swapchain and every window-sized target. Graphics thread (or before it starts): the main thread asks
+    // for it through RenderFrame::recreate_swapchain. The viewport rectangle itself comes from each RenderFrame.
     void resize_swapchain(u32 w, u32 h);
 
-    void pre_render(RenderContext& ctx, RenderWorld const& world);
+    // Main thread: the viewport texture (final tone-mapped output) for ImGui::Image, and the generation it belongs to.
+    // Read get_target_generation() before get_published_output_tex_id(), and store it in the frame that uses the texture:
+    // the graphics thread skips that frame's UI if the targets were recreated in between.
+    void* get_published_output_tex_id() const { return m_published_output_tex_id.load(std::memory_order_relaxed); }
+    u32 get_target_generation() const { return m_target_generation.load(std::memory_order_acquire); }
+
+    // The frame being rendered, between begin_frame and end_frame. Graphics thread (overlays' render_3d).
+    RenderFrame const* get_current_frame() const { return m_current_frame; }
+
+    // Updates the per-instance renderer state (finalise, material overrides), cameras, lights, visibility and light culling
+    void pre_render(RenderContext& ctx, RenderFrame& frame);
 
     // Rendering passes and commands
-    void draw_view(RenderContext& ctx, RenderWorld const& world, RenderPass pass);
-    void draw_world(RenderContext& ctx, RenderWorld const& world, ViewParams const& params);
+    void draw_view(RenderContext& ctx, RenderFrame const& frame, RenderPass pass);
+    void draw_world(RenderContext& ctx, RenderFrame const& frame, ViewParams const& params);
 
     void prepare_shadow_pass();
 
     // Call at start of frame to setup default state
-    void begin_frame(RenderContext& ctx);
+    void begin_frame(RenderContext& ctx, RenderFrame const& frame);
 
     // Call at end to make sure the required systems are flushed
     void end_frame(RenderContext& ctx);
 
     // Renders the shadow pass for this world. (Currently just CSM)
-    void draw_shadow_pass(RenderContext& ctx, RenderWorld const& world);
+    void draw_shadow_pass(RenderContext& ctx, RenderFrame const& frame);
 
     // Renders a zprepass for the world
-    void draw_z_pre_pass(RenderContext& ctx, RenderWorld const& world);
+    void draw_z_pre_pass(RenderContext& ctx, RenderFrame const& frame);
 
     // Renders the opaque pass
-    void draw_opaque_pass(RenderContext& ctx, RenderWorld const& world);
+    void draw_opaque_pass(RenderContext& ctx, RenderFrame const& frame);
 
-    // Renders the final post processing pass. For now we also render ImGui and other debug code in here.
-    void draw_post(RenderContext& ctx, RenderWorld const& world, std::shared_ptr<OverlayManager> const& overlays, bool do_imgui = true);
+    // Renders 3D debug overlays (LineBatch) into the HDR target
+    void draw_debug_pass(RenderContext& ctx, RenderFrame const& frame);
+
+    TargetFormats const& get_hdr_target_formats() const { return m_hdr_targets; }
+
+    // Renders the final post processing pass.
+    void draw_post(RenderContext& ctx, RenderFrame const& frame);
 
     // Copies the last rendered main frustum depth to be used as input during the main pass
     void copy_depth(RenderContext& ctx);
@@ -329,30 +318,33 @@ public:
     std::optional<PickResult> consume_pick_result();
 
     // Graphics thread. Renders the object id target if a pick is pending, copies the requested texel
-    // to a staging texture and polls earlier copies without stalling. Changes the bound render target.
-    void draw_object_id_pass(RenderContext& ctx, RenderWorld const& world);
+    // to a staging buffer and polls earlier copies without stalling.
+    void draw_object_id_pass(RenderContext& ctx, RenderFrame const& frame);
 
-    // Selection outline. The selected object id is set from the main thread (0 = no selection, no outline work).
-    void set_selected_object_id(u32 object_id) { m_selected_object_id.store(object_id, std::memory_order_relaxed); }
-    u32 get_selected_object_id() const { return m_selected_object_id.load(std::memory_order_relaxed); }
-
+    // Selection outline width in pixels. Main thread; copied into each RenderFrame.
     f32 get_outline_width() const { return m_outline_width; }
     void set_outline_width(f32 width) { m_outline_width = width; }
 
-    // Graphics thread, after the opaque pass. Renders the selection mask and runs the jump flood.
-    // Re-binds the main HDR target + depth afterwards because draw_post's 3D overlays draw into whatever is bound.
-    void draw_outline_mask_pass(RenderContext& ctx, RenderWorld const& world);
+    // Graphics thread, after the opaque pass. Renders the selection mask (RenderFrame::selected_object_id, 0 = no outline work)
+    // and runs the jump flood.
+    void draw_outline_mask_pass(RenderContext& ctx, RenderFrame const& frame);
+
+    struct PerfStats
+    {
+        u32 n_draws;
+        u32 n_primitives;
+    };
+
+    // Stats of the last completed frame. Safe to call from any thread.
+    PerfStats get_stats() const { return { m_published_draws.load(std::memory_order_relaxed), m_published_primitives.load(std::memory_order_relaxed) }; }
+
+    Math::Frustum get_frustum_world(RenderFrame const& frame, u32 cam) const;
+    Math::Frustum get_cascade_frustum(RenderWorldCamera const& camera, u32 cascade, u32 num_cascades) const;
 
 private:
+    void create_window_targets(u32 w, u32 h);
     void release_frame_resources();
-    void release_device_resources();
-
-    Math::Frustum get_frustum_world(RenderWorld const& world, u32 cam) const;
-
-    Math::Frustum get_cascade_frustum(std::shared_ptr<RenderWorldCamera> const& camera, u32 cascade, u32 num_cascades) const;
-
-    // Helper to setup the render state based on material
-    void setup_renderstate(RenderContext& ctx, GraphicsResourceHandle vertex_layout, VertexLayoutFlags flags, MaterialInstance const* material, ViewParams const& params);
+    void dispatch_forward_plus_cull(RenderContext& ctx, RenderFrame const& frame);
 
     // Object id pass helpers (graphics thread)
     void create_object_id_targets(u32 w, u32 h);
@@ -362,74 +354,74 @@ private:
     // Selection outline helpers (graphics thread)
     void create_outline_targets(u32 w, u32 h);
     void release_outline_targets();
-    void draw_fullscreen_pass(RenderContext& ctx, std::shared_ptr<Shader> const& ps, GraphicsResourceHandle rtv, Span<GraphicsResourceHandle> srvs);
-    void update_outline_cb(RenderContext& ctx, u32 jump_step);
     void draw_outline_composite(RenderContext& ctx);
 
-    // Rendering
-    void render_post_predebug(RenderContext& ctx);
-    void render_post_postdebug(RenderContext& ctx);
-
-    struct PerfStats
+    // Renderer-side state of one RenderWorldInstance, keyed by object id. Graphics thread only.
+    struct InstanceState
     {
-        u32 n_draws;
-        u32 n_primitives;
+        ModelHandle const* model = nullptr;
+        bool is_finalised = false;
+        u32 material_params_version = 0;
+        u64 last_seen_frame = 0;
+
+        // Per model material slot. Only slots with parameter overrides get their own MaterialInstance; others use the model's.
+        std::vector<std::shared_ptr<MaterialInstance>> material_overrides;
+
+        MaterialInstance const* get_material(Model const* model, u32 idx) const;
     };
-    PerfStats const& get_stats() const { return m_frame_stats; }
+
+    // Creates/updates the state of every instance in the frame, finalises newly loaded ones and prunes states of instances
+    // that are no longer in the frame. Fills m_frame_instance_states.
+    void update_instance_states(RenderFrame const& frame);
 
 private:
     PerfStats m_frame_stats{};
+    std::atomic<u32> m_published_draws = 0;
+    std::atomic<u32> m_published_primitives = 0;
 
-    // 0: Game camera | 1: Debug camera
-    u32 m_active_cam = 0;
+    std::unordered_map<u32, InstanceState> m_instance_states;
+
+    RenderFrame const* m_current_frame = nullptr;
+
+    std::atomic<void*> m_published_output_tex_id = nullptr;
+    void* m_viewport_imgui_tex_id = nullptr;
+    std::atomic<u32> m_target_generation = 0;
+
+    // Debug switches of the frame being rendered (RenderFrame::debug). Graphics thread.
+    s32 m_debug_mode = 0;
+    bool m_shadows_enabled = true;
+    std::array<bool, MAX_CASCADES> m_cascades_enabled{};
+    ShadowBiasSettings m_shadow_bias{};
+
+    // m_frame_instance_states[i] is the state of RenderFrame::instances[i], or null if that instance is not ready to render
+    std::vector<InstanceState const*> m_frame_instance_states;
+
     EngineCfg m_engine_settings{};
     GameCfg m_game_settings{};
 
     MSAAMode m_msaa = MSAAMode::Off;
+    u32 m_sample_count = 1;
+    gfx::ColorFormat m_depth_format = gfx::ColorFormat::D32Sfloat;
+
     SDL_Window* m_window = nullptr;
-    RenderInterface* m_ri = nullptr;
+    GpuDevice* m_device = nullptr;
 
-    DXGI_FORMAT m_swapchain_format = DXGI_FORMAT_UNKNOWN;
-
-    SwapchainHandle m_swapchain;
-    GraphicsResourceHandle m_swapchain_rtv;
-    GraphicsResourceHandle m_swapchain_srv;
-
-    ID3D11Device* m_device = nullptr;
-
-    // Intermediate MSAA game output.
-    // These textures get resolved to the swapchain before presenting
-    Texture m_output_texture;
-    GraphicsResourceHandle m_non_msaa_output_tex;
-    GraphicsResourceHandle m_non_msaa_output_srv;
-    GraphicsResourceHandle m_non_msaa_output_tex_copy;
-    GraphicsResourceHandle m_non_msaa_output_srv_copy;
-
-    GraphicsResourceHandle m_non_msaa_output_rtv;
-    GraphicsResourceHandle m_output_depth;
-    GraphicsResourceHandle m_output_depth_copy;
-    GraphicsResourceHandle m_output_depth_srv;
-    GraphicsResourceHandle m_output_depth_srv_copy;
-    GraphicsResourceHandle m_output_dsv;
-
-    // D2D resources to support D2D1 on D3D11
-    ID2D1Factory* m_d2d_factory = nullptr;
-    IWICImagingFactory* m_wic_factory = nullptr;
-    ID2D1RenderTarget* m_d2d_rt = nullptr;
-    IDWriteFactory* m_dwrite_factory = nullptr;
-    ID2D1SolidColorBrush* m_color_brush = nullptr;
-    DXGI_SAMPLE_DESC m_aa_desc{};
-    D2D1_ANTIALIAS_MODE m_d2d_aa_mode{};
+    // Window-sized render targets
+    gfx::ImageHandle m_hdr_target;
+    gfx::ImageHandle m_hdr_resolved;
+    gfx::ImageHandle m_sdr_target;
+    gfx::ImageHandle m_depth_target;
+    gfx::ImageHandle m_depth_copy;
 
     // Shadow mapping
-    GraphicsResourceHandle m_shadow_map;
-    GraphicsResourceHandle m_shadow_map_dsv[MAX_CASCADES];
-    GraphicsResourceHandle m_shadow_map_srv;
-    GraphicsResourceHandle m_debug_shadow_map_srv[MAX_CASCADES];
+    gfx::ImageHandle m_shadow_map;
+    static constexpr u32 c_shadow_map_size = 2048;
 
-    std::unique_ptr<GPUStructuredBuffer> m_light_buffer;
-    std::unique_ptr<GPUByteBuffer> m_tile_light_index_buffer;
-    std::unique_ptr<GPUByteBuffer> m_per_tile_info_buffer;
+    // Forward+ lighting (one light buffer per frame slot to prevent CPU/GPU write race)
+    std::array<std::unique_ptr<GPUStructuredBuffer>, g_maxFramesInFlight> m_light_buffers;
+    std::unique_ptr<GPUStructuredBuffer> m_tile_light_index_buffer;
+    std::unique_ptr<GPUStructuredBuffer> m_per_tile_info_buffer;
+    std::unique_ptr<GPUStructuredBuffer> m_dummy_zero_buffer;
     std::unique_ptr<ConstantBuffer> m_fplus_cb;
     std::shared_ptr<Shader> m_fplus_cull_shader;
 
@@ -442,10 +434,7 @@ private:
     u32 m_num_lights = 0;
     u32 m_num_directional_lights = 0;
     u32 m_num_tiles_x = 0;
-
-    // Cubemap
-    ComPtr<ID3D11Texture2D> m_cubemap;
-    GraphicsResourceHandle m_cubemap_srv;
+    u32 m_tile_buffer_capacity = 0;
 
     std::unique_ptr<class RendererDebugTool> m_debug_tool;
 
@@ -454,31 +443,27 @@ private:
     u32 m_viewport_height = 0;
     float2 m_viewport_pos{};
 
-    u32 m_drawable_area_width = 0;
-    u32 m_drawable_area_height = 0;
-
-    std::unique_ptr<DirectX::DX11::CommonStates> m_states = nullptr;
-    std::unique_ptr<DirectX::DX11::BasicEffect> m_common_effect = nullptr;
-    ComPtr<ID3D11InputLayout> m_layout = nullptr;
+    // Written on the graphics thread (swapchain resize), read by the main thread for the viewport texture UVs
+    std::atomic<u32> m_drawable_area_width = 0;
+    std::atomic<u32> m_drawable_area_height = 0;
 
     std::unique_ptr<class VisibilityManager> m_visibility;
 
     std::vector<DrawCall> m_draw_calls;
 
     // Object id pass (mouse picking).
-    // Non-MSAA R32_UINT target plus its own depth buffer, so it works whether or not the main target is MSAA.
-    GraphicsResourceHandle m_object_id_tex;
-    GraphicsResourceHandle m_object_id_rtv;
-    GraphicsResourceHandle m_object_id_depth;
-    GraphicsResourceHandle m_object_id_dsv;
+    // Non-MSAA R32Uint target plus its own depth buffer, so it works whether or not the main target is MSAA.
+    gfx::ImageHandle m_object_id_tex;
+    gfx::ImageHandle m_object_id_depth;
     std::shared_ptr<Shader> m_object_id_ps;
 
-    // Ring of 1x1 staging textures. A slot is in flight from CopySubresourceRegion until Map succeeds.
+    // Ring of 1x1 staging buffers for non-blocking mouse pick readback.
     static constexpr u32 c_pick_readback_count = 3;
     struct PickReadback
     {
-        GraphicsResourceHandle staging;
+        gfx::BufferHandle staging;
         u32 request_id = 0;
+        u64 submit_frame = 0;
         bool in_flight = false;
     };
     std::array<PickReadback, c_pick_readback_count> m_pick_readbacks{};
@@ -490,26 +475,22 @@ private:
     std::optional<PickResult> m_pick_result;
 
     // Selection outline.
-    // m_outline_mask is R8G8_UNORM with the main target's sample count so it can share m_output_dsv:
+    // m_outline_mask is R8G8Unorm with the main target's sample count so it can share m_depth_target:
     //   R = coverage (selected object drawn without depth test), G = visible (drawn with LessEqual against scene depth).
-    // With MSAA it is resolved into m_outline_mask_resolved; m_outline_mask_srv is whichever one the passes sample.
-    std::atomic<u32> m_selected_object_id = 0;
+    // With MSAA it is resolved into m_outline_mask_resolved.
     bool m_outline_ready = false; // The jump flood ran this frame, so the composite has valid input
-    f32 m_outline_width = 3.0f;   // Guess: default width in pixels
+    f32 m_outline_width = 3.0f; // Guess: default width in pixels. Main thread; the passes use m_outline_draw_width.
+    f32 m_outline_draw_width = 3.0f; // RenderFrame::outline_width of the frame being rendered
     float4 m_outline_visible_colour = float4(1.0f, 0.55f, 0.1f, 1.0f);  // Guess: default colour
     float4 m_outline_occluded_colour = float4(0.5f, 0.275f, 0.05f, 0.6f); // Guess: visible RGB * 0.5, alpha 0.6
 
-    GraphicsResourceHandle m_outline_mask;
-    GraphicsResourceHandle m_outline_mask_rtv;
-    GraphicsResourceHandle m_outline_mask_resolved;
-    GraphicsResourceHandle m_outline_mask_srv;
+    gfx::ImageHandle m_outline_mask;
+    gfx::ImageHandle m_outline_mask_resolved;
 
-    // Jump flood ping-pong targets (R16G16_UINT, nearest seed pixel per texel)
-    std::array<GraphicsResourceHandle, 2> m_outline_jfa_tex;
-    std::array<GraphicsResourceHandle, 2> m_outline_jfa_rtv;
-    std::array<GraphicsResourceHandle, 2> m_outline_jfa_srv;
+    // Jump flood ping-pong targets (R16G16Uint, nearest seed pixel per texel)
+    std::array<gfx::ImageHandle, 2> m_outline_jfa_tex;
     u32 m_outline_jfa_result = 0; // Index of the ping-pong target holding the final jump flood result
-    u32 m_outline_draw_object_id = 0; // Selected id sampled once per frame, so both mask draws use the same one
+    u32 m_outline_draw_object_id = 0; // RenderFrame::selected_object_id of the frame being rendered
 
     ConstantBufferRef m_cb_outline;
     std::shared_ptr<Shader> m_outline_mask_ps;
@@ -517,15 +498,17 @@ private:
     std::shared_ptr<Shader> m_outline_jfa_step_ps;
     std::shared_ptr<Shader> m_outline_composite_ps;
     std::shared_ptr<Shader> m_fullscreen_vs;
+    std::shared_ptr<Shader> m_post_vx_shader;
+    std::shared_ptr<Shader> m_post_px_shader;
 
-    // State tracking
-    struct
-    {
-        std::shared_ptr<Shader const> vs;
-        std::shared_ptr<Shader const> ps;
-        ID3D11InputLayout* input_layout = nullptr;
-        ID3D11RasterizerState* rs = nullptr;
-    } m_prev_render_state;
+    // Target formats for pipeline keys
+    TargetFormats m_hdr_targets{};
+    TargetFormats m_depth_only_targets{};
+    TargetFormats m_sdr_targets{};
+    TargetFormats m_shadow_targets{};
+    TargetFormats m_object_id_targets{};
+    TargetFormats m_outline_mask_targets{};
+    TargetFormats m_outline_jfa_targets{};
 };
 
 } // namespace Graphics

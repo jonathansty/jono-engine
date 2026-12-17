@@ -71,6 +71,9 @@ int EngineLoop::run(Cli::CommandLine cmd_line)
 
         frame_timer.stop();
         time_elapsed += frame_timer.get_delta_time();
+
+        // End of the main thread's frame (update + frame limiter). The graphics thread marks its own "Graphics" frames.
+        JONO_FRAME();
     }
 
     shutdown();
@@ -103,13 +106,6 @@ EngineLoop::EngineLoop(char const* game_type)
 void EngineLoop::set_editor_host(std::unique_ptr<IEditorHost> editor_host)
 {
     m_editor_host = std::move(editor_host);
-}
-
-EngineLoop::EngineLoop()
-  : m_engine(nullptr)
-  , m_game_type()
-  , m_is_running(false)
-{
 }
 
 void EditorLoop::update(f64 dt)

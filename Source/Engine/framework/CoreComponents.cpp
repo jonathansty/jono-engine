@@ -81,7 +81,8 @@ void ModelComponent::set_model_path(std::string const& path)
 
 bool ModelComponent::is_loaded() const
 {
-    return m_instance && m_instance->is_ready();
+    // Ask the model resource, not the instance's finalised flag: finalising is renderer-side state on the graphics thread.
+    return m_instance && m_instance->m_model && m_instance->m_model->is_loaded();
 }
 
 void ModelComponent::sync_render_instance()
@@ -113,6 +114,16 @@ void ModelComponent::sync_render_instance()
 // -----------------------------------------------------------------------------
 // LightComponent
 // -----------------------------------------------------------------------------
+
+namespace
+{
+hlslpp::float4x4 build_light_world_transform(Framework::Entity const* parent)
+{
+    hlslpp::float4x4 const rot = hlslpp::float4x4(parent->get_world_rotation());
+    hlslpp::float4x4 const trans = hlslpp::float4x4::translation(parent->get_world_position().xyz);
+    return hlslpp::mul(rot, trans);
+}
+} // namespace
 
 void LightComponent::register_fields(TypeBuilder<LightComponent>& builder)
 {
@@ -174,15 +185,16 @@ void LightComponent::update(f32 dt)
         return;
     }
 
-    if (m_light_type == static_cast<u32>(RenderWorldLight::LightType::Directional))
+    if (m_light->get_type() != static_cast<RenderWorldLight::LightType>(m_light_type))
     {
-        hlslpp::float3 pos = m_parent->get_world_position().xyz;
-        m_light->set_view(hlslpp::float4x4::look_at(pos, hlslpp::float3(0.0f, 0.0f, 0.0f), Math::c_up));
+        sync_render_light();
+        return;
     }
-    else
-    {
-        m_light->set_view(m_parent->get_world_transform());
-    }
+
+    m_light->set_colour(m_color * m_intensity);
+    m_light->set_casts_shadow(m_casts_shadow);
+    m_light->set_range(m_range);
+    m_light->set_world(build_light_world_transform(m_parent));
 }
 
 void LightComponent::set_light_type(u32 type)
@@ -261,13 +273,12 @@ void LightComponent::sync_render_light()
         settings.projection_type = RenderWorldCamera::Projection::Orthographic;
         m_light->set_settings(settings);
 
-        hlslpp::float3 pos = m_parent->get_world_position().xyz;
-        m_light->set_view(hlslpp::float4x4::look_at(pos, hlslpp::float3(0.0f, 0.0f, 0.0f), Math::c_up));
+        m_light->set_world(build_light_world_transform(m_parent));
     }
     else
     {
         m_light->set_range(m_range);
-        m_light->set_view(m_parent->get_world_transform());
+        m_light->set_world(build_light_world_transform(m_parent));
     }
 
     m_light->set_colour(m_color * m_intensity);

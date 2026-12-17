@@ -2,84 +2,113 @@
 #include "ShaderCache.h"
 
 #include "core/Logging.h"
+#include "gfx/pipeline_registry.h"
+
+#include <algorithm>
 
 namespace Graphics
 {
 
 std::shared_ptr<Shader> ShaderCache::find_or_create(ShaderCreateParams const& params)
 {
+    // Held across the compile on purpose: two loader threads asking for the same shader compile it once.
+    std::scoped_lock lock(m_mutex);
+
     if (auto it = m_shaders.find(params); it != m_shaders.end())
     {
-        return it->second;
+        return it->second->is_valid() ? it->second : nullptr;
     }
 
-    // Shader doesn't exist? Then compile it.
-    std::shared_ptr<Shader> result = nullptr;
+    gfx::ShaderHandle handle = ShaderCompiler::compile(params.path.c_str(), params.params);
+    std::shared_ptr<Shader> result = Shader::create(params.params.stage, handle, params.path.c_str());
 
-    std::vector<u8> bytecode;
-    if (ShaderCompiler::compile(params.path.c_str(), params.params, bytecode))
+    // Always populate the cache, even on failure, so a hot reload can make the shader valid later.
+    m_shaders[params] = result;
+
+    if (!result->is_valid())
     {
-        result = Shader::create(params.params.stage, bytecode.data(), static_cast<u32>(bytecode.size()), params.path.c_str());
-    }
-    else
-    {
+        LOG_ERROR(Graphics, "Failed to compile shader \"{}\"", params.path);
         return nullptr;
     }
+    return result;
+}
 
-    // Always populate the cache and return a shader object so we can check if the shader is valid when trying to bind it to allow hot reloading.
-    m_shaders[params] = result;
-    return m_shaders[params];
+size_t ShaderCache::reload_changed()
+{
+    std::scoped_lock lock(m_mutex);
+
+    std::vector<gfx::ShaderHandle> changed = gfx::ShaderCache::get().reload_changed();
+    if (changed.empty())
+    {
+        LOG_INFO(Graphics, "Shader reload: no shaders changed");
+        return 0;
+    }
+
+    for (auto& [params, shader] : m_shaders)
+    {
+        if (std::ranges::find(changed, shader->get_handle()) != changed.end())
+        {
+            shader->refresh();
+        }
+    }
+
+    bool const rebuilt = gfx::PipelineRegistry::get().rebuild(changed);
+    if (!rebuilt)
+    {
+        LOG_ERROR(Graphics, "Shader reload: failed to rebuild one or more pipelines");
+    }
+    LOG_INFO(Graphics, "Shader reload: reloaded {} shader(s)", changed.size());
+    return changed.size();
 }
 
 bool ShaderCache::reload_all()
 {
-    bool success = true;
-    for (auto it : m_shaders)
-    {
-        std::vector<u8> bytecode;
-        if (!ShaderCompiler::compile(it.first.path.c_str(), it.first.params, bytecode))
-        {
-            success = false;
+    std::scoped_lock lock(m_mutex);
 
-            // Set invalid shader
-            // auto tmp = std::make_shared<Shader>();
-            //*it.second = *tmp;
-        }
-        else
-        {
-            it.second = nullptr;
-            it.second = std::move(Shader::create(it.first.params.stage, bytecode.data(), static_cast<u32>(bytecode.size())));
-        }
+    bool const success = gfx::ShaderCache::get().reload_all();
+    for (auto& [params, shader] : m_shaders)
+    {
+        shader->refresh();
     }
-    return success;
+    if (!success)
+    {
+        return false;
+    }
+    return gfx::PipelineRegistry::get().rebuild_all();
 }
 
 bool ShaderCache::reload(ShaderCreateParams const& params)
 {
-    auto it = m_shaders.find(params);
-    if (it == m_shaders.end())
+    std::scoped_lock lock(m_mutex);
+
+    if (m_shaders.find(params) == m_shaders.end())
     {
         LOG_ERROR(Graphics, "Failed to find compiled shader \"{}\"", params.path.c_str());
         return false;
     }
-    std::vector<u8> bytecode;
-    if (!ShaderCompiler::compile(it->first.path.c_str(), it->first.params, bytecode))
-    {
-        // Set invalid shader
-        auto tmp = std::make_shared<Shader>();
-        *it->second = *tmp;
 
+    bool const success = gfx::ShaderCache::get().reload_all();
+    for (auto& [key, shader] : m_shaders)
+    {
+        shader->refresh();
+    }
+    if (!success)
+    {
         return false;
     }
-
-    auto tmp = Shader::create(it->first.params.stage, bytecode.data(), static_cast<u32>(bytecode.size()));
-    *it->second = *tmp;
-    return true;
+    return gfx::PipelineRegistry::get().rebuild_all();
 }
 
 void ShaderCache::clear()
 {
+    std::scoped_lock lock(m_mutex);
     m_shaders.clear();
+}
+
+std::vector<std::pair<ShaderCreateParams, std::shared_ptr<Shader>>> ShaderCache::snapshot() const
+{
+    std::scoped_lock lock(m_mutex);
+    return { m_shaders.begin(), m_shaders.end() };
 }
 
 } // namespace Graphics

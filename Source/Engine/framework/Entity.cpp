@@ -69,13 +69,26 @@ float4x4 Entity::get_local_transform() const
     float4x4 rot_mat = float4x4(m_rot);
     float4x4 scale_mat = float4x4::scale(m_scale.x, m_scale.y, m_scale.z);
 
-    return hlslpp::mul(rot_mat, hlslpp::mul(scale_mat, trans_mat));
+    // Row vectors: scale first, then rotate, then translate (v * S * R * T).
+    return hlslpp::mul(scale_mat, hlslpp::mul(rot_mat, trans_mat));
 }
 
 hlslpp::float4 Entity::get_world_position() const
 {
-    float4x4 world = get_world_transform();
-    return hlslpp::mul(world, hlslpp::float4(m_pos));
+    // The translation is the last row of the world matrix (row-vector convention).
+    float4x4 const world = get_world_transform();
+    return hlslpp::float4(world.f32_128_3[0], world.f32_128_3[1], world.f32_128_3[2], 1.0f);
+}
+
+hlslpp::quaternion Entity::get_world_rotation() const
+{
+    // hlslpp's mul(q1, q2) is the Hamilton product q1 * q2, which applies q2 first.
+    // The local rotation is applied before the parent's, so it goes on the right.
+    if (m_parent)
+    {
+        return hlslpp::normalize(hlslpp::mul(m_parent->get_world_rotation(), m_rot));
+    }
+    return m_rot;
 }
 
 Entity::~Entity()

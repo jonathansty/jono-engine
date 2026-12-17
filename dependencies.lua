@@ -1,5 +1,15 @@
 DependenciesRoot = "External/"
 
+-- assimp puts the MSVC toolset in its library name (assimp-vc143-mt with VS 2022, vc145 with VS 2026).
+-- Use whichever one Bootstrap built; fall back to vc143 before the first build.
+local function FindAssimpLibrary(config, suffix)
+    local matches = os.matchfiles(_MAIN_SCRIPT_DIR .. "/build/assimp/x64/lib/" .. config .. "/assimp-vc*-mt" .. suffix .. ".lib")
+    if #matches > 0 then
+        return path.getbasename(matches[1])
+    end
+    return "assimp-vc143-mt" .. suffix
+end
+
 LibAssimp = {
     Name = "assimp",
     Path = DependenciesRoot .. "assimp/",
@@ -15,8 +25,8 @@ LibAssimp = {
         "build/assimp/x64/lib/Release",
         "build/assimp/x64/contrib/zlib/Release"
     },
-    DebugLibrary = { "assimp-vc143-mtd", "zlibstaticd" },
-    ReleaseLibrary = { "assimp-vc143-mt", "zlibstatic" }
+    DebugLibrary = { FindAssimpLibrary("Debug", "d"), "zlibstaticd" },
+    ReleaseLibrary = { FindAssimpLibrary("Release", ""), "zlibstatic" }
 }
 
 LibImPlot = {
@@ -56,8 +66,6 @@ LibImgui = {
         DependenciesRoot .. "imgui/imstb_truetype.h",
         DependenciesRoot .. "imgui/imconfig.h",
         DependenciesRoot .. "imgui/misc/debuggers/imgui.natvis",
-        DependenciesRoot .. "imgui/backends/imgui_impl_dx11.h",
-        DependenciesRoot .. "imgui/backends/imgui_impl_dx11.cpp",
         DependenciesRoot .. "imgui/backends/imgui_impl_sdl.h",
         DependenciesRoot .. "imgui/backends/imgui_impl_sdl.cpp",
         DependenciesRoot .. "imgui/backends/imgui_impl_win32.h",
@@ -94,9 +102,9 @@ LibBox2D = {
     Name = "box2d",
     Path = DependenciesRoot .. "box2d/",
     Includes = DependenciesRoot .. "box2d/include",
-    DebugLibDirs = DependenciesRoot .. "box2d/build/bin/Debug",
+    DebugLibDirs = "build/box2d/x64/bin/Debug",
     ReleaseLibDirs = {
-        DependenciesRoot .. "box2d/build/bin/Release",
+        "build/box2d/x64/bin/Release",
         DependenciesRoot .. "box2d/bin"
     },
     Library = "box2d"
@@ -123,25 +131,31 @@ LibEnkiTS = {
     }
 }
 
-LibOptick = {
-    Name = "Optick",
-    Path = DependenciesRoot .. "Optick/",
-    Includes = DependenciesRoot .. "Optick/include",
-    Library = "Optick",
-    Defines = { "OPTICK_ENABLE_GPU=0", "OPTICK_ENABLE_GPU_D3D12=0" },
+-- Tracy profiler client (git submodule, pinned to a release tag; the viewer must be the same version).
+-- TracyClient.cpp is a unity file that pulls in the whole client, so it is the only source to compile.
+-- The defines must match in every project that includes Tracy headers, so they go through LinkLibrary/AddLibraryIncludes.
+--   TRACY_ENABLE    compiles the instrumentation in (remove it to turn every zone into a no-op)
+--   TRACY_ON_DEMAND only collects while the viewer is connected, so memory does not grow when nobody is profiling
+LibTracy = {
+    Name = "Tracy",
+    Path = DependenciesRoot .. "tracy/",
+    Includes = DependenciesRoot .. "tracy/public",
+    Library = "Tracy",
+    Defines = { "TRACY_ENABLE", "TRACY_ON_DEMAND" },
     Files = {
-        DependenciesRoot .. "Optick/src/**.h",
-        DependenciesRoot .. "Optick/src/**.cpp"
+        DependenciesRoot .. "tracy/public/TracyClient.cpp"
     }
 }
 
-LibDirectXTK = {
-    Name = "DirectXTK",
-    Path = DependenciesRoot .. "DirectXTK/",
-    Includes = DependenciesRoot .. "DirectXTK/Inc",
-    DebugLibDirs = DependenciesRoot .. "DirectXTK/Bin/Desktop_2022/x64/Debug",
-    ReleaseLibDirs = DependenciesRoot .. "DirectXTK/Bin/Desktop_2022/x64/Release",
-    Library = "DirectXTK"
+-- The RHI (Source/RHI, StaticLib project in premake5.lua) plus the Vulkan SDK and Slang it links against.
+-- Executables that load the RHI also need the Slang DLLs copied next to them (CopySlangRuntime).
+local VulkanSdk = os.getenv("VULKAN_SDK") or "C:/VulkanSDK"
+LibRHI = {
+    Name = "RHI",
+    Includes = { "Source/RHI", VulkanSdk .. "/Include" },
+    Defines = { "GFX_API=GFX_API_VULKAN" },
+    LibDirs = VulkanSdk .. "/Lib",
+    Library = { "RHI", "vulkan-1", "slang" }
 }
 
 function LinkLibrary(Library)
@@ -198,10 +212,9 @@ function LibraryProject(Library)
         filter {}
 end
 
--- Windows SDK libs needed by D3D11/DXGI/D2D/Media Foundation code (mirrors Sharpmake's LibraryFiles)
+-- Windows SDK libs needed by Media Foundation, XAudio2 and Win32 code
 WindowsSystemLibs = {
-    "dxgi", "d2d1", "WindowsCodecs", "dwrite", "d3d11", "d3dcompiler",
-    "Propsys", "mfplat", "mfreadwrite", "mfuuid", "XAudio2", "dxguid", "Winmm",
+    "Propsys", "mfplat", "mfreadwrite", "mfuuid", "XAudio2", "Winmm",
     "comdlg32", "shell32", "advapi32", "user32", "gdi32", "ole32"
 }
 

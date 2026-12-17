@@ -4,11 +4,14 @@
 #include <imgui_internal.h>
 #include <implot.h>
 
+#include <limits>
+
 #include "TypeInspector.h"
 #include "DebugLog.h"
 #include "Engine/GameEngine.h"
 #include "Engine/Debug/MetricsOverlay.h"
 #include "Engine/InputManager.h"
+#include "Engine/core/ModelResource.h"
 #include "Engine/core/SceneManager.h"
 #include "Engine/core/TextureResource.h"
 #include "Engine/framework/CoreComponents.h"
@@ -217,10 +220,13 @@ void EditorHost::on_update(GameEngine& engine, f64 dt)
     // Drive editor camera when in Edit or Paused mode (unless user is dragging a transform gizmo)
     if (m_play_state != EditorPlayState::Play)
     {
-        if (!m_gizmo.is_using() && !m_gizmo.is_hovered())
+        if (m_scene_outliner.consume_focus_request())
         {
-            m_camera.tick(engine.get_render_world(), dt);
+            focus_selection(engine);
         }
+
+        // Always tick so a focus animation keeps playing; only take input when the mouse isn't on the gizmo.
+        m_camera.tick(engine.get_render_world(), dt, !m_gizmo.is_using() && !m_gizmo.is_hovered());
 
         // Sync transforms and flush entity deletions while paused/editing
         if (std::shared_ptr<Framework::World> world = engine.get_world(); world)
@@ -658,6 +664,10 @@ void EditorHost::build_viewport(GameEngine& engine, ImGuiID* dock_id)
             {
                 m_gizmo.set_mode(TransformGizmo::Mode::Scale);
             }
+            else if (ImGui::IsKeyPressed(ImGuiKey_F, false) && m_play_state != EditorPlayState::Play)
+            {
+                focus_selection(engine);
+            }
         }
 
         engine.update_viewport_layout(
@@ -780,6 +790,70 @@ void EditorHost::update_selection_outline(GameEngine& engine) const
     }
 
     engine.set_viewport_selected_object_id(object_id);
+}
+
+void EditorHost::focus_selection(GameEngine& engine)
+{
+    Framework::EntityHandle const selected = m_scene_outliner.get_selected();
+    if (!selected.is_valid() || !selected->get_parent().is_valid() || !engine.get_render_world())
+    {
+        return; // Nothing selected, or the implicit Root
+    }
+
+    // World-space AABB of every loaded model on the entity and its children.
+    hlslpp::float3 bounds_min(std::numeric_limits<f32>::max());
+    hlslpp::float3 bounds_max(-std::numeric_limits<f32>::max());
+    bool has_bounds = false;
+
+    auto add_entity = [&](auto&& self, Framework::Entity const& ent) -> void
+    {
+        for (Framework::Component* comp : ent.get_components())
+        {
+            if (!comp || comp->get_type() != Framework::ModelComponent::get_static_type())
+            {
+                continue;
+            }
+            auto const* model_comp = static_cast<Framework::ModelComponent const*>(comp);
+            RenderWorldInstanceRef const& instance = model_comp->get_render_instance();
+            if (!model_comp->is_loaded() || !instance->m_model->get())
+            {
+                continue;
+            }
+
+            Math::AABB const box = instance->m_model->get()->get_bounding_box();
+            hlslpp::float4x4 const world = ent.get_world_transform();
+            for (int corner = 0; corner < 8; ++corner)
+            {
+                hlslpp::float3 const local(
+                    (corner & 1) ? box.max.x : box.min.x,
+                    (corner & 2) ? box.max.y : box.min.y,
+                    (corner & 4) ? box.max.z : box.min.z);
+                hlslpp::float3 const p = hlslpp::mul(hlslpp::float4(local, 1.0f), world).xyz;
+                bounds_min = hlslpp::min(bounds_min, p);
+                bounds_max = hlslpp::max(bounds_max, p);
+                has_bounds = true;
+            }
+        }
+
+        for (Framework::EntityHandle const& child : ent.get_children())
+        {
+            if (child.is_valid())
+            {
+                self(self, *child.get());
+            }
+        }
+    };
+    add_entity(add_entity, *selected.get());
+
+    hlslpp::float3 center = selected->get_world_position().xyz;
+    f32 radius = 1.0f; // Guess for entities without a model (lights, empty transforms)
+    if (has_bounds)
+    {
+        center = (bounds_min + bounds_max) * 0.5f;
+        radius = std::max(0.05f, static_cast<f32>(hlslpp::length(bounds_max - bounds_min)) * 0.5f);
+    }
+
+    m_camera.focus(center, radius, engine.get_render_world()->get_view_camera());
 }
 
 Framework::EntityHandle EditorHost::find_entity_by_object_id(GameEngine& engine, u32 object_id) const
@@ -908,6 +982,15 @@ bool EditorHost::build_viewport_toolbar(GameEngine& engine, ImVec2 vp_min)
     if (ImGui::SmallButton(is_free ? "Cam: Free" : "Cam: Orbit"))
     {
         m_camera.set_mode(is_free ? EditorCameraController::Mode::Orbit : EditorCameraController::Mode::Free);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Focus"))
+    {
+        focus_selection(engine);
+    }
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::SetTooltip("Focus the selection (F, or double-click in the Scene Outliner)");
     }
     ImGui::PopStyleColor();
 

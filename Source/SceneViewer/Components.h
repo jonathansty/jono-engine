@@ -2,7 +2,6 @@
 
 #include "Engine/Bitmap.h"
 #include "Engine/framework/framework.h"
-#include "Engine/graphics/2DRenderContext.h"
 #include "Engine/graphics/RenderWorld.h"
 
 class ModelHandle;
@@ -58,33 +57,6 @@ public:
     float m_elapsed = 0.0f;
     float m_speed = 0.0f;
 };
-
-#if FEATURE_D2D
-class BitmapComponent final : public Framework::Component
-{
-public:
-    BitmapComponent()
-      : Component()
-    {
-    }
-
-    BitmapComponent(std::string const& path)
-      : Framework::Component()
-    {
-        m_bmp = Bitmap::load(path);
-    }
-    ~BitmapComponent() override
-    {
-    }
-
-    void render() override
-    {
-        // GameEngine::instance()->_d2d_ctx->draw_bitmap(m_bmp.get(), (int)(-m_bmp->get_width() / 2.0), (int)(-m_bmp->get_height() / 2.0));
-    }
-
-    std::unique_ptr<Bitmap> m_bmp;
-};
-#endif
 
 class ModelComponent final : public Framework::Component
 {

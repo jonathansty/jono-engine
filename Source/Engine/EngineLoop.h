@@ -22,7 +22,7 @@ class ENGINE_API EngineLoop : public IEngineLoop
     CLASS_BASE(EngineLoop)
 
 public:
-    EngineLoop();
+    EngineLoop() = default;
     EngineLoop(char const* game_type);
 
     void set_editor_host(std::unique_ptr<IEditorHost> editor_host);

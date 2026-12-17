@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-set VERBOSITY=q
+set VERBOSITY=n
 set CLP_PARAMS=ErrorsOnly;Summary
 set SLN_PATH=%~dp0\..\build\jono-engine.slnx
 

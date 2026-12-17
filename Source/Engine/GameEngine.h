@@ -1,7 +1,6 @@
 #pragma once
 
 #include "singleton.h"
-#include "Box2DDebugRenderer.h"
 #include "CommandLine.h"
 #include "GlobalContext.h"
 #include "GameSettings.h"
@@ -16,6 +15,7 @@
 #include <imgui.h>
 #include <semaphore>
 #include "core/SmartPtr.h"
+#include "gfx/rhi.h"
 
 struct ContactData
 {
@@ -65,8 +65,7 @@ class IPlatformIO;
 
 namespace Graphics
 {
-class GraphicsDevice;
-class D2DRenderContext;
+class GpuDevice;
 class Renderer;
 }
 
@@ -74,10 +73,6 @@ namespace Perf
 {
 class Timer;
 }
-
-#if FEATURE_D2D
-using Graphics::BitmapInterpolationMode;
-#endif
 
 namespace Framework
 {
@@ -200,7 +195,7 @@ public:
     // Selection outline in the game viewport. object_id is RenderWorldInstance::m_object_id, 0 hides the outline.
     void set_viewport_selected_object_id(u32 object_id);
 
-    ImTextureID get_imgui_texture_id(GraphicsResourceHandle srv) const;
+    ImTextureID get_imgui_texture_id(gfx::ImageHandle const& image) const;
 
 private:
     // Sets the current game implementation
@@ -218,9 +213,6 @@ private:
     void process_event(SDL_Event& e);
 
     void set_window_title(std::string const& title_ref);
-
-    // Direct2D methods
-    void render_d2d();
 
     // Trigger Contacts are stored as pairs in a std::vector.
     // Iterates the vector and calls the ContactListeners
@@ -246,7 +238,6 @@ private:
 
     std::unique_ptr<EngineWindow> m_window;
 
-    std::array<Perf::Timer, 50> m_gpu_timings;
     Cli::CommandLine m_command_line;
 
     // Window properties
@@ -261,6 +252,12 @@ private:
     u32 m_viewport_height = 0;
     float2 m_viewport_pos{};
 
+    // Object id of the editor selection (outline). Main thread; copied into each RenderFrame.
+    u32 m_selected_object_id = 0;
+
+    // Renderer::get_target_generation() at the start of this frame's UI. Main thread; copied into each RenderFrame.
+    u32 m_ui_target_generation = 0;
+
     // Imgui Window IDs
     ImGuiID m_viewport_imgui_id{};
     ImGuiID m_dock_imgui_id{};
@@ -273,10 +270,6 @@ private:
     std::shared_ptr<b2World> m_box2d_world;
     std::shared_ptr<b2ContactFilter> m_box2d_contact_filter;
     f64 m_box2d_time = 0.0;
-
-#if FEATURE_D2D
-    Box2DDebugRenderer m_box2d_debug_renderer;
-#endif
 
     std::vector<ContactData> m_box2d_begin_contact_data;
     std::vector<ContactData> m_box2d_end_contact_data;
@@ -302,11 +295,7 @@ private:
     std::shared_ptr<Framework::World> m_world;
     std::unique_ptr<AbstractGame> m_game;
 
-#if FEATURE_2D
-    SharedPtr<class Graphics::D2DRenderContext> m_d2d_render_context;
-#endif
-
-    std::unique_ptr<Graphics::GraphicsDevice> m_graphics_device;
+    std::unique_ptr<Graphics::GpuDevice> m_gpu_device;
     GraphicsThread m_graphics_thread;
     std::binary_semaphore m_signal_main_to_graphics;
     std::binary_semaphore m_signal_graphics_to_main;
@@ -322,6 +311,7 @@ private:
     bool m_debug_physics_rendering : 1 = false;
     bool m_recreate_game_texture_requested : 1 = false;
     bool m_recreate_swapchain_requested : 1 = false;
+    bool m_reload_shaders_requested : 1 = false;
     bool m_physics_step_enabled : 1 = false;
 
     // State for debug tools

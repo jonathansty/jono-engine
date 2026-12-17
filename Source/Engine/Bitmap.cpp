@@ -6,7 +6,6 @@
 #include "core/ResourceLoader.h"
 #include "core/TextureResource.h"
 
-#if FEATURE_D2D
 //---------------------------
 // Bitmap methods
 //---------------------------
@@ -36,9 +35,9 @@ unique_ptr<Bitmap> Bitmap::load(string const& filename)
     return bmp;
 }
 
-GraphicsResourceHandle Bitmap::get_srv() const
+gfx::ImageHandle const& Bitmap::get_image() const
 {
-    return m_resource->get()->get_srv();
+    return m_resource->get()->get_image();
 }
 
 int Bitmap::get_width() const
@@ -71,5 +70,3 @@ string Bitmap::get_file_name()
 {
     return m_file_name;
 }
-
-#endif

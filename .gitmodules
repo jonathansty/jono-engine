@@ -1,9 +1,6 @@
 [submodule "External/hlslpp"]
 	path = External/hlslpp
 	url = https://github.com/redorav/hlslpp.git/
-[submodule "External/rttr"]
-	path = External/rttr
-	url = https://github.com/rttrorg/rttr.git
 [submodule "External/enkiTS"]
 	path = External/enkiTS
 	url = git@github.com:dougbinks/enkiTS.git
@@ -19,3 +16,6 @@
 [submodule "Resources/gltf-samples"]
 	path = Resources/gltf-samples
 	url = https://github.com/KhronosGroup/glTF-Sample-Assets.git
+[submodule "External/tracy"]
+	path = External/tracy
+	url = https://github.com/wolfpld/tracy.git
