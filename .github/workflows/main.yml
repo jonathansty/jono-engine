@@ -38,9 +38,17 @@ jobs:
         uses: jakoch/install-vulkan-sdk-action@v1
         with:
           vulkan_version: 1.4.363.1
-          # Source/RHI includes <glm/glm.hpp>; on Windows the SDK only ships glm as an optional component
-          optional_components: com.lunarg.vulkan.glm
-          cache: true
+          # Source/RHI includes <glm/glm.hpp> and <vma/vk_mem_alloc.h>; on Windows the SDK ships both only as optional components
+          optional_components: com.lunarg.vulkan.glm,com.lunarg.vulkan.vma
+          # Off for now: the cached SDK predates the optional components (the cache key ignores them). Re-enable once CI is green.
+          cache: false
+      - name: Checking Vulkan SDK headers
+        shell: pwsh
+        run: |
+          Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
+          foreach ($dir in 'vulkan', 'glm', 'vma', 'slang') {
+            if (-not (Test-Path "$env:VULKAN_SDK/Include/$dir")) { Write-Error "Missing $env:VULKAN_SDK/Include/$dir"; exit 1 }
+          }
       - name: Installing msbuild
         uses: microsoft/setup-msbuild@v1.1
       - name: Bootstrap dependencies & generate solution
