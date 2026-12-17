@@ -92,9 +92,9 @@ LibBox2D = {
     Name = "box2d",
     Path = DependenciesRoot .. "box2d/",
     Includes = DependenciesRoot .. "box2d/include",
-    DebugLibDirs = DependenciesRoot .. "box2d/build/bin/Debug",
+    DebugLibDirs = "build/box2d/x64/bin/Debug",
     ReleaseLibDirs = {
-        DependenciesRoot .. "box2d/build/bin/Release",
+        "build/box2d/x64/bin/Release",
         DependenciesRoot .. "box2d/bin"
     },
     Library = "box2d"
