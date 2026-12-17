@@ -1,5 +1,15 @@
 DependenciesRoot = "External/"
 
+-- assimp puts the MSVC toolset in its library name (assimp-vc143-mt with VS 2022, vc145 with VS 2026).
+-- Use whichever one Bootstrap built; fall back to vc143 before the first build.
+local function FindAssimpLibrary(config, suffix)
+    local matches = os.matchfiles(_MAIN_SCRIPT_DIR .. "/build/assimp/x64/lib/" .. config .. "/assimp-vc*-mt" .. suffix .. ".lib")
+    if #matches > 0 then
+        return path.getbasename(matches[1])
+    end
+    return "assimp-vc143-mt" .. suffix
+end
+
 LibAssimp = {
     Name = "assimp",
     Path = DependenciesRoot .. "assimp/",
@@ -15,8 +25,8 @@ LibAssimp = {
         "build/assimp/x64/lib/Release",
         "build/assimp/x64/contrib/zlib/Release"
     },
-    DebugLibrary = { "assimp-vc143-mtd", "zlibstaticd" },
-    ReleaseLibrary = { "assimp-vc143-mt", "zlibstatic" }
+    DebugLibrary = { FindAssimpLibrary("Debug", "d"), "zlibstaticd" },
+    ReleaseLibrary = { FindAssimpLibrary("Release", ""), "zlibstatic" }
 }
 
 LibImPlot = {
