@@ -29,3 +29,6 @@ imgui.ini
 Tools/header-cycle-checker/target
 JSON
 /unsloth-tmp/
+
+# Local session hand-off between Claude sessions (never committed)
+/Documentation/Notes/HANDOFF.md
